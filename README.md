@@ -8,7 +8,7 @@ This is the repo CBS receives at handoff, so it never contains transcripts, foot
 
 | Folder | Deliverable |
 | --- | --- |
-| `content/` | Single source for everything MSJs read: field card, platform specs, hook examples, guardrails, how-to guides |
+| `content/` | Release copy of the Hub, chatbot and skill content. Written and reviewed in the knowledge base (`hub/`, `chatbot/`, `skills/`), copied here at each release |
 | `hub/` | MSJ upskilling hub: one phone-first HTML page built from `content/` (generated; don't hand-edit) |
 | `chatbot/` | "How do I…" Claude Project: instructions, knowledge files built from `content/`, test questions |
 | `skills/` | Claude skills: approved script or transcript → hooks, platform scripts, captions, YouTube outline |
