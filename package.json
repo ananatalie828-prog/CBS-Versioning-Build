@@ -1,0 +1,48 @@
+{
+  "name": "msj-versioning-hub",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "guide": "node scripts/build-guide.mjs",
+    "predev": "npm run guide",
+    "dev": "next dev",
+    "prebuild": "npm run guide",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "add-user": "tsx --env-file-if-exists=.env.local scripts/add-user.mts",
+    "seed:demo": "tsx --env-file-if-exists=.env.local scripts/seed-demo.mts",
+    "eval:chat": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/eval-chat.mts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.132.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.117.3",
+    "next": "16.4.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^24.19.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.0",
+    "tailwindcss": "^4",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.0.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
