@@ -13,6 +13,9 @@ import { GuideArticle, GuideIndex } from "@/components/Guide";
 import { ToolsScreen } from "@/components/ToolsScreen";
 import { ProfileScreen } from "@/components/ProfileScreen";
 import { LoginScreen } from "@/components/LoginScreen";
+import { WriteScreen } from "@/components/WriteScreen";
+import { LearnScreen } from "@/components/LearnScreen";
+import { MoreScreen } from "@/components/MoreScreen";
 
 const ok = async () => ({ ok: true as const });
 const noop = async () => {};
@@ -55,6 +58,11 @@ describe("fixture states render", () => {
       createElement(LoginScreen, { view: F.loginEmail, onSendCode: ok, onVerify: ok, onDemo: ok }),
       createElement(LoginScreen, { view: F.loginExpiredLink, onSendCode: ok, onVerify: ok, onDemo: ok }),
       createElement(LoginScreen, { view: F.loginDemo, onSendCode: ok, onVerify: ok, onDemo: ok }),
+      createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never }),
+      createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, initialDrafts: F.writeSampleDrafts }),
+      createElement(WriteScreen, { view: F.writeDisabled, onVersion: ok as never }),
+      createElement(LearnScreen, { view: F.learn }),
+      createElement(MoreScreen, { viewer: F.profile.viewer }),
     ]) {
       expect(render(el).length).toBeGreaterThan(50);
     }

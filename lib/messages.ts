@@ -9,12 +9,12 @@ export function errorMessage(result: Extract<ActionResult, { ok: false }>): stri
     already_claimed: `Already claimed${result.ownerName ? ` by ${result.ownerName}` : ""}.`,
     already_yours: "You already have this one.",
     posted_locked: "This story is posted, so it can't be changed or released.",
-    invalid_links: "Links must be full https:// addresses for TikTok, Instagram or YouTube.",
+    invalid_links: "Links must be full https:// addresses.",
     invalid_entries: "Check the watch list: up to five stories, each with a title or a pick.",
     invalid_input: "Some of those values aren't valid.",
     unknown_user: "That person isn't on the roster.",
-    rate_limited: "You've hit today's question limit. It resets at midnight.",
-    not_configured: "The assistant isn't set up yet.",
+    rate_limited: "You've hit today's AI limit. It resets at midnight.",
+    not_configured: "AI features aren't set up yet. Add the Parley API key.",
     server_error: "Something went wrong. Try again.",
   };
   return byCode[result.error];
@@ -28,7 +28,10 @@ export const STATUS_LABEL: Record<PickupStatus | "open", string> = {
 };
 
 export const PLATFORM_LABEL: Record<Platform, string> = {
-  tiktok: "TikTok",
-  instagram: "Instagram",
+  facebook: "Facebook",
   youtube: "YouTube",
+  youtube_shorts: "YouTube Shorts",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  x: "X",
 };

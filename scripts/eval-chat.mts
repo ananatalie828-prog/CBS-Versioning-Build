@@ -1,11 +1,11 @@
 /**
  * Runs the assistant against tests/chat-eval/questions.json and checks that
  * answerable questions cite the right guide page and everything else is
- * declined. Calls the real Claude API (costs a few cents per run):
- *   ANTHROPIC_API_KEY=... npm run eval:chat
+ * declined. Calls the model through Parley (costs a few cents per run):
+ *   PARLEY_API_KEY=... PARLEY_BASE_URL=... npm run eval:chat
  */
 import { readFileSync } from "node:fs";
-import { askGuide } from "../lib/claude";
+import { askGuide } from "../lib/ai";
 
 const cases = JSON.parse(readFileSync("tests/chat-eval/questions.json", "utf8")) as { q: string; expect: "answer" | "decline"; page?: string }[];
 let failures = 0;

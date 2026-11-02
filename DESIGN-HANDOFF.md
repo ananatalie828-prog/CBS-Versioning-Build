@@ -1,6 +1,8 @@
 # Design handoff
 
-The UI in `components/` is deliberately bare: plain HTML, a little Tailwind for spacing, no theme. It exists to prove the behavior. A Claude design session should replace it.
+The UI matches the Oct 28 "MSJ Hub" deck (Downloads: `MSJ Hub - Artifact Recommendation (Oct 28).pdf`): Apple-style neutrals, `#0072D5` blue, light-gray rounded cards, green for "built into the hub" and blue for "linked out". Desktop gets the deck mockup's left sidebar; phones get a five-tab bottom bar (Today, Board, Write, Ask, More).
+
+Design tokens live in `app/globals.css` (light + dark) and are exposed to Tailwind as `bg-surface`, `text-ink-2`, `text-blue-ink`, etc. Shared pieces are in `components/ui.tsx`. Use tokens, never raw hex. Accessibility and polish follow the UI UX Pro Max checklist: 4.5:1 contrast, visible focus rings, 44px tap targets, SVG icons (lucide-react, no emoji), 150–300ms transitions, reduced motion respected, no horizontal scroll at 375px.
 
 ## The rule
 
@@ -22,9 +24,12 @@ All types are in `lib/view-models.ts`. Fake data for every state is in `lib/fixt
 | Ask | `/ask` | `ChatScreen` | `ChatView` (+ `ChatMessageVM` per message) | `onAsk(question, history)` | `chatReady`, `chatLimitReached`, `chatDisabled`, `chatSampleMessages` |
 | Guide | `/guide`, `/guide/[slug]` | `GuideIndex`, `GuideArticle` | `GuideIndexView`, `GuideArticleView` | none | `guideIndex`, `guideArticle` |
 | Tools | `/tools` | `ToolsScreen` | `ToolsView` | none | `tools` |
+| Write | `/write` | `WriteScreen` | `WriteView` (+ `PlatformDraftVM`) | `onVersion(script, platforms)` | `writeReady`, `writeDisabled`, `writeSampleDrafts` |
+| Learn | `/learn` | `LearnScreen` | `LearnView` (+ `LessonVM`) | none | `learn` |
+| More (phone) | `/more` | `MoreScreen` | `ViewerVM` | none | |
 | Profile | `/profile` | `ProfileScreen` | `ProfileView` | `onSave(name, beats)`, `onSignOut()` | `profile` |
 | Login | `/login` | `LoginScreen` | `LoginView` | `onSendCode(email)`, `onVerify(email, code)`, `onDemo(personId)` | `loginEmail`, `loginExpiredLink`, `loginDemo` |
-| Nav | layout | `TabBar` | `isSocial` | none | |
+| Nav | layout | `AppNav` (sidebar ≥1024px, bottom bar below) | `ViewerVM` | none | |
 
 Every callback returns `ActionResult` (`{ ok: true }` or `{ ok: false, error }`). Turn errors into text with `errorMessage()` from `lib/messages.ts`.
 
@@ -42,7 +47,7 @@ Every callback returns `ActionResult` (`{ ok: true }` or `{ ok: false, error }`)
 - `data-testid` attributes on interactive elements are used by tests; keep them on the equivalent elements.
 - Phone first: designs are checked at 375px wide with no horizontal scroll. Tap targets at least 44px.
 - `LiveRefresh` (in `lib/live/`) keeps Today, Board, Story and Social current. Leave it in the pages.
-- The app icons in `public/` and `app/apple-icon.png` are placeholders; replace them.
+- The app icons in `public/` and `app/apple-icon.png` are still placeholders.
 
 ## Check your work
 

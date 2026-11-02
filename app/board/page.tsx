@@ -10,8 +10,7 @@ async function BoardContent() {
   const view = await buildBoardView(repo);
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Who&apos;s on what</h1>
-      <Board view={view} heading="Today" />
+      <Board view={view} />
       <LiveRefresh />
     </>
   );

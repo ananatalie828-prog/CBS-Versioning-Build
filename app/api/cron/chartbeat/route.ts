@@ -1,9 +1,9 @@
 import { serviceRepo } from "@/lib/auth";
-import { TAG_BATCH_SIZE, claudeConfigured, tagTones } from "@/lib/claude";
 import { isAuthorizedCron } from "@/lib/cron";
 import { activeSource } from "@/lib/sources";
+import { mapTones } from "@/lib/tone-map";
 
-/** Every 10 minutes: pull top pages, upsert them, tag new headlines light/serious. */
+/** Pull top pages, upsert them, and tag new ones light/serious from their sections (no AI). */
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
 
@@ -16,16 +16,6 @@ export async function GET(request: Request) {
     console.error("chartbeat ingest failed", err);
     return Response.json({ error: "ingest_failed", source: source.name }, { status: 502 });
   }
-
-  let tagged = 0;
-  if (claudeConfigured()) {
-    try {
-      const untagged = await repo.listUntaggedChartbeat(TAG_BATCH_SIZE);
-      tagged = await repo.setAiTones(await tagTones(untagged));
-    } catch (err) {
-      // Tagging is best-effort; untagged stories count as serious until the next run.
-      console.error("tone tagging failed", err);
-    }
-  }
+  const tagged = await repo.setAiTones(mapTones(await repo.listUntaggedChartbeat(200)));
   return Response.json({ source: source.name, ingested, tagged });
 }
