@@ -6,6 +6,7 @@ import { Board } from "./Board";
 import { CsvImport } from "./CsvImport";
 import { RankingControls } from "./RankingControls";
 import { WatchlistEditor } from "./WatchlistEditor";
+import { PageHeader } from "./ui";
 
 export interface SocialActions {
   saveWatchlist: (entries: WatchlistEntryInput[]) => Promise<ActionResult>;
@@ -17,7 +18,7 @@ export interface SocialActions {
 export function SocialScreen({ view, actions }: { view: SocialView; actions: SocialActions }) {
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="text-xl font-semibold">Social team</h1>
+      <PageHeader eyebrow="Social team" title="Morning setup" subtitle="Post the Watch List after the editorial meeting, watch the board, and tune the light/serious mix." />
       <WatchlistEditor view={view.editor} onSave={actions.saveWatchlist} />
       <Board view={view.board} heading="Progress" />
       <RankingControls view={view.ranking} onSave={actions.saveRanking} />

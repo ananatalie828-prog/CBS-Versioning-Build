@@ -1,6 +1,6 @@
 "use server";
 import { getSession } from "@/lib/auth";
-import { MAX_QUESTION_CHARS, askGuide, claudeConfigured, type ChatTurn } from "@/lib/claude";
+import { MAX_QUESTION_CHARS, aiConfigured, askGuide, type ChatTurn } from "@/lib/ai";
 import { CHAT_DAILY_LIMIT } from "@/lib/config";
 import { GUIDE_PAGES } from "@/lib/guide.generated";
 import type { ActionResult } from "@/lib/types";
@@ -16,7 +16,7 @@ export async function askAction(question: string, history: ChatTurn[]): Promise<
   if (!session) return { ok: false, error: "not_authenticated" };
   const q = typeof question === "string" ? question.trim() : "";
   if (!q || q.length > MAX_QUESTION_CHARS) return { ok: false, error: "invalid_input" };
-  if (!claudeConfigured()) return { ok: false, error: "not_configured" };
+  if (!aiConfigured()) return { ok: false, error: "not_configured" };
 
   const turns: ChatTurn[] = Array.isArray(history)
     ? history.filter((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.text === "string").slice(-6)

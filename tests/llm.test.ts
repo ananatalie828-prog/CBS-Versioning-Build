@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { aiConfigured, completeJson, extractJson } from "@/lib/llm";
+import { mapTones, toneForSections } from "@/lib/tone-map";
+import type { Story } from "@/lib/types";
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("Parley client", () => {
+  it("stays off until both the key and base URL are set", () => {
+    vi.stubEnv("PARLEY_API_KEY", "");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    expect(aiConfigured()).toBe(false);
+    vi.stubEnv("PARLEY_API_KEY", "k");
+    expect(aiConfigured()).toBe(true);
+  });
+
+  it("parses JSON wrapped in fences or prose", () => {
+    expect(extractJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(extractJson('Here you go: {"a":2} hope that helps')).toEqual({ a: 2 });
+    expect(() => extractJson("no json")).toThrow();
+  });
+
+  it("posts an OpenAI-style request with the bearer key and model", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "secret");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1/");
+    vi.stubEnv("PARLEY_MODEL", "gemini-test");
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] })));
+    const out = await completeJson({ system: "s", messages: [{ role: "user", content: "q" }], schema: z.object({ ok: z.boolean() }), fetchImpl });
+    expect(out).toEqual({ ok: true });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://parley.example/v1/chat/completions");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+    const body = JSON.parse(init.body as string);
+    expect(body.model).toBe("gemini-test");
+    expect(body.messages[0]).toEqual({ role: "system", content: "s" });
+  });
+
+  it("surfaces HTTP errors", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "secret");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 401 }));
+    await expect(completeJson({ system: "s", messages: [], schema: z.object({}), fetchImpl })).rejects.toThrow(/401/);
+  });
+});
+
+describe("tone map (no AI on Chartbeat data)", () => {
+  it("prefers serious when sections conflict and returns null when unknown", () => {
+    expect(toneForSections(["Crime", "Local News"])).toBe("serious");
+    expect(toneForSections(["food"])).toBe("light");
+    expect(toneForSections(["crime", "pets"])).toBe("serious");
+    expect(toneForSections(["misc"])).toBeNull();
+  });
+
+  it("only tags Chartbeat stories", () => {
+    const base = { title: "t", url: null, concurrents: 0, capturedAt: "", tone: null, toneSource: null } as unknown as Story;
+    expect(mapTones([{ ...base, id: "1", source: "chartbeat", sections: ["food"] }, { ...base, id: "2", source: "watchlist", sections: ["food"] }])).toEqual([{ id: "1", tone: "light" }]);
+  });
+});

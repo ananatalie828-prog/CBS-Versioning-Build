@@ -1,7 +1,11 @@
 "use client";
+import { LoaderCircle } from "lucide-react";
 import { useState, useTransition } from "react";
 import { errorMessage } from "@/lib/messages";
 import type { ActionResult } from "@/lib/types";
+import { btn } from "./ui";
+
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 /** A button that runs an action, shows pending state, and surfaces the error text. */
 export function ActionButton({
@@ -10,6 +14,8 @@ export function ActionButton({
   pendingLabel,
   testId,
   confirm,
+  variant = "secondary",
+  pressed,
   className = "",
 }: {
   onAction: () => Promise<ActionResult<never> | ActionResult>;
@@ -17,6 +23,8 @@ export function ActionButton({
   pendingLabel?: string;
   testId?: string;
   confirm?: string;
+  variant?: Variant;
+  pressed?: boolean;
   className?: string;
 }) {
   const [pending, start] = useTransition();
@@ -27,7 +35,9 @@ export function ActionButton({
         type="button"
         data-testid={testId}
         disabled={pending}
-        className={`min-h-11 rounded border px-3 disabled:opacity-50 ${className}`}
+        aria-busy={pending || undefined}
+        aria-pressed={pressed}
+        className={`${btn.base} ${btn[variant]} ${className}`}
         onClick={() => {
           if (confirm && !window.confirm(confirm)) return;
           setError(null);
@@ -37,10 +47,11 @@ export function ActionButton({
           });
         }}
       >
-        {pending ? (pendingLabel ?? "…") : children}
+        {pending && <LoaderCircle aria-hidden size={16} className="animate-spin" />}
+        {pending ? (pendingLabel ?? children) : children}
       </button>
       {error && (
-        <span role="alert" className="text-sm text-red-700">
+        <span role="alert" className="text-sm text-red">
           {error}
         </span>
       )}

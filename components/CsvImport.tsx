@@ -21,10 +21,10 @@ export function CsvImport({
 
   return (
     <section aria-labelledby="csv" data-testid="csv-import" className="flex flex-col gap-2">
-      <h2 id="csv" className="font-semibold">
+      <h2 id="csv" className="text-lg font-semibold tracking-tight">
         Import a Chartbeat export
       </h2>
-      <p className="text-sm">
+      <p className="text-sm text-ink-2">
         Use this until the live Chartbeat feed is connected. Needs a title column and a url or path column; section and concurrents are optional.
         {host ? ` Bare paths are read as ${host}.` : ""}
       </p>
@@ -45,7 +45,7 @@ export function CsvImport({
           type="button"
           data-testid="csv-preview"
           disabled={!text || pending}
-          className="min-h-11 rounded border px-3 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-blue px-5 font-semibold text-white transition-colors duration-200 hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() =>
             start(async () => {
               const r = await onPreview(text);
@@ -60,7 +60,7 @@ export function CsvImport({
           type="button"
           data-testid="csv-commit"
           disabled={!report || report.accepted.length === 0 || pending}
-          className="min-h-11 rounded border px-3 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-blue px-5 font-semibold text-white transition-colors duration-200 hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() =>
             start(async () => {
               const r = await onImport(text);

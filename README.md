@@ -1,12 +1,14 @@
 # MSJ Versioning Hub
 
-A mobile-first web app for CBS Boston's multi-skilled journalists (MSJs) and social team. MIT Sloan Action Learning × CBS Stations, fall 2026. **Private.**
+A mobile-first web app for CBS Stations' multi-skilled journalists (MSJs) and social team, designed to match the Oct 28 "MSJ Hub" deck. MIT Sloan Action Learning × CBS Stations, fall 2026. **Private.**
 
 - **Today:** the social team's Watch List (up to five stories from the editorial meeting), then Chartbeat recommendations weighted toward the MSJ's beats. Tap **I'll take it** to claim a story; everyone sees who's on what.
 - **Board:** live progress of every claimed story (picked up → editing → posted, with links).
 - **Social:** the social team posts the Watch List, watches progress, tunes the recommendation mix (popularity vs. beat weight, light vs. serious) with a live preview, and imports Chartbeat CSVs until the live feed is connected.
-- **Guide + Ask:** the field card, platform specs, hooks, guardrails and how-tos, plus a Claude assistant that answers only from the guide and cites the page.
-- **Tools:** links to Chartbeat, WolfTech, iNews, Mimir, EDIUS, Premiere, Prism and Slack.
+- **Write:** paste an approved script, get a draft hook, script and caption per platform (Facebook, YouTube, YouTube Shorts, Instagram, TikTok, X). Drafts are labeled, never stored, and the journalist posts by hand.
+- **Guides + Ask:** the field card, platform specs, hooks, guardrails and how-tos, plus a "How do I…" assistant that answers only from the guides and cites the page.
+- **Learn:** six prompting lessons (role, context, format, constraints, iterate, fact-check). Static content, no AI.
+- **Tools (linked out):** Mimir Editor for reframing, WolfTech Scout for web articles, plus Chartbeat, iNews, EDIUS, Premiere, Prism and Slack. Anything CBS already owns is linked, not rebuilt.
 
 Research and decisions live in the private [CBS-Versioning](https://github.com/ananatalie828-prog/CBS-Versioning) knowledge base. This repo is the one CBS receives, so it never holds transcripts, footage, unaired material or credentials.
 
@@ -34,7 +36,10 @@ With no Supabase settings, the app runs in **demo mode**: fake people, fake stor
    - Database → Replication: the migration adds `pickups`, `watchlist_items` and `ranking_settings` to `supabase_realtime`. Check they're listed.
 2. **Env vars:** copy `.env.example` to `.env.local` (and into Vercel) and fill it in.
 3. **People:** `npm run add-user -- someone@cbs.com "Name" msj` (or `social` / `admin`).
-4. **Vercel:** import the repo; production deploys from `main`, and each PR gets a preview. `vercel.json` schedules the Chartbeat pull every 10 minutes and the chat-log cleanup nightly. **Ten-minute crons need a Vercel Pro plan**; on Hobby, crons run at most daily, so either upgrade or call `/api/cron/chartbeat` from another scheduler with the `CRON_SECRET` header.
+4. **Vercel:** import the repo; production deploys from `main`, and each PR gets a preview. `vercel.json` runs the Chartbeat pull and the chat-log cleanup once a day, which Hobby allows. Fresher Chartbeat data needs refresh-on-read (hub PDR §4.2, not built yet) or an outside scheduler calling `/api/cron/chartbeat` with the `CRON_SECRET` header.
+5. **AI (Parley):** set `PARLEY_API_KEY`, `PARLEY_BASE_URL` and `PARLEY_MODEL`. Get the key at parley.mit.edu → "Parley API"; the base URL and model names are on parley-docs.mit.edu. With no key, Ask and Write show "not set up" and everything else works. Then run `npm run eval:chat`.
+
+Hosting plan and free-tier limits: [HOSTING.md](HOSTING.md).
 
 **Two Supabase projects:** `demo` (fake data only: `SEED_FAKE_DATA=1 npm run seed:demo`; kept for the Dec 9 showcase) and `pilot` (real users; exported and deleted after Dec 2 per the plan).
 
@@ -47,17 +52,21 @@ With no Supabase settings, the app runs in **demo mode**: fake people, fake stor
 | `lib/ranking.ts` | The recommendation algorithm (pure, unit-tested) |
 | `lib/feed.ts` | Builds each screen's view model from the repo |
 | `lib/view-models.ts` | **What each screen receives.** The contract between logic and UI |
-| `lib/claude.ts` | Guide assistant (Sonnet, guide in a cached prompt, cites a page) and headline tone tagger (Haiku, published Chartbeat headlines only) |
+| `lib/llm.ts` | The one AI client: OpenAI-compatible calls to MIT's Parley API (Claude or Gemini, picked by `PARLEY_MODEL`) |
+| `lib/ai.ts` | Ask (answers only from the guide, cites a page) and Write (approved script → per-platform drafts, source-bound) |
+| `lib/tone-map.ts` | Light/serious from Chartbeat sections. No AI: Chartbeat's API terms bar sending its data to outside gen-AI |
+| `lib/lessons.ts` | Learn tab content |
 | `lib/sources/` | Chartbeat Top Pages adapter, fixture source |
 | `app/` | Routes and server actions. Pages fetch, then hand a view model and callbacks to a component |
-| `components/` | Bare UI. Replace freely; see [DESIGN-HANDOFF.md](DESIGN-HANDOFF.md) |
+| `components/` | UI built to the deck. Tokens in `app/globals.css`; see [DESIGN-HANDOFF.md](DESIGN-HANDOFF.md) |
 | `content/guide/` | The guide (Markdown). `npm run guide` compiles it into `lib/guide.generated.ts` |
 
 ### Rules the code enforces
 
 - **One owner per story.** A partial unique index plus `claim_story()` makes simultaneous claims safe: one wins, the other is told who has it. Posted stories can't be released or reassigned. Every claim, release, reassignment and status change is logged in `pickup_events`.
-- **Watch List entries never go to Claude.** They're unaired editorial planning. The tagger refuses anything that isn't a published Chartbeat story, and the social team sets watch-list tone by hand. A manual tone always beats an AI tag.
-- **Chat keeps no transcripts.** The server stores only the question text and cited page (no user id), deletes them after 30 days, and limits each person to `CHAT_DAILY_LIMIT` questions a day.
+- **No Watch List or Chartbeat data goes to a model.** Watch List entries are unaired planning; Chartbeat data is barred by its API terms. Tone comes from sections or the social team; a manual tone always wins.
+- **Write is source-bound.** It uses only facts and quotes in the pasted script, marks gaps as `[CHECK: …]`, labels every output a draft, and stores nothing. Parley is approved for low/medium-risk data only, so the screen asks for aired or approved material.
+- **Chat keeps no transcripts.** The server stores only the question text and cited page (no user id), deletes them after 30 days, and limits each person to `CHAT_DAILY_LIMIT` AI requests a day (Ask and Write combined).
 - **Model IDs, keys and the Chartbeat site come from env vars.** Handing off to CBS changes configuration, not code.
 
 ### Recommendation ranking

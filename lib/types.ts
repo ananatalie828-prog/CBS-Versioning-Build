@@ -5,9 +5,10 @@ export type Tone = "light" | "serious";
 export type ToneSource = "ai" | "manual";
 export type StorySource = "chartbeat" | "watchlist";
 export type PickupStatus = "picked_up" | "editing" | "posted";
-export type Platform = "tiktok" | "instagram" | "youtube";
+// Facebook and YouTube pay on every video (Christina, Oct 16), so they lead; X greenlit Oct 30.
+export type Platform = "facebook" | "youtube" | "youtube_shorts" | "instagram" | "tiktok" | "x";
 
-export const PLATFORMS: readonly Platform[] = ["tiktok", "instagram", "youtube"];
+export const PLATFORMS: readonly Platform[] = ["facebook", "youtube", "youtube_shorts", "instagram", "tiktok", "x"];
 export const PICKUP_STATUSES: readonly PickupStatus[] = ["picked_up", "editing", "posted"];
 
 /** The beats an MSJ can pick on their profile (fixed list; see beat_section_map). */

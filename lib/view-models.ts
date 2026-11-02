@@ -3,7 +3,7 @@
 // replace components/ freely as long as it consumes these shapes.
 import type { RankingSettingsInput } from "./data/repo";
 import type { Freshness } from "./time";
-import type { ActionResult, BeatSectionMap, PickupStatus, PlatformLinks, Role, Story, Tone, ToneSource } from "./types";
+import type { ActionResult, BeatSectionMap, PickupStatus, Platform, PlatformLinks, Role, Story, Tone, ToneSource } from "./types";
 
 export interface ViewerVM {
   id: string;
@@ -174,6 +174,39 @@ export interface LoginView {
 }
 
 // Callbacks the screens receive (server actions in app/**/actions.ts).
+export interface PlatformDraftVM {
+  platform: Platform;
+  hook: string;
+  script: string;
+  caption: string;
+  notes: string;
+}
+
+export interface WriteView {
+  enabled: boolean;
+  limit: number;
+  usedToday: number;
+  maxChars: number;
+  defaultPlatforms: Platform[];
+}
+
+export interface LessonVM {
+  slug: string;
+  module: string;
+  title: string;
+  why: string;
+  weakPrompt: string;
+  weakScore: number;
+  /** Improved prompt as segments; `tag` marks the part this lesson adds. */
+  improved: { text: string; tag?: string }[];
+  improvedScore: number;
+  tips: string[];
+}
+
+export interface LearnView {
+  lessons: LessonVM[];
+}
+
 export type Act<Args extends unknown[], R = ActionResult> = (...args: Args) => Promise<R>;
 
 export interface TodayActions {

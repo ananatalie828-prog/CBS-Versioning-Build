@@ -28,13 +28,13 @@ export function WatchlistEditor({ view, onSave }: { view: WatchlistEditorView; o
 
   return (
     <section aria-labelledby="wl-editor" data-testid="watchlist-editor" className="flex flex-col gap-3">
-      <h2 id="wl-editor" className="font-semibold">
+      <h2 id="wl-editor" className="text-lg font-semibold tracking-tight">
         Today&apos;s watch list
       </h2>
-      <p className="text-sm">Up to five stories from the editorial meeting. MSJs see them at the top of Today as soon as you publish.</p>
+      <p className="text-sm text-ink-2">Up to five stories from the editorial meeting. MSJs see them at the top of Today as soon as you publish.</p>
       {slots.map((slot) => (
-        <fieldset key={slot.rank} data-testid={`slot-${slot.rank}`} className="flex flex-col gap-2 rounded border p-2">
-          <legend>#{slot.rank}</legend>
+        <fieldset key={slot.rank} data-testid={`slot-${slot.rank}`} className="flex flex-col gap-2 rounded-2xl bg-surface p-4">
+          <legend className="px-1 text-sm font-bold text-green">#{slot.rank}</legend>
           <div role="radiogroup" aria-label={`Slot ${slot.rank} source`} className="flex flex-wrap gap-3 text-sm">
             {(["empty", "picked", "typed"] as Mode[]).map((m) => (
               <label key={m} className="flex min-h-11 items-center gap-1">
@@ -45,7 +45,7 @@ export function WatchlistEditor({ view, onSave }: { view: WatchlistEditorView; o
           </div>
 
           {slot.mode === "picked" && (
-            <label className="flex flex-col text-sm">
+            <label className="flex flex-col gap-1 text-sm font-medium">
               Trending story
               <select
                 data-testid={`pick-${slot.rank}`}
@@ -54,7 +54,7 @@ export function WatchlistEditor({ view, onSave }: { view: WatchlistEditorView; o
                   const opt = view.options.find((o) => o.storyId === e.target.value);
                   update(slot.rank, { storyId: e.target.value || null, title: opt?.title ?? "", tone: slot.tone ?? opt?.tone ?? null });
                 }}
-                className="min-h-11 w-full min-w-0 rounded border px-2"
+                className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink transition-colors duration-200 focus:border-blue focus:outline-none"
               >
                 <option value="">Choose a story</option>
                 {view.options.map((o) => (
@@ -68,22 +68,22 @@ export function WatchlistEditor({ view, onSave }: { view: WatchlistEditorView; o
 
           {slot.mode === "typed" && (
             <>
-              <label className="flex flex-col text-sm">
+              <label className="flex flex-col gap-1 text-sm font-medium">
                 Story
-                <input data-testid={`title-${slot.rank}`} value={slot.title} maxLength={300} onChange={(e) => update(slot.rank, { title: e.target.value })} className="min-h-11 w-full min-w-0 rounded border px-2" />
+                <input data-testid={`title-${slot.rank}`} value={slot.title} maxLength={300} onChange={(e) => update(slot.rank, { title: e.target.value })} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink transition-colors duration-200 focus:border-blue focus:outline-none" />
               </label>
-              <label className="flex flex-col text-sm">
+              <label className="flex flex-col gap-1 text-sm font-medium">
                 Link (optional)
-                <input type="url" inputMode="url" placeholder="https://" value={slot.url} onChange={(e) => update(slot.rank, { url: e.target.value })} className="min-h-11 w-full min-w-0 rounded border px-2" />
+                <input type="url" inputMode="url" placeholder="https://" value={slot.url} onChange={(e) => update(slot.rank, { url: e.target.value })} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink transition-colors duration-200 focus:border-blue focus:outline-none" />
               </label>
             </>
           )}
 
           {slot.mode !== "empty" && (
             <>
-              <label className="flex flex-col text-sm">
+              <label className="flex flex-col gap-1 text-sm font-medium">
                 Angle for MSJs
-                <textarea data-testid={`angle-${slot.rank}`} value={slot.angle} maxLength={500} rows={2} onChange={(e) => update(slot.rank, { angle: e.target.value })} className="w-full min-w-0 rounded border px-2" />
+                <textarea data-testid={`angle-${slot.rank}`} value={slot.angle} maxLength={500} rows={2} onChange={(e) => update(slot.rank, { angle: e.target.value })} className="w-full min-w-0 rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink transition-colors duration-200 focus:border-blue focus:outline-none" />
               </label>
               <div role="radiogroup" aria-label={`Slot ${slot.rank} tone`} className="flex gap-3 text-sm">
                 {(["light", "serious"] as Tone[]).map((t) => (
@@ -101,7 +101,7 @@ export function WatchlistEditor({ view, onSave }: { view: WatchlistEditorView; o
         type="button"
         data-testid="publish-watchlist"
         disabled={pending}
-        className="min-h-11 rounded border px-3 disabled:opacity-50"
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-blue px-5 font-semibold text-white transition-colors duration-200 hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-50"
         onClick={() =>
           start(async () => {
             setMessage(null);

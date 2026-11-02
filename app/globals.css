@@ -1,24 +1,138 @@
 @import "tailwindcss";
 
-/* Deliberately plain. The design session replaces this and components/. */
+/*
+ * MSJ Hub design tokens, taken from the Oct 28 "MSJ Hub" deck: Apple-style
+ * neutrals, CBS-blue accent, green for "built into the hub", blue for "links
+ * out to a tool CBS already has". Components use these tokens, never raw hex.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --surface-2: #f0f0f3;
+  --border: #e5e5ea;
+  --border-strong: #d2d2d7;
+  --ink: #1d1d1f;
+  --ink-2: #6e6e73;
+  --ink-3: #86868b;
+  --blue: #0072d5;
+  --blue-ink: #005bb0;
+  --blue-soft: #e8f1fb;
+  --green: #1e7b34;
+  --green-soft: #e6f4ea;
+  --amber-ink: #8a5a00;
+  --amber-soft: #fff1c7;
+  --red: #c4291c;
+  --red-soft: #fdecea;
+  --score-low: #e0443a;
+  --score-high: #1e9a46;
+  --focus: #0072d5;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --border: #38383a;
+    --border-strong: #48484a;
+    --ink: #f5f5f7;
+    --ink-2: #a1a1a6;
+    --ink-3: #8e8e93;
+    --blue: #3b9bff;
+    --blue-ink: #6cb4ff;
+    --blue-soft: #0a2a4a;
+    --green: #4cc46b;
+    --green-soft: #12301b;
+    --amber-ink: #f5c451;
+    --amber-soft: #3a2c05;
+    --red: #ff6b5e;
+    --red-soft: #3d1210;
+    --score-low: #ff6b5e;
+    --score-high: #4cc46b;
+    --focus: #3b9bff;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-blue: var(--blue);
+  --color-blue-ink: var(--blue-ink);
+  --color-blue-soft: var(--blue-soft);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-soft: var(--amber-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
-  text-decoration: underline;
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+button:not(:disabled),
+[role="button"],
+summary,
+label:has(input) {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Long-form guide pages */
+.prose-hub h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+.prose-hub h2 { margin-top: 1.25rem; font-size: 1.125rem; font-weight: 600; }
+.prose-hub h3 { margin-top: 1rem; font-weight: 600; }
+.prose-hub p, .prose-hub li { color: var(--ink); }
+.prose-hub ul { list-style: disc; padding-left: 1.25rem; }
+.prose-hub ol { list-style: decimal; padding-left: 1.25rem; }
+.prose-hub li + li { margin-top: 0.25rem; }
+.prose-hub a { color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
+.prose-hub table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.prose-hub th { text-align: left; background: var(--ink); color: var(--bg); font-weight: 600; padding: 0.5rem 0.625rem; }
+.prose-hub td { border-bottom: 1px solid var(--border); padding: 0.5rem 0.625rem; vertical-align: top; }
+.prose-hub code { background: var(--surface); border-radius: 6px; padding: 0.1rem 0.35rem; font-size: 0.875em; }
+.prose-hub blockquote { border-left: 3px solid var(--blue); padding-left: 0.875rem; color: var(--ink-2); }
+
+/* Leave room for the sidebar only when it's there (not on the sign-in page). */
+@media (min-width: 1024px) {
+  body:has([data-app-nav]) .app-shell { padding-left: 16rem; }
 }

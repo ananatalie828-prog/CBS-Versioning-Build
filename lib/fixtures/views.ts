@@ -6,12 +6,16 @@ import type { Story } from "../types";
 import { BEATS } from "../types";
 import { DEFAULT_RANKING, BEAT_SECTION_MAP, TOOL_LINKS } from "./reference";
 import { FIXTURE_STORIES } from "./stories";
+import { LESSONS } from "../lessons";
 import type {
   BoardView,
   ChatMessageVM,
   ChatView,
   GuideArticleView,
   GuideIndexView,
+  LearnView,
+  PlatformDraftVM,
+  WriteView,
   LoginView,
   ProfileView,
   SocialView,
@@ -236,3 +240,17 @@ export const loginDemo: LoginView = {
   ],
   error: null,
 };
+
+// Write (versioning skill) and Learn (prompting lessons)
+export const writeReady: WriteView = { enabled: true, limit: 30, usedToday: 4, maxChars: 6000, defaultPlatforms: ["facebook", "youtube_shorts", "instagram"] };
+export const writeDisabled: WriteView = { ...writeReady, enabled: false };
+export const writeSampleDrafts: PlatformDraftVM[] = [
+  {
+    platform: "instagram",
+    hook: "This is what's left of the Elm Street footbridge.",
+    script: "This is what's left of the Elm Street footbridge.\nTuesday's storm brought it down just after 6 a.m.\nThe town says no one was hurt.",
+    caption: "Tuesday's storm took out the Elm Street footbridge in Riverton. Town officials say no one was hurt. #Riverton #storm",
+    notes: "[CHECK: reopening date not in script]",
+  },
+];
+export const learn: LearnView = { lessons: LESSONS };
