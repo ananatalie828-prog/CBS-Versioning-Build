@@ -153,7 +153,7 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
   );
 }
 
-function DraftCard({ draft }: { draft: PlatformDraftVM }) {
+export function DraftCard({ draft }: { draft: PlatformDraftVM }) {
   const parts = [
     { label: "Hook", text: draft.hook },
     { label: draft.platform === "x" ? "Post" : "Script", text: draft.script },
@@ -184,7 +184,7 @@ function DraftCard({ draft }: { draft: PlatformDraftVM }) {
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button

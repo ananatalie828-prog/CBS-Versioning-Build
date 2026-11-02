@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { reassignAction } from "@/app/actions";
 import { Loading } from "@/components/Loading";
 import { SocialScreen } from "@/components/SocialScreen";
 import { requireSession } from "@/lib/auth";
@@ -14,7 +15,7 @@ async function Social() {
     <>
       <SocialScreen
         view={view}
-        actions={{ saveWatchlist: saveWatchlistAction, saveRanking: saveRankingAction, previewCsv: previewCsvAction, importCsv: importCsvAction }}
+        actions={{ saveWatchlist: saveWatchlistAction, saveRanking: saveRankingAction, previewCsv: previewCsvAction, importCsv: importCsvAction, assign: reassignAction }}
       />
       <LiveRefresh />
     </>

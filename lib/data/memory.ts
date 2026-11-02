@@ -116,12 +116,27 @@ export function createMemoryState(now = new Date()): MemoryState {
     state.watchlist.push({ id: uuid(), date, rank: entry.rank, storyId, angle: entry.angle });
   }
 
-  // A few pickups so every card state shows up: Jordan is editing watch-list #1,
-  // Casey has posted a trending story.
+  // Stories arrive assigned (Kari, Oct 30): the social team assigns the Watch
+  // List after the morning meeting. Riley has two fresh assignments, Jordan is
+  // editing #1 with Facebook already posted, Casey has #3, #5 is unassigned,
+  // and Casey also posted a trending story.
+  const riley = DEMO_PEOPLE[0].id;
   const jordan = DEMO_PEOPLE[1].id;
   const casey = DEMO_PEOPLE[2].id;
+  const assign = (rank: number, msjId: string, status: PickupRow["status"] = "picked_up", platformLinks: PickupRow["platformLinks"] = {}): PickupRow => ({
+    id: uuid(),
+    storyId: state.watchlist.find((w) => w.rank === rank)!.storyId,
+    msjId,
+    status,
+    platformLinks,
+    claimedAt: now.toISOString(),
+    releasedAt: null,
+  });
   state.pickups.push(
-    { id: uuid(), storyId: state.watchlist[0].storyId, msjId: jordan, status: "editing", platformLinks: {}, claimedAt: now.toISOString(), releasedAt: null },
+    assign(1, jordan, "editing", { facebook: "https://www.facebook.com/EXAMPLE" }),
+    assign(2, riley),
+    assign(4, riley),
+    assign(3, casey),
     {
       id: uuid(),
       storyId: ids[8],

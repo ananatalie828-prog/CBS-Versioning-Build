@@ -2,9 +2,10 @@
 
 A mobile-first web app for CBS Stations' multi-skilled journalists (MSJs) and social team, designed to match the Oct 28 "MSJ Hub" deck. MIT Sloan Action Learning × CBS Stations, fall 2026. **Private.**
 
-- **Today:** the social team's Watch List (up to five stories from the editorial meeting), then Chartbeat recommendations weighted toward the MSJ's beats. Tap **I'll take it** to claim a story; everyone sees who's on what.
-- **Board:** live progress of every claimed story (picked up → editing → posted, with links).
-- **Social:** the social team posts the Watch List, watches progress, tunes the recommendation mix (popularity vs. beat weight, light vs. serious) with a live preview, and imports Chartbeat CSVs until the live feed is connected.
+- **Today:** the MSJ's **assignments** come first (stories arrive assigned; social is a default deliverable, per Kari, Oct 30), each with posting progress. Then the Watch List and Chartbeat picks, where an MSJ can still take an extra story.
+- **Story:** opening an assignment pops up a dismissible **"Record a vertical shot"** reminder and a **step-by-step guide**: shoot → approved script → AI drafts → vertical cut in Mimir → one step per suggested account (with the caption to copy and a place to paste the live link) → mark posted. Progress is saved on the device; links and status are saved for the social team.
+- **Posting rules:** `content/rules/posting-rules.json` decides which accounts each story goes to (Facebook and YouTube for everything; hard news adds YouTube and X; light stories add Instagram, TikTok and the reporter's own accounts). No AI decides this. The schema in `lib/posting-rules.ts` is what a future uploaded rule file must match.
+- **Board / Social:** every story's progress across its suggested accounts. The social team assigns or reassigns any story in one tap, posts the Watch List, sees the posting rules, tunes the recommendation mix, and imports Chartbeat CSVs.
 - **Write:** paste an approved script, get a draft hook, script and caption per platform (Facebook, YouTube, YouTube Shorts, Instagram, TikTok, X). Drafts are labeled, never stored, and the journalist posts by hand.
 - **Guides + Ask:** the field card, platform specs, hooks, guardrails and how-tos, plus a "How do I…" assistant that answers only from the guides and cites the page.
 - **Learn:** six prompting lessons (role, context, format, constraints, iterate, fact-check). Static content, no AI.

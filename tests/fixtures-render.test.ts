@@ -27,7 +27,7 @@ describe("fixture states render", () => {
     "Today: %s",
     (_name, view) => {
       const html = render(createElement(TodayScreen, { view, actions: { claim: ok, release: ok } }));
-      expect(html).toContain("watch list");
+      expect(html).toContain("Watch List");
     },
   );
 
@@ -46,8 +46,8 @@ describe("fixture states render", () => {
     for (const el of [
       createElement(Board, { view: F.boardBusy }),
       createElement(Board, { view: F.boardEmpty }),
-      createElement(SocialScreen, { view: F.socialMorning, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never } }),
-      createElement(SocialScreen, { view: F.socialNoChartbeat, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never } }),
+      createElement(SocialScreen, { view: F.socialMorning, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, assign: ok } }),
+      createElement(SocialScreen, { view: F.socialNoChartbeat, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, assign: ok } }),
       createElement(ChatScreen, { view: F.chatReady, onAsk: ok as never }),
       createElement(ChatScreen, { view: F.chatLimitReached, onAsk: ok as never }),
       createElement(ChatScreen, { view: F.chatDisabled, onAsk: ok as never }),

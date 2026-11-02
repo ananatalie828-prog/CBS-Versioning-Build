@@ -1,17 +1,49 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PLATFORM_LABEL, STATUS_LABEL } from "@/lib/messages";
-import { PICKUP_STATUSES, PLATFORMS, type PlatformLinks } from "@/lib/types";
-import type { StoryActions, StoryView } from "@/lib/view-models";
-import { ArrowLeft, ExternalLink, PenLine } from "lucide-react";
+import { buildSteps } from "@/lib/posting-steps";
+import { PICKUP_STATUSES, PLATFORMS, type ActionResult, type Platform, type PlatformLinks } from "@/lib/types";
+import type { PlatformDraftVM, StoryActions, StoryView } from "@/lib/view-models";
+import { ArrowLeft, Check, ExternalLink, ListChecks, PenLine } from "lucide-react";
 import { ActionButton } from "./ActionButton";
-import { Avatar, field, Kicker, Pill } from "./ui";
+import { ReminderToast } from "./ReminderToast";
+import { StepGuide, useStepProgress } from "./StepGuide";
+import { Avatar, btn, field, Kicker, Pill } from "./ui";
 
-export function StoryScreen({ view, actions }: { view: StoryView; actions: StoryActions }) {
+type Version = (script: string, platforms: Platform[]) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
+const SEEN = (id: string) => `msjhub:guide-opened:${id}`;
+
+export function StoryScreen({ view, actions, onVersion }: { view: StoryView; actions: StoryActions; onVersion?: Version }) {
   const { card, pickup, can } = view;
   const [links, setLinks] = useState<PlatformLinks>(pickup?.platformLinks ?? {});
   const [reassignTo, setReassignTo] = useState("");
+  const working = Boolean(pickup?.isMine && pickup.status !== "posted");
+  const [guideOpen, setGuideOpen] = useState(false);
+  const totalSteps = buildSteps(view.suggested).length;
+  const stepProgress = useStepProgress(pickup?.id ?? "none", totalSteps);
+  const stepState = stepProgress.state;
+
+  // The step-by-step pops up the first time an MSJ opens their assignment.
+  useEffect(() => {
+    if (!working || !pickup) return;
+    let seen = false;
+    try {
+      seen = localStorage.getItem(SEEN(pickup.id)) === "1";
+    } catch {
+      /* storage blocked: still open it */
+    }
+    if (seen) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(SEEN(pickup.id), "1");
+      } catch {
+        /* ignore */
+      }
+      setGuideOpen(true);
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [working, pickup]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -34,16 +66,94 @@ export function StoryScreen({ view, actions }: { view: StoryView; actions: Story
             </a>
           )}
           {pickup?.isMine && (
-            <Link href="/write" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-blue px-4 text-sm font-semibold text-white hover:bg-blue-ink">
-              <PenLine aria-hidden size={16} /> Draft versions in Write
+            <Link href="/write" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-sm font-semibold hover:bg-line">
+              <PenLine aria-hidden size={16} /> Open Write
             </Link>
           )}
         </div>
       </header>
 
+      {working && pickup && (
+        <>
+          <ReminderToast storyId={card.storyId} title="Record a vertical shot" body="Hold the phone upright: 10–15 seconds on location, a quick stand-up, and a 20-second selfie debrief." />
+          <section aria-labelledby="assignment" className="flex flex-col gap-3 rounded-2xl bg-blue-soft/60 p-4 ring-1 ring-blue/20" data-testid="assignment">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="assignment" className="text-lg font-semibold tracking-tight">
+                Your assignment
+              </h2>
+              <Pill tone="blue">{STATUS_LABEL[pickup.status]}</Pill>
+            </div>
+            <p className="text-sm text-ink-2">
+              Social is part of the story, not an extra. The hub walks you through it: shoot, script, drafts, vertical cut, then each account below.
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-bg" aria-hidden>
+                <div className="h-full rounded-full bg-blue transition-[width] duration-300" style={{ width: `${Math.round((stepState.done.length / totalSteps) * 100)}%` }} />
+              </div>
+              <span className="text-xs font-semibold text-ink-2 tabular-nums">
+                {stepState.done.length}/{totalSteps} steps
+              </span>
+            </div>
+            <button type="button" onClick={() => setGuideOpen(true)} className={`${btn.base} ${btn.primary} self-start`} data-testid="open-guide">
+              <ListChecks aria-hidden size={18} />
+              {stepState.done.length === 0 ? "Start step-by-step" : `Continue: step ${stepState.current + 1} of ${totalSteps}`}
+            </button>
+          </section>
+          <StepGuide
+            open={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            storyTitle={card.title}
+            pickup={pickup}
+            suggested={view.suggested}
+            aiEnabled={view.aiEnabled}
+            onVersion={onVersion}
+            setLinks={actions.setLinks}
+            setStatus={actions.setStatus}
+            progress={stepProgress}
+          />
+        </>
+      )}
+
+      {view.suggested.length > 0 && (
+        <section aria-labelledby="accounts" className="flex flex-col gap-3" data-testid="suggested-accounts">
+          <div>
+            <h2 id="accounts" className="text-lg font-semibold tracking-tight">
+              Post to these accounts
+            </h2>
+            <p className="text-sm text-ink-2">Suggested by the station&apos;s posting rules for this kind of story.</p>
+          </div>
+          <ul className="overflow-hidden rounded-2xl bg-surface">
+            {view.suggested.map((a, i) => {
+              const url = pickup?.platformLinks[a.platform];
+              return (
+                <li key={a.id} className={`flex items-start gap-3 px-4 py-3 ${i > 0 ? "border-t border-line" : ""}`}>
+                  {url ? (
+                    <Check aria-hidden size={20} className="mt-0.5 shrink-0 text-green" />
+                  ) : (
+                    <span aria-hidden className="mt-0.5 size-5 shrink-0 rounded-full border-2 border-line-strong" />
+                  )}
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold">{a.label}</span>
+                      <Pill tone={a.owner === "station" ? "neutral" : "green"}>{a.owner === "station" ? "Producer looks first" : "Yours"}</Pill>
+                    </div>
+                    <span className="text-sm text-ink-2">{a.why}</span>
+                  </div>
+                  {url && (
+                    <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center gap-1 text-sm font-semibold text-blue-ink hover:underline">
+                      View <ExternalLink aria-hidden size={13} />
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="who" className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
         <h2 id="who" className="text-lg font-semibold tracking-tight">
-          Who&apos;s on it
+          Assigned to
         </h2>
         {!pickup && <p className="text-ink-2">Nobody yet.</p>}
         {pickup && (

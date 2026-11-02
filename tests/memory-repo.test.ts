@@ -17,9 +17,9 @@ beforeEach(() => {
 });
 
 describe("MemoryRepo", () => {
-  it("seeds every card state: open, editing, posted", async () => {
+  it("seeds assigned stories in every state: picked up, editing, posted, plus one open", async () => {
     const statuses = (await asRiley.listActivePickups()).map((p) => p.status).sort();
-    expect(statuses).toEqual(["editing", "posted"]);
+    expect(statuses).toEqual(["editing", "picked_up", "picked_up", "picked_up", "posted"]);
     expect((await asRiley.getWatchlist([...state.watchlist][0].date)).length).toBe(5);
   });
 

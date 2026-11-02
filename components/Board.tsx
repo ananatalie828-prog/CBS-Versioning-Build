@@ -2,7 +2,10 @@ import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { PLATFORM_LABEL, STATUS_LABEL } from "@/lib/messages";
 import type { Platform } from "@/lib/types";
+import type { ActionResult } from "@/lib/types";
 import type { BoardView } from "@/lib/view-models";
+import { AssignSelect } from "./AssignSelect";
+import { PlatformChips, ProgressBar } from "./Progress";
 import { Avatar, EmptyState, PageHeader, Pill, SectionTitle } from "./ui";
 
 const STAGES = [
@@ -14,14 +17,15 @@ const STAGES = [
 
 const STATUS_TONE = { open: "neutral", picked_up: "blue", editing: "amber", posted: "green" } as const;
 
-export function Board({ view, heading = "Board" }: { view: BoardView; heading?: string }) {
+export function Board({ view, heading = "Board", onAssign }: { view: BoardView; heading?: string; onAssign?: (storyId: string, msjId: string) => Promise<ActionResult> }) {
+  const canAssign = Boolean(onAssign && view.assignOptions.length);
   const { summary } = view;
   const asPage = heading === "Board";
   return (
     <section aria-labelledby="board" data-testid="board" className="flex flex-col gap-4">
       {asPage ? (
         <div id="board">
-          <PageHeader eyebrow="Live" title="Board" subtitle="Who is versioning what today: picked up → editing → posted." />
+          <PageHeader eyebrow="Live" title="Board" subtitle="Every story today, who has it, and which accounts it has reached." />
         </div>
       ) : (
         <SectionTitle id="board">{heading}</SectionTitle>
@@ -50,14 +54,18 @@ export function Board({ view, heading = "Board" }: { view: BoardView; heading?: 
             <Link href={`/story/${r.storyId}`} className="font-semibold text-pretty hover:text-blue-ink">
               {r.title}
             </Link>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              {r.ownerName ? (
+            <ProgressBar progress={r.progress} />
+            <PlatformChips progress={r.progress} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              {canAssign && r.status !== "posted" ? (
+                <AssignSelect storyId={r.storyId} currentId={r.ownerId} options={view.assignOptions} onAssign={onAssign!} />
+              ) : r.ownerName ? (
                 <span className="inline-flex items-center gap-2 text-ink-2">
                   <Avatar name={r.ownerName} size={24} />
                   {r.ownerName}
                 </span>
               ) : (
-                <span className="text-ink-3">Nobody yet</span>
+                <span className="text-ink-3">Not assigned yet</span>
               )}
               {(Object.keys(r.platformLinks) as Platform[]).map((p) => (
                 <a key={p} href={r.platformLinks[p]} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-medium text-blue-ink hover:underline">
