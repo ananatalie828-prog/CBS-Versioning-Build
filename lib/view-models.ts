@@ -34,6 +34,13 @@ export interface StoryCardVM {
   claim: ClaimState;
 }
 
+/** Posting progress: suggested platforms with a saved link, out of all suggested. */
+export interface ProgressVM {
+  done: number;
+  total: number;
+  platforms: { platform: Platform; posted: boolean }[];
+}
+
 export interface MyStoryVM {
   pickupId: string;
   storyId: string;
@@ -41,6 +48,17 @@ export interface MyStoryVM {
   status: PickupStatus;
   platformLinks: PlatformLinks;
   claimedAt: string;
+  watchRank: number | null;
+  angle: string | null;
+  progress: ProgressVM;
+}
+
+export interface SuggestedAccountVM {
+  id: string;
+  platform: Platform;
+  owner: "station" | "reporter";
+  label: string;
+  why: string;
 }
 
 export type WatchlistState = "empty" | "partial" | "full";
@@ -73,6 +91,8 @@ export interface StoryView {
   } | null;
   can: { claim: boolean; release: boolean; editStatus: boolean; editLinks: boolean; reassign: boolean };
   reassignOptions: { id: string; name: string }[];
+  suggested: SuggestedAccountVM[];
+  aiEnabled: boolean;
 }
 
 export interface BoardRowVM {
@@ -84,6 +104,8 @@ export interface BoardRowVM {
   status: PickupStatus | "open";
   claimedAt: string | null;
   platformLinks: PlatformLinks;
+  ownerId: string | null;
+  progress: ProgressVM;
 }
 
 export interface BoardView {
@@ -91,6 +113,8 @@ export interface BoardView {
   date: string;
   rows: BoardRowVM[];
   summary: { open: number; picked_up: number; editing: number; posted: number };
+  /** MSJs the social team can assign to; empty for MSJs. */
+  assignOptions: { id: string; name: string }[];
 }
 
 export interface WatchlistSlotVM {
@@ -126,6 +150,10 @@ export interface SocialView {
   board: BoardView;
   ranking: RankingView;
   csvHost: string | null;
+  rules: {
+    updated: string;
+    rules: { id: string; label: string; accounts: string[]; why: string }[];
+  };
 }
 
 export interface ChatMessageVM {

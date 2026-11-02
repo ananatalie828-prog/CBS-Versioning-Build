@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { claimAction, reassignAction, releaseAction, setLinksAction, setStatusAction, setToneAction } from "@/app/actions";
+import { versionAction } from "@/app/write/actions";
 import { Loading } from "@/components/Loading";
 import { StoryScreen } from "@/components/StoryScreen";
 import { requireSession } from "@/lib/auth";
@@ -19,6 +20,7 @@ async function Story({ params }: { params: Promise<{ id: string }> }) {
         key={`${view.pickup?.id ?? "none"}`}
         view={view}
         actions={{ claim: claimAction, release: releaseAction, setStatus: setStatusAction, setLinks: setLinksAction, reassign: reassignAction, setTone: setToneAction }}
+        onVersion={versionAction}
       />
       <LiveRefresh />
     </>

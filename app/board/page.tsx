@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { reassignAction } from "@/app/actions";
 import { Board } from "@/components/Board";
 import { Loading } from "@/components/Loading";
 import { requireSession } from "@/lib/auth";
@@ -10,7 +11,7 @@ async function BoardContent() {
   const view = await buildBoardView(repo);
   return (
     <>
-      <Board view={view} />
+      <Board view={view} onAssign={view.assignOptions.length ? reassignAction : undefined} />
       <LiveRefresh />
     </>
   );

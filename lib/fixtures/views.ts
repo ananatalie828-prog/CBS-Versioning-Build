@@ -2,7 +2,7 @@
 // for rendering components without a database. Each export is one state.
 // Shapes come from lib/view-models.ts; tsc fails if a fixture drifts.
 import { GUIDE_PAGES } from "../guide.generated";
-import type { Story } from "../types";
+import type { Platform, Story } from "../types";
 import { BEATS } from "../types";
 import { DEFAULT_RANKING, BEAT_SECTION_MAP, TOOL_LINKS } from "./reference";
 import { FIXTURE_STORIES } from "./stories";
@@ -14,6 +14,8 @@ import type {
   GuideArticleView,
   GuideIndexView,
   LearnView,
+  ProgressVM,
+  SuggestedAccountVM,
   PlatformDraftVM,
   WriteView,
   LoginView,
@@ -79,8 +81,8 @@ const base: TodayView = {
   watchlist: { state: "full", items: [cardOpen, cardMineEditing, cardTypedIn, watch(11, 5, "Paddlers in costume"), cardTaken] },
   recommendations: { state: "ok", items: recs, lastUpdated: NOW },
   myStories: [
-    { pickupId: id(500), storyId: cardMineEditing.storyId, title: cardMineEditing.title, status: "editing", platformLinks: {}, claimedAt: NOW },
-    { pickupId: id(501), storyId: cardMinePosted.storyId, title: cardMinePosted.title, status: "posted", platformLinks: { instagram: "https://www.instagram.com/p/EXAMPLE" }, claimedAt: NOW },
+    { pickupId: id(500), storyId: cardMineEditing.storyId, title: cardMineEditing.title, status: "editing", platformLinks: { facebook: "https://www.facebook.com/EXAMPLE" }, claimedAt: NOW, watchRank: 2, angle: "Before/after drone shot", progress: prog(["facebook", "youtube_shorts", "instagram", "tiktok"], ["facebook"]) },
+    { pickupId: id(501), storyId: cardMinePosted.storyId, title: cardMinePosted.title, status: "posted", platformLinks: { instagram: "https://www.instagram.com/p/EXAMPLE" }, claimedAt: NOW, watchRank: null, angle: null, progress: prog(["facebook", "instagram"], ["facebook", "instagram"]) },
   ],
 };
 export const todayFull = base;
@@ -91,12 +93,23 @@ export const todayExpired: TodayView = { ...base, recommendations: { state: "exp
 export const todayNoData: TodayView = { ...base, recommendations: { state: "no_data", items: [], lastUpdated: null } };
 export const todayNoTrending: TodayView = { ...base, recommendations: { state: "none", items: [], lastUpdated: NOW } };
 
+function prog(all: Platform[], posted: Platform[]): ProgressVM {
+  return { done: posted.length, total: all.length, platforms: all.map((platform) => ({ platform, posted: posted.includes(platform) })) };
+}
+const suggestedFixture: SuggestedAccountVM[] = [
+  { id: "station_facebook", platform: "facebook", owner: "station", label: "Station Facebook page", why: "Facebook and YouTube pay on every video." },
+  { id: "station_youtube_shorts", platform: "youtube_shorts", owner: "station", label: "Station YouTube Shorts", why: "Facebook and YouTube pay on every video." },
+  { id: "reporter_tiktok", platform: "tiktok", owner: "reporter", label: "Your TikTok", why: "Light stories travel on TikTok." },
+];
+
 // --- Story page --------------------------------------------------------------
 const guideLinks = GUIDE_PAGES.slice(0, 3).map(({ slug, title }) => ({ slug, title }));
 const storyBase: StoryView = {
   viewer: msjViewer,
   card: cardOpen,
   guideLinks,
+  suggested: suggestedFixture,
+  aiEnabled: true,
   pickup: null,
   can: { claim: true, release: false, editStatus: false, editLinks: false, reassign: false },
   reassignOptions: [],
@@ -135,9 +148,9 @@ export const boardBusy: BoardView = {
   viewer: msjViewer,
   date: DATE,
   rows: [
-    { storyId: cardOpen.storyId, title: cardOpen.title, watchRank: 1, tone: "serious", ownerName: null, status: "open", claimedAt: null, platformLinks: {} },
-    { storyId: cardMineEditing.storyId, title: cardMineEditing.title, watchRank: 2, tone: "light", ownerName: "Riley Park", status: "editing", claimedAt: NOW, platformLinks: {} },
-    { storyId: cardTaken.storyId, title: cardTaken.title, watchRank: 3, tone: "serious", ownerName: "Jordan Lee", status: "picked_up", claimedAt: NOW, platformLinks: {} },
+    { storyId: cardOpen.storyId, title: cardOpen.title, watchRank: 1, tone: "serious", ownerName: null, status: "open", claimedAt: null, platformLinks: {}, ownerId: null, progress: prog(["facebook", "youtube_shorts", "youtube", "x"], []) },
+    { storyId: cardMineEditing.storyId, title: cardMineEditing.title, watchRank: 2, tone: "light", ownerName: "Riley Park", status: "editing", claimedAt: NOW, platformLinks: {}, ownerId: msjViewer.id, progress: prog(["facebook", "youtube_shorts", "instagram", "tiktok"], []) },
+    { storyId: cardTaken.storyId, title: cardTaken.title, watchRank: 3, tone: "serious", ownerName: "Jordan Lee", status: "picked_up", claimedAt: NOW, platformLinks: {}, ownerId: id(902), progress: prog(["facebook", "youtube_shorts", "x"], []) },
     {
       storyId: cardMinePosted.storyId,
       title: cardMinePosted.title,
@@ -147,9 +160,12 @@ export const boardBusy: BoardView = {
       status: "posted",
       claimedAt: NOW,
       platformLinks: { instagram: "https://www.instagram.com/p/EXAMPLE", tiktok: "https://www.tiktok.com/@example/video/2" },
+      ownerId: id(903),
+      progress: prog(["facebook", "youtube_shorts", "instagram", "tiktok"], ["instagram", "tiktok"]),
     },
   ],
   summary: { open: 1, picked_up: 1, editing: 1, posted: 1 },
+  assignOptions: [],
 };
 export const boardEmpty: BoardView = { ...boardBusy, rows: [], summary: { open: 0, picked_up: 0, editing: 0, posted: 0 } };
 
@@ -167,6 +183,7 @@ const candidates: Story[] = FIXTURE_STORIES.map((f, n) => ({
 }));
 export const socialMorning: SocialView = {
   viewer: socialViewer,
+  rules: { updated: "2026-11-02", rules: [{ id: "always-monetized", label: "Every story", accounts: ["Station Facebook page", "Station YouTube Shorts"], why: "Facebook and YouTube pay on every video." }] },
   editor: {
     date: DATE,
     slots: [
@@ -178,7 +195,7 @@ export const socialMorning: SocialView = {
     ],
     options: candidates.map((s) => ({ storyId: s.id, title: s.title, concurrents: s.concurrents, tone: s.tone })),
   },
-  board: { ...boardBusy, viewer: socialViewer },
+  board: { ...boardBusy, viewer: socialViewer, assignOptions: [{ id: id(1), name: "Riley Park" }, { id: id(902), name: "Jordan Lee" }, { id: id(903), name: "Casey Morgan" }] },
   ranking: {
     settings: { ...DEFAULT_RANKING, effectiveAt: NOW },
     candidates,

@@ -1,15 +1,18 @@
 import "server-only";
 import type { Repo } from "./data/repo";
 import { GUIDE_PAGES } from "./guide.generated";
+import { aiConfigured } from "./llm";
+import { POSTING_RULES, suggestAccounts, suggestedPlatforms, type StoryFacts } from "./posting-rules";
 import { orderWatchlist, rankRecommendations } from "./ranking";
 import { BEATS } from "./types";
-import type { Pickup, Profile, Story } from "./types";
+import type { Pickup, PlatformLinks, Profile, Story } from "./types";
 import { CANDIDATE_WINDOW_MS, chartbeatFreshness, stationDate } from "./time";
 import type {
   BoardRowVM,
   BoardView,
   ClaimState,
   MyStoryVM,
+  ProgressVM,
   SocialView,
   StoryCardVM,
   StoryView,
@@ -26,6 +29,11 @@ function claimState(pickup: Pickup | undefined, viewerId: string): ClaimState {
   if (!pickup) return { kind: "open" };
   if (pickup.msjId === viewerId) return { kind: "mine", pickupId: pickup.id, status: pickup.status };
   return { kind: "taken", ownerName: pickup.msjName, status: pickup.status };
+}
+
+function progressFor(facts: StoryFacts, links: PlatformLinks): ProgressVM {
+  const platforms = suggestedPlatforms(facts).map((platform) => ({ platform, posted: Boolean(links[platform]) }));
+  return { done: platforms.filter((p) => p.posted).length, total: platforms.length, platforms };
 }
 
 const pickupsByStory = (pickups: Pickup[]) => new Map(pickups.map((p) => [p.storyId, p]));
@@ -102,7 +110,21 @@ export async function buildTodayView(repo: Repo, now = new Date()): Promise<Toda
   const myStories: MyStoryVM[] = mine
     .filter((p) => mineStories.has(p.storyId))
     .sort((a, b) => Number(a.status === "posted") - Number(b.status === "posted") || b.claimedAt.localeCompare(a.claimedAt))
-    .map((p) => ({ pickupId: p.id, storyId: p.storyId, title: mineStories.get(p.storyId)!.title, status: p.status, platformLinks: p.platformLinks, claimedAt: p.claimedAt }));
+    .map((p) => {
+      const st = mineStories.get(p.storyId)!;
+      const w = watchlist.find((x) => x.storyId === p.storyId);
+      return {
+        pickupId: p.id,
+        storyId: p.storyId,
+        title: st.title,
+        status: p.status,
+        platformLinks: p.platformLinks,
+        claimedAt: p.claimedAt,
+        watchRank: w?.rank ?? null,
+        angle: w?.angle || null,
+        progress: progressFor({ tone: st.tone, sections: st.sections, onWatchlist: Boolean(w) }, p.platformLinks),
+      };
+    });
 
   return {
     viewer: toViewer(viewer),
@@ -160,7 +182,9 @@ export async function buildStoryView(repo: Repo, storyId: string, now = new Date
       editLinks: Boolean(isMine),
       reassign: viewer.isSocial && !posted,
     },
-    reassignOptions: profiles.filter((p) => p.id !== pickup?.msjId).map((p) => ({ id: p.id, name: p.name || p.email })),
+    reassignOptions: profiles.filter((p) => p.id !== pickup?.msjId && p.role === "msj").map((p) => ({ id: p.id, name: p.name || p.email })),
+    suggested: suggestAccounts({ tone: story.tone, sections: story.sections, onWatchlist: Boolean(wl) }).map(({ id, platform, owner, label, why }) => ({ id, platform, owner, label, why })),
+    aiEnabled: aiConfigured(),
   };
 }
 
@@ -168,7 +192,8 @@ const BOARD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function buildBoardView(repo: Repo, now = new Date()): Promise<BoardView> {
   const date = stationDate(now);
-  const [watchlist, pickups] = await Promise.all([repo.getWatchlist(date), repo.listActivePickups()]);
+  const isSocialViewer = repo.viewer.role === "social" || repo.viewer.role === "admin";
+  const [watchlist, pickups, profiles] = await Promise.all([repo.getWatchlist(date), repo.listActivePickups(), isSocialViewer ? repo.listProfiles() : Promise.resolve([])]);
   const byStory = pickupsByStory(pickups);
   const wlIds = new Set(watchlist.map((w) => w.storyId));
   const recent = pickups.filter((p) => !wlIds.has(p.storyId) && (p.status !== "posted" || now.getTime() - new Date(p.claimedAt).getTime() < BOARD_WINDOW_MS));
@@ -187,6 +212,8 @@ export async function buildBoardView(repo: Repo, now = new Date()): Promise<Boar
       status: p?.status ?? "open",
       claimedAt: p?.claimedAt ?? null,
       platformLinks: p?.platformLinks ?? {},
+      ownerId: p?.msjId ?? null,
+      progress: progressFor({ tone: s.tone, sections: s.sections, onWatchlist: watchRank !== null }, p?.platformLinks ?? {}),
     };
   };
   const rows = [
@@ -196,7 +223,8 @@ export async function buildBoardView(repo: Repo, now = new Date()): Promise<Boar
 
   const summary = { open: 0, picked_up: 0, editing: 0, posted: 0 };
   for (const r of rows) summary[r.status]++;
-  return { viewer: toViewer(repo.viewer), date, rows, summary };
+  const assignOptions = profiles.filter((p) => p.role === "msj").map((p) => ({ id: p.id, name: p.name || p.email }));
+  return { viewer: toViewer(repo.viewer), date, rows, summary, assignOptions };
 }
 
 export async function buildSocialView(repo: Repo, csvHost: string | null, now = new Date()): Promise<SocialView> {
@@ -248,5 +276,6 @@ export async function buildSocialView(repo: Repo, csvHost: string | null, now = 
       now: now.toISOString(),
     },
     csvHost,
+    rules: { updated: POSTING_RULES.updated, rules: POSTING_RULES.rules.map(({ id, label, accounts, why }) => ({ id, label, why, accounts: accounts.map((a) => POSTING_RULES.accounts.find((x) => x.id === a)?.label ?? a) })) },
   };
 }
