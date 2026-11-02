@@ -18,12 +18,13 @@ export interface PostingStep {
   account?: SuggestedAccountVM;
 }
 
+// From the team's Drive skills and platform guides (content/guide/02, 08, 09).
 const HOW_TO_POST: Record<Platform, string[]> = {
-  facebook: ["Upload the video natively (not a link): it pays and it autoplays.", "Captions burned in: most people watch muted.", "Post copy: 1–3 plain sentences with the key fact first."],
-  youtube: ["Upload the full 16:9 package.", "Title under 70 characters, written the way people search.", "Description: 2–3 sentences, then the station's standard links."],
-  youtube_shorts: ["Upload the 9:16 cut, under 60 seconds.", "Hook on screen in the first 2 seconds.", "Title under 60 characters."],
-  instagram: ["Post as a Reel (9:16), 15–45 seconds; a carousel works for explainers.", "Caption keeps the context the video can't carry.", "3–5 relevant hashtags, location tag on."],
-  tiktok: ["Upload the 9:16 cut, 20–60 seconds, your voice on location.", "Hook in the first 2 seconds; on-screen text for the key fact.", "Caption under 150 characters."],
+  facebook: ["Upload the vertical cut natively (not a link): it pays and autoplays.", "Hook in the first 1–3 seconds; captions burned in.", "End with the newscast tease (\"Full story at 5\").", "Post text: news first, under 150 characters."],
+  youtube: ["This one needs more than the package: 8+ minutes in 16:9, 1080p.", "First 30 seconds: 10s of proof, 10s of why it matters, 10s of what's coming.", "Add a 1280×720 thumbnail and a searchable title under 70 characters."],
+  youtube_shorts: ["Upload the 9:16 cut, 30–60 seconds.", "Hook in the first 1–3 seconds; end by looping to the start or teasing the newscast.", "Title under 60 characters (Shorts don't take a custom thumbnail)."],
+  instagram: ["Post as a Reel from your phone (desktop can't publish Reels): 9:16, 30–60 seconds.", "Use a clean export: no TikTok watermark, music from the Meta Sound Collection.", "Close with one specific ask, like \"send this to someone who commutes on 93\"."],
+  tiktok: ["Upload the 9:16 cut (1080×1920), 30–60 seconds, your voice on location.", "Hook in the first 3 seconds; keep text off the bottom third and right edge.", "Station account: Commercial Music Library only. End with a follow, a question or \"Part 2\"."],
   x: ["One post under 260 characters that states the news plainly.", "Attach the vertical or square cut.", "Add a 2–3 post thread only if there's more confirmed detail."],
 };
 
@@ -62,6 +63,7 @@ export function buildSteps(accounts: SuggestedAccountVM[]): PostingStep[] {
       title: "Draft the versions",
       lead: `Paste the script and the hub drafts a hook, script and caption for each platform. You edit every word.`,
       bullets: ["Check every name, number and quote against your script.", "Anything marked [CHECK] is missing from the script: fill it in or cut it."],
+      guideSlug: "ai-prompt-templates",
     },
     {
       id: "video",
@@ -73,7 +75,10 @@ export function buildSteps(accounts: SuggestedAccountVM[]): PostingStep[] {
         "Turn on speaker tracking so the subject stays centered.",
         "Burn in captions. Most viewers watch muted.",
         "Finish in Premiere on your phone or laptop if it needs a trim.",
+        "Change the picture every 2–4 seconds; text cards max 6 words a line, 2 lines.",
+        "Export a clean file per platform.",
       ],
+      guideSlug: "versioning-step-by-step",
       tool: { name: "Mimir", note: "Mimir Editor: 9:16 and 1:1 reframing" },
     },
     ...accounts.map(
@@ -89,6 +94,7 @@ export function buildSteps(accounts: SuggestedAccountVM[]): PostingStep[] {
             : "Your own account: you're the final check. Keep it on brand.",
         ],
         account: a,
+        guideSlug: "platform-best-practices",
       }),
     ),
     {
