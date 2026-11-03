@@ -42,12 +42,3 @@ const RAW: Omit<FixtureStory, "url">[] = [
 ];
 
 export const FIXTURE_STORIES: FixtureStory[] = RAW.map((s, i) => ({ ...s, url: `${BASE}/story-${String(i + 1).padStart(2, "0")}` }));
-
-/** Five fake watch-list entries: two linked to trending fixture stories, three typed in. */
-export const FIXTURE_WATCHLIST = [
-  { rank: 1, fixtureIndex: 0, angle: "Before/after drone shot; ask beachgoers what it smells like", tone: "light" as Tone },
-  { rank: 2, title: "Neighbors push back on a proposed cell tower", url: null, angle: "Explain the vote in 30 seconds; who decides and when", tone: "serious" as Tone },
-  { rank: 3, fixtureIndex: 4, angle: "Stick to confirmed facts; no victim footage", tone: "serious" as Tone },
-  { rank: 4, title: "Apple-picking season opens at a family orchard", url: null, angle: "POV picking shot, kid reactions", tone: "light" as Tone },
-  { rank: 5, title: "Restaurant inspection results for the month", url: null, angle: "Top 3 takeaways as on-screen text", tone: "serious" as Tone },
-] as const;

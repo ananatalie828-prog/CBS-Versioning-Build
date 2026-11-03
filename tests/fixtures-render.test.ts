@@ -68,6 +68,15 @@ describe("fixture states render", () => {
     expect(render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, onDraft: ok as never, initialDraft: F.pieceSampleDraft }))).toContain("[CHECK: street name not in script]");
   });
 
+  it("puts Chartbeat and the typed-in editorial list side by side, with an empty state to type into", () => {
+    const html = render(createElement(SocialScreen, { view: F.socialMorning, actions: socialActions }));
+    expect(html).toContain('data-testid="chartbeat-column"');
+    expect(html).toContain('data-testid="editorial-column"');
+    expect(html).toContain('data-testid="write-in-title"');
+    const empty = { ...F.socialMorning, assign: { ...F.socialMorning.assign, editorial: [] } };
+    expect(render(createElement(SocialScreen, { view: empty, actions: socialActions }))).toContain('data-testid="editorial-empty"');
+  });
+
   it("renders the rest", () => {
     for (const el of [
       createElement(Board, { view: F.boardBusy }),

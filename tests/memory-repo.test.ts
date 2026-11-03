@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryRepo, MemoryServiceRepo, createMemoryState, type MemoryState } from "@/lib/data/memory";
 import { DEMO_PEOPLE } from "@/lib/fixtures/people";
+import { stationDate } from "@/lib/time";
 
 const person = (name: string) => DEMO_PEOPLE.find((p) => p.name.startsWith(name))!;
 const [riley, jordan, casey, sam] = [person("Riley"), person("Jordan"), person("Casey"), person("Sam")];
@@ -18,10 +19,11 @@ beforeEach(() => {
 });
 
 describe("MemoryRepo", () => {
-  it("seeds assigned stories in every state and leaves editorial stories open to assign", async () => {
+  it("seeds assigned stories in every state and an empty editorial list for the social team to type in", async () => {
     const statuses = (await asRiley.listActivePickups()).map((p) => p.status).sort();
     expect(statuses).toEqual(["editing", "picked_up", "posted"]);
-    expect((await asRiley.getWatchlist([...state.watchlist][0].date)).length).toBe(5);
+    expect(state.watchlist).toEqual([]);
+    expect([...state.stories.values()].every((s) => s.source === "chartbeat")).toBe(true);
   });
 
   it("caps an MSJ at two assignments a day", async () => {
@@ -125,6 +127,8 @@ describe("MemoryRepo", () => {
   });
 
   it("never AI-tags typed-in watch-list stories", async () => {
+    const date = stationDate();
+    expect((await asSam.saveWatchlist(date, [{ rank: 1, title: "Apple-picking season opens", url: null, angle: "", tone: null }])).ok).toBe(true);
     const typed = [...state.stories.values()].find((s) => s.source === "watchlist")!;
     expect(await new MemoryServiceRepo(state).setAiTones([{ id: typed.id, tone: "light" }])).toBe(0);
   });

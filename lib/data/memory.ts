@@ -4,7 +4,7 @@
 // and is per-instance on serverless, so it is never the pilot's store.
 import { DEMO_PEOPLE } from "../fixtures/people";
 import { BEAT_SECTION_MAP, DEFAULT_RANKING, TOOL_LINKS } from "../fixtures/reference";
-import { FIXTURE_STORIES, FIXTURE_WATCHLIST } from "../fixtures/stories";
+import { FIXTURE_STORIES } from "../fixtures/stories";
 import { fixtureSource } from "../sources/fixture";
 import { stationDate } from "../time";
 import type {
@@ -98,35 +98,12 @@ export function createMemoryState(now = new Date()): MemoryState {
   }
   state.lastIngestAt = now.getTime();
 
-  // Today's fake watch list.
-  const date = stationDate(now);
-  for (const entry of FIXTURE_WATCHLIST) {
-    let storyId: string;
-    if ("fixtureIndex" in entry) {
-      storyId = ids[entry.fixtureIndex];
-      const story = state.stories.get(storyId)!;
-      story.tone = entry.tone;
-      story.toneSource = "manual";
-    } else {
-      storyId = seedId();
-      state.stories.set(storyId, {
-        id: storyId,
-        source: "watchlist",
-        url: entry.url,
-        title: entry.title,
-        sections: [],
-        concurrents: 0,
-        capturedAt: now.toISOString(),
-        tone: entry.tone,
-        toneSource: "manual",
-      });
-    }
-    state.watchlist.push({ id: seedId(), date, rank: entry.rank, storyId, angle: entry.angle });
-  }
+  // The editorial-meeting list starts empty: the social team types it in each
+  // morning. Nothing feeds it.
 
   // The social team assigns stories after the morning meeting (max 2 per MSJ
-  // a day). Riley has the cell-tower story, Jordan is editing #1 with Facebook
-  // posted, Casey posted a trending story, and the rest are open to assign.
+  // a day). Riley has the pumpkin regatta, Jordan is editing the seaweed story
+  // with Facebook posted, Casey posted the rescue dog, and the rest are open.
   const [riley, jordan, casey] = DEMO_PEOPLE.filter((p) => p.role === "msj").map((p) => p.id);
   const row = (storyId: string, msjId: string, status: PickupRow["status"] = "picked_up", platformLinks: PickupRow["platformLinks"] = {}): PickupRow => ({
     id: seedId(),
@@ -137,15 +114,14 @@ export function createMemoryState(now = new Date()): MemoryState {
     claimedAt: now.toISOString(),
     releasedAt: null,
   });
-  const byRank = (rank: number) => state.watchlist.find((w) => w.rank === rank)!.storyId;
   state.pickups.push(
-    row(byRank(2), riley),
-    row(byRank(1), jordan, "editing", { facebook: "https://www.facebook.com/EXAMPLE" }),
+    row(ids[11], riley),
+    row(ids[0], jordan, "editing", { facebook: "https://www.facebook.com/EXAMPLE" }),
     row(ids[8], casey, "posted", { facebook: "https://www.facebook.com/EXAMPLE2", instagram: "https://www.instagram.com/p/EXAMPLE" }),
   );
   state.brollFlags.push({
     id: seedId(),
-    storyId: byRank(1),
+    storyId: ids[0],
     msjId: jordan,
     message: "Drone pass over the whole beach at 0:45 and two kids building a seaweed 'monster' (Mimir: SEAWEED_RAW_02). Could be its own Reel.",
     createdAt: now.toISOString(),
