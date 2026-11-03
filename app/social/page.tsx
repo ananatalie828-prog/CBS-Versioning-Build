@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth";
 import { buildSocialView } from "@/lib/feed";
 import { LiveRefresh } from "@/lib/live/LiveRefresh";
 import { chartbeatHost } from "@/lib/sources";
-import { addWriteInAction, importCsvAction, previewCsvAction, removeWriteInAction, saveRankingAction } from "./actions";
+import { addWriteInAction, importCsvAction, previewCsvAction, removeWriteInAction, restoreWriteInAction, saveRankingAction } from "./actions";
 
 async function Social() {
   const { repo } = await requireSession(["social", "admin"]);
@@ -20,6 +20,7 @@ async function Social() {
           unassign: releaseAction,
           addWriteIn: addWriteInAction,
           removeWriteIn: removeWriteInAction,
+          restoreWriteIn: restoreWriteInAction,
           saveRanking: saveRankingAction,
           previewCsv: previewCsvAction,
           importCsv: importCsvAction,

@@ -79,6 +79,13 @@ export interface BrollFlag {
   resolvedAt: string | null;
 }
 
+/** An editorial-meeting story the social team took off today's list, kept so it can be put back. */
+export interface RemovedWriteIn {
+  storyId: string;
+  angle: string;
+  removedAt: string;
+}
+
 /** Most stories an MSJ can be assigned in one day. */
 export const MAX_ASSIGNMENTS = 2;
 

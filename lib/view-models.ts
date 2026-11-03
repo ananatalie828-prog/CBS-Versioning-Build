@@ -102,6 +102,8 @@ export interface TodayView {
   list: StoryListState;
   /** The viewer's open b-roll notes, or every open note for the social team. */
   brollCount: number;
+  /** Social team only: what they need to add, delete and recover editorial stories. */
+  edit: EditorialEditVM | null;
 }
 
 export interface GuideLinkVM {
@@ -214,6 +216,7 @@ export interface AssignView {
   chartbeat: StoryListItemVM[];
   list: StoryListState;
   maxEditorial: number;
+  removed: RemovedStoryVM[];
 }
 
 export interface SocialView {
@@ -325,11 +328,28 @@ export interface WriteInInput {
   url: string;
   angle: string;
   tone: Tone | null;
+  /** Assign it to this MSJ right away; null to decide later. */
+  msjId?: string | null;
+}
+
+/** An editorial story deleted today, offered back under "Recover deleted". */
+export interface RemovedStoryVM {
+  storyId: string;
+  title: string;
+  removedAt: string;
+}
+
+/** What the social team needs to edit today's editorial list. */
+export interface EditorialEditVM {
+  roster: RosterMsjVM[];
+  removed: RemovedStoryVM[];
+  maxEditorial: number;
 }
 
 export interface AssignActions {
   assign: Act<[storyId: string, msjId: string]>;
   unassign: Act<[pickupId: string]>;
-  addWriteIn: Act<[input: WriteInInput]>;
+  addWriteIn: (input: WriteInInput) => Promise<ActionResult<{ storyId: string }>>;
   removeWriteIn: Act<[storyId: string]>;
+  restoreWriteIn: Act<[storyId: string]>;
 }

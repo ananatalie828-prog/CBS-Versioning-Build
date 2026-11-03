@@ -4,13 +4,14 @@ import { TodayScreen } from "@/components/TodayScreen";
 import { requireSession } from "@/lib/auth";
 import { buildTodayView } from "@/lib/feed";
 import { LiveRefresh } from "@/lib/live/LiveRefresh";
+import { addWriteInAction, removeWriteInAction, restoreWriteInAction } from "../social/actions";
 
 async function Today() {
   const { repo } = await requireSession();
   const view = await buildTodayView(repo);
   return (
     <>
-      <TodayScreen view={view} />
+      <TodayScreen view={view} actions={view.edit ? { addWriteIn: addWriteInAction, removeWriteIn: removeWriteInAction, restoreWriteIn: restoreWriteInAction } : undefined} />
       <LiveRefresh />
     </>
   );

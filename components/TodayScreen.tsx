@@ -1,6 +1,7 @@
 import { BellRing, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { TodayView } from "@/lib/view-models";
+import { EditorialSection, type EditorialActions } from "./EditorialEditor";
 import { StoryRow } from "./StoryRow";
 import { EmptyState, Notice, PageHeader, SectionTitle } from "./ui";
 
@@ -13,7 +14,7 @@ const CHARTBEAT_NOTE = {
 } as const;
 
 /** Today's shared list. Everyone sees every story; an MSJ's own are highlighted on top. */
-export function TodayScreen({ view }: { view: TodayView }) {
+export function TodayScreen({ view, actions }: { view: TodayView; actions?: EditorialActions }) {
   const { mine, others, viewer } = view;
   const date = new Date(`${view.date}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
   const editorial = others.filter((s) => s.origin === "editorial");
@@ -63,7 +64,9 @@ export function TodayScreen({ view }: { view: TodayView }) {
         <SectionTitle id="editorial" count={editorial.length ? editorial.length : undefined}>
           From the editorial meeting
         </SectionTitle>
-        {editorial.length === 0 ? (
+        {view.edit && actions ? (
+          <EditorialSection stories={editorial} roster={view.edit.roster} removed={view.edit.removed} max={view.edit.maxEditorial} actions={actions} />
+        ) : editorial.length === 0 ? (
           <EmptyState title="Nothing written in yet">The social team adds stories from the morning meeting.</EmptyState>
         ) : (
           <ul className="flex flex-col gap-2">

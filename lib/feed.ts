@@ -13,6 +13,7 @@ import { CANDIDATE_WINDOW_MS, chartbeatFreshness, stationDate } from "./time";
 import type {
   AssignView,
   BoardRowVM,
+  EditorialEditVM,
   BoardView,
   ClaimState,
   PieceView,
@@ -116,8 +117,23 @@ async function buildStoryList(repo: Repo, now: Date): Promise<StoryList> {
   return { editorial, chartbeat, state: { chartbeat: chartbeatState, chartbeatUpdated: latest }, pickups };
 }
 
+/** Roster and recently deleted stories, for the social team's editorial controls. */
+async function buildEditorialEdit(repo: Repo, list: StoryList, now: Date): Promise<EditorialEditVM> {
+  const today = stationDate(now);
+  const [profiles, removed] = await Promise.all([repo.listProfiles(), repo.listRemovedWriteIns(today)]);
+  const titles = new Map((await repo.getStoriesByIds(removed.map((r) => r.storyId))).map((s) => [s.id, s.title]));
+  return {
+    roster: profiles
+      .filter((p) => p.role === "msj")
+      .map((p) => ({ id: p.id, name: p.name || p.email, load: list.pickups.filter((x) => x.msjId === p.id && assignedToday(x, today)).length, max: MAX_ASSIGNMENTS })),
+    removed: removed.filter((r) => titles.has(r.storyId)).map((r) => ({ storyId: r.storyId, title: titles.get(r.storyId)!, removedAt: r.removedAt })),
+    maxEditorial: MAX_LIST,
+  };
+}
+
 export async function buildTodayView(repo: Repo, now = new Date()): Promise<TodayView> {
   const [list, flags] = await Promise.all([buildStoryList(repo, now), repo.listBrollFlags()]);
+  const edit = repo.viewer.role === "social" || repo.viewer.role === "admin" ? await buildEditorialEdit(repo, list, now) : null;
   const all = [...list.editorial, ...list.chartbeat];
   const mine = all.filter((s) => s.isMine).sort((a, b) => Number(a.status === "posted") - Number(b.status === "posted"));
   return {
@@ -127,6 +143,7 @@ export async function buildTodayView(repo: Repo, now = new Date()): Promise<Toda
     others: all.filter((s) => !s.isMine),
     list: list.state,
     brollCount: flags.length,
+    edit,
   };
 }
 
@@ -261,15 +278,15 @@ export async function buildSocialView(repo: Repo, csvHost: string | null, now = 
     repo.listRecentChartbeat(new Date(now.getTime() - CANDIDATE_WINDOW_MS).toISOString()),
   ]);
   const flagStories = new Map((await repo.getStoriesByIds([...new Set(flags.map((f) => f.storyId))])).map((s) => [s.id, s.title]));
+  const edit = await buildEditorialEdit(repo, list, now);
   const assign: AssignView = {
     date: today,
-    roster: profiles
-      .filter((p) => p.role === "msj")
-      .map((p) => ({ id: p.id, name: p.name || p.email, load: list.pickups.filter((x) => x.msjId === p.id && assignedToday(x, today)).length, max: MAX_ASSIGNMENTS })),
+    roster: edit.roster,
     editorial: list.editorial,
     chartbeat: list.chartbeat,
     list: list.state,
-    maxEditorial: MAX_LIST,
+    maxEditorial: edit.maxEditorial,
+    removed: edit.removed,
   };
 
   return {

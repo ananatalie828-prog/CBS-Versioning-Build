@@ -115,6 +115,7 @@ const base: TodayView = {
   others: [listOpen, listTaken, ...listChartbeat],
   list: { chartbeat: "ok", chartbeatUpdated: NOW },
   brollCount: 0,
+  edit: null,
 };
 export const todayFull = base;
 export const todayNothingAssigned: TodayView = { ...base, mine: [] };
@@ -122,7 +123,21 @@ export const todayEmptyList: TodayView = { ...base, mine: [], others: [] };
 export const todayStale: TodayView = { ...base, list: { ...base.list, chartbeat: "stale" } };
 export const todayExpired: TodayView = { ...base, others: [listOpen, listTaken], list: { chartbeat: "expired", chartbeatUpdated: "2026-10-07T10:00:00.000Z" } };
 export const todayNoData: TodayView = { ...base, others: [listOpen], list: { chartbeat: "no_data", chartbeatUpdated: null } };
-export const todayAsSocial: TodayView = { ...base, viewer: socialViewer, mine: [], others: [{ ...listMine, isMine: false }, listOpen, listTaken, ...listChartbeat], brollCount: 2 };
+const socialRoster = [
+  { id: msjViewer.id, name: "Riley Park", load: 1, max: 2 },
+  { id: id(902), name: "Jordan Lee", load: 1, max: 2 },
+  { id: id(903), name: "Casey Morgan", load: 2, max: 2 },
+  { id: id(904), name: "Taylor Brooks", load: 0, max: 2 },
+];
+export const todayAsSocial: TodayView = {
+  ...base,
+  viewer: socialViewer,
+  mine: [],
+  others: [{ ...listMine, isMine: false }, listOpen, listTaken, ...listChartbeat],
+  brollCount: 2,
+  edit: { roster: socialRoster, removed: [{ storyId: id(990), title: "Restaurant inspection results for the month", removedAt: NOW }], maxEditorial: 20 },
+};
+export const todayAsSocialEmpty: TodayView = { ...todayAsSocial, others: [...listChartbeat], edit: { roster: socialRoster, removed: [], maxEditorial: 20 } };
 
 function prog(all: Platform[], posted: Platform[]): ProgressVM {
   return { done: posted.length, total: all.length, platforms: all.map((platform) => ({ platform, posted: posted.includes(platform) })) };
@@ -253,12 +268,8 @@ export const socialMorning: SocialView = {
   rules: { updated: "2026-11-02", rules: [{ id: "always-monetized", label: "Every story", accounts: ["Station Facebook page", "Station YouTube Shorts"], why: "Facebook and YouTube pay on every video." }] },
   assign: {
     date: DATE,
-    roster: [
-      { id: msjViewer.id, name: "Riley Park", load: 1, max: 2 },
-      { id: id(902), name: "Jordan Lee", load: 1, max: 2 },
-      { id: id(903), name: "Casey Morgan", load: 2, max: 2 },
-      { id: id(904), name: "Taylor Brooks", load: 0, max: 2 },
-    ],
+    roster: socialRoster,
+    removed: [],
     editorial: [listOpen, { ...listMine, isMine: false }, listTaken],
     chartbeat: listChartbeat,
     list: { chartbeat: "ok", chartbeatUpdated: NOW },
