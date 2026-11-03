@@ -5,6 +5,7 @@ import type {
   ActionResult,
   BeatSectionMap,
   BrollFlag,
+  RemovedWriteIn,
   IncomingStory,
   Pickup,
   PickupStatus,
@@ -230,6 +231,33 @@ export class SupabaseRepo implements Repo {
     if (error) {
       console.error("b-roll flag failed", error.message);
       return { ok: false, error: error.code === "23503" ? "not_found" : "server_error" };
+    }
+    return { ok: true };
+  }
+
+  async listRemovedWriteIns(date: string): Promise<RemovedWriteIn[]> {
+    // RLS: social team only; everyone else reads nothing.
+    const { data, error } = await this.db.from("watchlist_removed").select("story_id, angle, removed_at").eq("date", date).order("removed_at", { ascending: false });
+    if (error) fail(error);
+    return (data ?? []).map((r) => ({ storyId: r.story_id as string, angle: (r.angle as string) ?? "", removedAt: r.removed_at as string }));
+  }
+
+  async rememberRemovedWriteIn(date: string, storyId: string, angle: string): Promise<ActionResult> {
+    const { error } = await this.db
+      .from("watchlist_removed")
+      .upsert({ date, story_id: storyId, angle, removed_by: this.viewer.id, removed_at: new Date().toISOString() }, { onConflict: "date,story_id" });
+    if (error) {
+      console.error("remember removed write-in failed", error.message);
+      return { ok: false, error: error.code === "42501" ? "forbidden" : error.code === "23503" ? "not_found" : "server_error" };
+    }
+    return { ok: true };
+  }
+
+  async forgetRemovedWriteIn(date: string, storyId: string): Promise<ActionResult> {
+    const { error } = await this.db.from("watchlist_removed").delete().eq("date", date).eq("story_id", storyId);
+    if (error) {
+      console.error("forget removed write-in failed", error.message);
+      return { ok: false, error: "server_error" };
     }
     return { ok: true };
   }

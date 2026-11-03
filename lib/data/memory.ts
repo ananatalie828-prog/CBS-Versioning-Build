@@ -16,6 +16,7 @@ import type {
   PlatformLinks,
   Profile,
   RankingSettings,
+  RemovedWriteIn,
   Story,
   Tone,
   ToolLink,
@@ -52,6 +53,7 @@ export interface MemoryState {
   toolLinks: ToolLink[];
   chatLog: { question: string; citedPage: string | null; at: string }[];
   brollFlags: Omit<BrollFlag, "msjName">[];
+  removedWriteIns: (RemovedWriteIn & { date: string })[];
   chatUsage: Map<string, number>;
   lastIngestAt: number;
 }
@@ -75,6 +77,7 @@ export function createMemoryState(now = new Date()): MemoryState {
     toolLinks: TOOL_LINKS.map((t) => ({ ...t, id: seedId() })),
     chatLog: [],
     brollFlags: [],
+    removedWriteIns: [],
     chatUsage: new Map(),
     lastIngestAt: 0,
   };
@@ -370,6 +373,27 @@ export class MemoryRepo implements Repo {
     const f = this.s.brollFlags.find((x) => x.id === flagId && x.resolvedAt === null);
     if (!f) return { ok: false, error: "not_found" };
     f.resolvedAt = nowIso();
+    return { ok: true };
+  }
+
+  async listRemovedWriteIns(date: string): Promise<RemovedWriteIn[]> {
+    if (!isSocialRole(this.me)) return [];
+    return this.s.removedWriteIns
+      .filter((r) => r.date === date)
+      .sort((a, b) => b.removedAt.localeCompare(a.removedAt))
+      .map(({ storyId, angle, removedAt }) => ({ storyId, angle, removedAt }));
+  }
+
+  async rememberRemovedWriteIn(date: string, storyId: string, angle: string): Promise<ActionResult> {
+    if (!isSocialRole(this.me)) return { ok: false, error: "forbidden" };
+    if (!this.s.stories.has(storyId)) return { ok: false, error: "not_found" };
+    this.s.removedWriteIns = [...this.s.removedWriteIns.filter((r) => !(r.date === date && r.storyId === storyId)), { date, storyId, angle, removedAt: nowIso() }];
+    return { ok: true };
+  }
+
+  async forgetRemovedWriteIn(date: string, storyId: string): Promise<ActionResult> {
+    if (!isSocialRole(this.me)) return { ok: false, error: "forbidden" };
+    this.s.removedWriteIns = this.s.removedWriteIns.filter((r) => !(r.date === date && r.storyId === storyId));
     return { ok: true };
   }
 

@@ -1,11 +1,12 @@
 "use client";
-import { GripVertical, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { GripVertical, LoaderCircle, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useTransition, type DragEvent } from "react";
+import { useState, useTransition, type DragEvent } from "react";
 import { errorMessage, STATUS_LABEL } from "@/lib/messages";
-import type { ActionResult, Tone } from "@/lib/types";
+import type { ActionResult } from "@/lib/types";
 import type { AssignActions, AssignView, RosterMsjVM, StoryListItemVM } from "@/lib/view-models";
-import { Avatar, btn, field, Notice, Pill } from "./ui";
+import { AddEditorialStory, RecoverDeleted } from "./EditorialEditor";
+import { Avatar, btn, Notice, Pill } from "./ui";
 
 const DRAG_TYPE = "application/x-msj";
 type Assignee = { id: string; name: string } | null;
@@ -152,7 +153,7 @@ export function AssignBoard({ view, actions }: { view: AssignView; actions: Assi
 
         <div className="order-first flex flex-col gap-3 lg:order-none" data-testid="editorial-column">
           <ColumnHead title="From the editorial meeting" count={view.editorial.length} note="Typed in by the social team" />
-          <WriteInForm onAdd={actions.addWriteIn} full={view.editorial.length >= view.maxEditorial} max={view.maxEditorial} />
+          <AddEditorialStory roster={view.roster} full={view.editorial.length >= view.maxEditorial} max={view.maxEditorial} onAdd={actions.addWriteIn} />
           {view.editorial.length === 0 ? (
             <p data-testid="editorial-empty" className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-2">
               Nothing yet. Type each story from this morning&apos;s meeting above, then drag an MSJ onto it.
@@ -169,7 +170,6 @@ export function AssignBoard({ view, actions }: { view: AssignView; actions: Assi
                   onAssign={(id) => assign(s, id)}
                   onUnassign={() => unassign(s)}
                   onRemove={() => {
-                    if (!window.confirm(`Take "${s.title}" off today's list?`)) return;
                     start(async () => {
                       const r = await actions.removeWriteIn(s.storyId);
                       if (!r.ok) setMessage({ tone: "red", text: errorMessage(r) });
@@ -179,6 +179,7 @@ export function AssignBoard({ view, actions }: { view: AssignView; actions: Assi
               ))}
             </ul>
           )}
+          <RecoverDeleted removed={view.removed} onRestore={actions.restoreWriteIn} />
         </div>
       </div>
     </section>
@@ -249,7 +250,7 @@ function DropStory({
           {story.title}
         </Link>
         {onRemove && !posted && (
-          <button type="button" onClick={onRemove} aria-label={`Remove ${story.title}`} className="-m-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-surface-2 hover:text-red">
+          <button type="button" onClick={onRemove} aria-label={`Delete ${story.title}`} title="Delete (you can recover it below)" className="-m-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-surface-2 hover:text-red">
             <Trash2 aria-hidden size={16} />
           </button>
         )}
@@ -281,104 +282,5 @@ function DropStory({
         )}
       </div>
     </li>
-  );
-}
-
-/** Type a story and press Enter. Tone, angle and link are optional extras. */
-function WriteInForm({ onAdd, full, max }: { onAdd: AssignActions["addWriteIn"]; full: boolean; max: number }) {
-  const [title, setTitle] = useState("");
-  const [url, setUrl] = useState("");
-  const [angle, setAngle] = useState("");
-  const [tone, setTone] = useState<Tone | null>(null);
-  const [more, setMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const titleRef = useRef<HTMLInputElement>(null);
-
-  if (full) return <Notice>Today&apos;s list is full ({max} stories). Remove one to add another.</Notice>;
-
-  return (
-    <form
-      data-testid="write-in-form"
-      className="flex flex-col gap-2 rounded-2xl bg-surface p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!title.trim() || pending) return;
-        setError(null);
-        start(async () => {
-          const r = await onAdd({ title, url, angle, tone });
-          if (!r.ok) return setError(errorMessage(r));
-          setTitle("");
-          setUrl("");
-          setAngle("");
-          setTone(null);
-          setMore(false);
-          titleRef.current?.focus();
-        });
-      }}
-    >
-      <label htmlFor="write-in-title" className="sr-only">
-        Story from the editorial meeting
-      </label>
-      <div className="flex gap-2">
-        <input
-          ref={titleRef}
-          id="write-in-title"
-          data-testid="write-in-title"
-          required
-          maxLength={300}
-          autoComplete="off"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Type a story, press Enter"
-          className={`${field} min-w-0 flex-1 bg-bg`}
-        />
-        <button type="submit" data-testid="write-in-add" disabled={pending || !title.trim()} aria-label="Add story" className={`${btn.base} ${btn.primary} shrink-0 px-4`}>
-          {pending ? <LoaderCircle aria-hidden size={18} className="animate-spin" /> : <Plus aria-hidden size={18} />}
-          <span className="hidden sm:inline">Add</span>
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="text-ink-2" id="write-in-tone">
-          Tone
-        </span>
-        <div role="group" aria-labelledby="write-in-tone" className="flex gap-1.5">
-          {(["light", "serious"] as Tone[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={tone === t}
-              data-testid={`write-in-tone-${t}`}
-              onClick={() => setTone(tone === t ? null : t)}
-              className={`inline-flex min-h-9 items-center rounded-full border px-3 font-semibold transition-colors duration-200 ${
-                tone === t ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong bg-bg text-ink-2 hover:text-ink"
-              }`}
-            >
-              {t === "light" ? "Light" : "Serious"}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="ml-auto min-h-9 font-semibold text-blue-ink">
-          {more ? "Hide angle and link" : "+ Angle or link"}
-        </button>
-      </div>
-      {more && (
-        <div className="flex flex-col gap-2 pt-1">
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Angle for the MSJ
-            <input maxLength={500} value={angle} onChange={(e) => setAngle(e.target.value)} placeholder="e.g. POV shot of the line, ask people why they came" className={`${field} bg-bg`} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Link
-            <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" className={`${field} bg-bg`} />
-          </label>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red">
-          {error}
-        </p>
-      )}
-    </form>
   );
 }

@@ -126,6 +126,19 @@ describe("MemoryRepo", () => {
     expect(counts).toEqual([1, 2, 3, -1]);
   });
 
+  it("keeps deleted editorial stories for the social team to recover", async () => {
+    const date = stationDate();
+    expect((await asSam.saveWatchlist(date, [{ rank: 1, title: "Apple-picking season opens", url: null, angle: "POV shot", tone: "light" }])).ok).toBe(true);
+    const [item] = await asSam.getWatchlist(date);
+    expect(await asRiley.rememberRemovedWriteIn(date, item.storyId, item.angle)).toMatchObject({ ok: false, error: "forbidden" });
+    expect((await asSam.rememberRemovedWriteIn(date, item.storyId, item.angle)).ok).toBe(true);
+    expect((await asSam.rememberRemovedWriteIn(date, item.storyId, item.angle)).ok).toBe(true); // no duplicates
+    expect(await asSam.listRemovedWriteIns(date)).toMatchObject([{ storyId: item.storyId, angle: "POV shot" }]);
+    expect(await asRiley.listRemovedWriteIns(date)).toEqual([]);
+    expect((await asSam.forgetRemovedWriteIn(date, item.storyId)).ok).toBe(true);
+    expect(await asSam.listRemovedWriteIns(date)).toEqual([]);
+  });
+
   it("never AI-tags typed-in watch-list stories", async () => {
     const date = stationDate();
     expect((await asSam.saveWatchlist(date, [{ rank: 1, title: "Apple-picking season opens", url: null, angle: "", tone: null }])).ok).toBe(true);

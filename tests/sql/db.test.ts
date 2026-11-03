@@ -294,3 +294,16 @@ describe("chat", () => {
     await expect(asUser(db, sam, (tx) => tx.query(`select * from chat_usage`))).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("recently deleted editorial stories", () => {
+  it("only the social team can keep, read and clear them", async () => {
+    const story = await addStory(db);
+    const insert = (uid: string) => asUser(db, uid, (tx) => tx.query(`insert into watchlist_removed (date, story_id, angle, removed_by) values (current_date, $1, 'angle', $2)`, [story, uid]));
+    await expect(insert(ana)).rejects.toThrow(/row-level security/);
+    await insert(sam);
+    expect((await asUser(db, ana, (tx) => tx.query(`select * from watchlist_removed`))).rows).toHaveLength(0);
+    expect((await asUser(db, sam, (tx) => tx.query(`select * from watchlist_removed`))).rows).toHaveLength(1);
+    expect((await asUser(db, ana, (tx) => tx.query(`delete from watchlist_removed`))).affectedRows).toBe(0);
+    expect((await asUser(db, sam, (tx) => tx.query(`delete from watchlist_removed`))).affectedRows).toBe(1);
+  });
+});

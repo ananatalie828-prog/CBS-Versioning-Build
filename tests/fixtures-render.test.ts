@@ -21,11 +21,11 @@ import { PieceScreen } from "@/components/PieceScreen";
 const ok = async () => ({ ok: true as const });
 const noop = async () => {};
 const storyActions = { claim: ok, release: ok, setStatus: ok, setLinks: ok, reassign: ok, setTone: ok, flagBroll: ok };
-const socialActions = { assign: ok, unassign: ok, addWriteIn: ok, removeWriteIn: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, resolveBroll: ok };
+const socialActions = { assign: ok, unassign: ok, addWriteIn: ok as never, removeWriteIn: ok, restoreWriteIn: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, resolveBroll: ok };
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
 
 describe("fixture states render", () => {
-  it.each(Object.entries({ todayFull: F.todayFull, todayNothingAssigned: F.todayNothingAssigned, todayEmptyList: F.todayEmptyList, todayStale: F.todayStale, todayExpired: F.todayExpired, todayNoData: F.todayNoData, todayAsSocial: F.todayAsSocial }))(
+  it.each(Object.entries({ todayFull: F.todayFull, todayNothingAssigned: F.todayNothingAssigned, todayEmptyList: F.todayEmptyList, todayStale: F.todayStale, todayExpired: F.todayExpired, todayNoData: F.todayNoData, todayAsSocial: F.todayAsSocial, todayAsSocialEmpty: F.todayAsSocialEmpty }))(
     "Today: %s",
     (_name, view) => {
       expect(render(createElement(TodayScreen, { view }))).toContain("From the editorial meeting");
@@ -68,11 +68,23 @@ describe("fixture states render", () => {
     expect(render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, onDraft: ok as never, initialDraft: F.pieceSampleDraft }))).toContain("[CHECK: street name not in script]");
   });
 
+  it("lets the social team add, delete and recover editorial stories on Today; MSJs only see the list", () => {
+    const editorialActions = { addWriteIn: ok as never, removeWriteIn: ok, restoreWriteIn: ok };
+    const social = render(createElement(TodayScreen, { view: F.todayAsSocial, actions: editorialActions }));
+    expect(social).toContain('data-testid="add-story-open"');
+    expect(social).toContain('data-testid="delete-story"');
+    expect(social).toContain('data-testid="recover-deleted"');
+    expect(render(createElement(TodayScreen, { view: F.todayAsSocialEmpty, actions: editorialActions }))).toContain('data-testid="editorial-empty"');
+    const msj = render(createElement(TodayScreen, { view: F.todayFull }));
+    expect(msj).not.toContain("add-story-open");
+    expect(msj).not.toContain("delete-story");
+  });
+
   it("puts Chartbeat and the typed-in editorial list side by side, with an empty state to type into", () => {
     const html = render(createElement(SocialScreen, { view: F.socialMorning, actions: socialActions }));
     expect(html).toContain('data-testid="chartbeat-column"');
     expect(html).toContain('data-testid="editorial-column"');
-    expect(html).toContain('data-testid="write-in-title"');
+    expect(html).toContain('data-testid="add-story-open"');
     const empty = { ...F.socialMorning, assign: { ...F.socialMorning.assign, editorial: [] } };
     expect(render(createElement(SocialScreen, { view: empty, actions: socialActions }))).toContain('data-testid="editorial-empty"');
   });

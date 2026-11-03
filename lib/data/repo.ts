@@ -2,6 +2,7 @@ import type {
   ActionResult,
   BeatSectionMap,
   BrollFlag,
+  RemovedWriteIn,
   IncomingStory,
   Pickup,
   PickupStatus,
@@ -58,6 +59,12 @@ export interface Repo {
   setStatus(pickupId: string, status: PickupStatus): Promise<ActionResult>;
   setLinks(pickupId: string, links: PlatformLinks): Promise<ActionResult>;
   saveWatchlist(date: string, entries: WatchlistEntryInput[]): Promise<ActionResult>;
+  /** Social team only: editorial stories taken off a day's list, newest first. */
+  listRemovedWriteIns(date: string): Promise<RemovedWriteIn[]>;
+  /** Social team only: remember a removed story so it can be recovered. */
+  rememberRemovedWriteIn(date: string, storyId: string, angle: string): Promise<ActionResult>;
+  /** Social team only: forget a removed story (after it's put back). */
+  forgetRemovedWriteIn(date: string, storyId: string): Promise<ActionResult>;
   saveRankingSettings(input: RankingSettingsInput): Promise<ActionResult>;
   importStories(stories: IncomingStory[]): Promise<ActionResult<{ count: number }>>;
   setStoryTone(storyId: string, tone: Tone): Promise<ActionResult>;
