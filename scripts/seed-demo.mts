@@ -6,7 +6,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { DEMO_PEOPLE } from "../lib/fixtures/people";
-import { FIXTURE_STORIES, FIXTURE_WATCHLIST } from "../lib/fixtures/stories";
+import { FIXTURE_STORIES } from "../lib/fixtures/stories";
 import { stationDate } from "../lib/time";
 
 if (process.env.SEED_FAKE_DATA !== "1") {
@@ -38,30 +38,17 @@ must(
   "tones",
 );
 
-// Today's watch list.
+// The editorial-meeting list starts empty: the social team types it in.
 const date = stationDate();
 must(await db.from("watchlist_items").delete().eq("date", date), "clear watch list");
-const social = ids[DEMO_PEOPLE.find((p) => p.role === "social")!.email];
-const wlStoryIds: string[] = [];
-for (const e of FIXTURE_WATCHLIST) {
-  let storyId: string;
-  if ("fixtureIndex" in e) {
-    storyId = idByUrl.get(FIXTURE_STORIES[e.fixtureIndex].url)!;
-  } else {
-    storyId = must(await db.from("stories").insert({ source: "watchlist", title: e.title, tone: e.tone, tone_source: "manual" }).select("id").single(), "typed story").id;
-  }
-  must(await db.from("stories").update({ tone: e.tone, tone_source: "manual" }).eq("id", storyId), "manual tone");
-  must(await db.from("watchlist_items").insert({ date, rank: e.rank, story_id: storyId, angle: e.angle, created_by: social }), "watch list item");
-  wlStoryIds.push(storyId);
-}
 
 // Two pickups so every card state shows.
 const [, jordan, casey] = DEMO_PEOPLE;
-await db.from("pickups").insert({ story_id: wlStoryIds[0], msj_id: ids[jordan.email], status: "editing" });
+await db.from("pickups").insert({ story_id: idByUrl.get(FIXTURE_STORIES[0].url), msj_id: ids[jordan.email], status: "editing" });
 await db.from("pickups").insert({
   story_id: idByUrl.get(FIXTURE_STORIES[8].url),
   msj_id: ids[casey.email],
   status: "posted",
   platform_links: { instagram: "https://www.instagram.com/p/EXAMPLE" },
 });
-console.log(`seeded ${DEMO_PEOPLE.length} people, ${stories.length} stories, ${wlStoryIds.length} watch-list items for ${date}`);
+console.log(`seeded ${DEMO_PEOPLE.length} people, ${stories.length} stories, an empty editorial list for ${date}`);

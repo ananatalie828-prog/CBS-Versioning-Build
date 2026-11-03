@@ -21,9 +21,11 @@ export interface SocialActions extends AssignActions {
 
 export function SocialScreen({ view, actions }: { view: SocialView; actions: SocialActions }) {
   return (
-    <div className="flex flex-col gap-10">
-      <PageHeader eyebrow="Social team" title="Morning setup" subtitle="Start from Chartbeat, write in what came out of the editorial meeting, and drag an MSJ onto each story." />
-      <BrollInbox flags={view.flags} onResolve={actions.resolveBroll} />
+    <div data-wide className="flex flex-col gap-10">
+      <div className="flex max-w-3xl flex-col gap-10">
+        <PageHeader eyebrow="Social team" title="Morning setup" subtitle="Type in the stories from the editorial meeting, check them against Chartbeat, and drag an MSJ onto each one." />
+        <BrollInbox flags={view.flags} onResolve={actions.resolveBroll} />
+      </div>
       <AssignBoard view={view.assign} actions={actions} />
       <Board view={view.board} heading="Story progress" />
       <RulesPanel rules={view.rules} />
