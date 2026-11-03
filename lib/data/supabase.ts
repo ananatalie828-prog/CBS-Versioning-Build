@@ -4,6 +4,7 @@ import type {
   ActionError,
   ActionResult,
   BeatSectionMap,
+  BrollFlag,
   IncomingStory,
   Pickup,
   PickupStatus,
@@ -16,7 +17,7 @@ import type {
   WatchlistItem,
 } from "../types";
 import type { RankingSettingsInput, Repo, ServiceRepo, WatchlistEntryInput } from "./repo";
-import { validateLinks, validateRankingSettings, validateWatchlistEntries } from "./validate";
+import { MAX_BROLL_CHARS, validateLinks, validateRankingSettings, validateWatchlistEntries } from "./validate";
 
 // Row shapes as Supabase returns them.
 interface StoryRow {
@@ -199,6 +200,52 @@ export class SupabaseRepo implements Repo {
     const { data, error } = await this.db.rpc("chat_usage_today");
     if (error) fail(error);
     return Number(data ?? 0);
+  }
+
+  async listBrollFlags(): Promise<BrollFlag[]> {
+    // RLS: the social team reads every note, an MSJ reads their own.
+    const { data, error } = await this.db
+      .from("broll_flags")
+      .select("id, story_id, msj_id, message, created_at, resolved_at, profiles!broll_flags_msj_id_fkey(name)")
+      .is("resolved_at", null)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) fail(error);
+    type Row = { id: string; story_id: string; msj_id: string; message: string; created_at: string; resolved_at: string | null; profiles: { name: string } | null };
+    return (data as unknown as Row[]).map((r) => ({
+      id: r.id,
+      storyId: r.story_id,
+      msjId: r.msj_id,
+      msjName: r.profiles?.name ?? "",
+      message: r.message,
+      createdAt: r.created_at,
+      resolvedAt: r.resolved_at,
+    }));
+  }
+
+  async flagBroll(storyId: string, message: string): Promise<ActionResult> {
+    const text = message.trim();
+    if (!text || text.length > MAX_BROLL_CHARS) return { ok: false, error: "invalid_input" };
+    const { error } = await this.db.from("broll_flags").insert({ story_id: storyId, msj_id: this.viewer.id, message: text });
+    if (error) {
+      console.error("b-roll flag failed", error.message);
+      return { ok: false, error: error.code === "23503" ? "not_found" : "server_error" };
+    }
+    return { ok: true };
+  }
+
+  async resolveBrollFlag(flagId: string): Promise<ActionResult> {
+    const { data, error } = await this.db
+      .from("broll_flags")
+      .update({ resolved_at: new Date().toISOString(), resolved_by: this.viewer.id })
+      .eq("id", flagId)
+      .is("resolved_at", null)
+      .select("id");
+    if (error) {
+      console.error("b-roll resolve failed", error.message);
+      return { ok: false, error: "server_error" };
+    }
+    return (data ?? []).length ? { ok: true } : { ok: false, error: "not_found" };
   }
 
   async updateMyProfile(input: { name: string; beats: string[] }): Promise<ActionResult> {

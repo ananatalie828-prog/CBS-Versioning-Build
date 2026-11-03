@@ -14,7 +14,7 @@ interface NavItem {
 
 // Same tabs as the deck: green "built into the hub", blue "linked out".
 const HUB: NavItem[] = [
-  { href: "/today", label: "Today", icon: CalendarCheck, hint: "Watch List and picks for your beat" },
+  { href: "/today", label: "Today", icon: CalendarCheck, hint: "Your stories and today's list" },
   { href: "/board", label: "Board", icon: LayoutList, hint: "Who is versioning what" },
   { href: "/write", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
   { href: "/guide", label: "Guides", icon: BookOpen, hint: "Platform best practices and the field card" },
@@ -22,7 +22,7 @@ const HUB: NavItem[] = [
   { href: "/learn", label: "Learn", icon: GraduationCap, hint: "Prompting lessons" },
 ];
 const LINKED: NavItem[] = [{ href: "/tools", label: "Tools", icon: SquareArrowOutUpRight, hint: "Mimir, Scout, Premiere and more" }];
-const SOCIAL: NavItem = { href: "/social", label: "Social team", icon: Megaphone, hint: "Post the Watch List" };
+const SOCIAL: NavItem = { href: "/social", label: "Social team", icon: Megaphone, hint: "Assign stories" };
 
 // Phone: five tabs max; the rest live under More.
 const PHONE: NavItem[] = [HUB[0], HUB[1], HUB[2], HUB[4], { href: "/more", label: "More", icon: Ellipsis, hint: "" }];

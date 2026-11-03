@@ -12,6 +12,8 @@ const AccountSchema = z.object({
   platform: z.enum(PLATFORMS as [Platform, ...Platform[]]),
   owner: z.enum(["station", "reporter"]),
   label: z.string().min(1),
+  /** One post shared by two profiles: the station posts and adds the reporter as a collaborator. */
+  collab: z.boolean().optional(),
 });
 const RuleSchema = z.object({
   id: z.string().min(1),

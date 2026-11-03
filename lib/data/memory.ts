@@ -9,6 +9,7 @@ import { fixtureSource } from "../sources/fixture";
 import { stationDate } from "../time";
 import type {
   ActionResult,
+  BrollFlag,
   IncomingStory,
   Pickup,
   PickupStatus,
@@ -20,8 +21,9 @@ import type {
   ToolLink,
   WatchlistItem,
 } from "../types";
+import { MAX_ASSIGNMENTS } from "../types";
 import type { RankingSettingsInput, Repo, ServiceRepo, WatchlistEntryInput } from "./repo";
-import { validateLinks, validateRankingSettings, validateWatchlistEntries } from "./validate";
+import { MAX_BROLL_CHARS, validateLinks, validateRankingSettings, validateWatchlistEntries } from "./validate";
 
 interface PickupRow {
   id: string;
@@ -49,6 +51,7 @@ export interface MemoryState {
   ranking: RankingSettings[];
   toolLinks: ToolLink[];
   chatLog: { question: string; citedPage: string | null; at: string }[];
+  brollFlags: Omit<BrollFlag, "msjName">[];
   chatUsage: Map<string, number>;
   lastIngestAt: number;
 }
@@ -67,6 +70,7 @@ export function createMemoryState(now = new Date()): MemoryState {
     ranking: [{ ...DEFAULT_RANKING, effectiveAt: now.toISOString() }],
     toolLinks: TOOL_LINKS.map((t) => ({ ...t, id: uuid() })),
     chatLog: [],
+    brollFlags: [],
     chatUsage: new Map(),
     lastIngestAt: 0,
   };
@@ -116,37 +120,33 @@ export function createMemoryState(now = new Date()): MemoryState {
     state.watchlist.push({ id: uuid(), date, rank: entry.rank, storyId, angle: entry.angle });
   }
 
-  // Stories arrive assigned (Kari, Oct 30): the social team assigns the Watch
-  // List after the morning meeting. Riley has two fresh assignments, Jordan is
-  // editing #1 with Facebook already posted, Casey has #3, #5 is unassigned,
-  // and Casey also posted a trending story.
-  const riley = DEMO_PEOPLE[0].id;
-  const jordan = DEMO_PEOPLE[1].id;
-  const casey = DEMO_PEOPLE[2].id;
-  const assign = (rank: number, msjId: string, status: PickupRow["status"] = "picked_up", platformLinks: PickupRow["platformLinks"] = {}): PickupRow => ({
+  // The social team assigns stories after the morning meeting (max 2 per MSJ
+  // a day). Riley has the cell-tower story, Jordan is editing #1 with Facebook
+  // posted, Casey posted a trending story, and the rest are open to assign.
+  const [riley, jordan, casey] = DEMO_PEOPLE.filter((p) => p.role === "msj").map((p) => p.id);
+  const row = (storyId: string, msjId: string, status: PickupRow["status"] = "picked_up", platformLinks: PickupRow["platformLinks"] = {}): PickupRow => ({
     id: uuid(),
-    storyId: state.watchlist.find((w) => w.rank === rank)!.storyId,
+    storyId,
     msjId,
     status,
     platformLinks,
     claimedAt: now.toISOString(),
     releasedAt: null,
   });
+  const byRank = (rank: number) => state.watchlist.find((w) => w.rank === rank)!.storyId;
   state.pickups.push(
-    assign(1, jordan, "editing", { facebook: "https://www.facebook.com/EXAMPLE" }),
-    assign(2, riley),
-    assign(4, riley),
-    assign(3, casey),
-    {
-      id: uuid(),
-      storyId: ids[8],
-      msjId: casey,
-      status: "posted",
-      platformLinks: { instagram: "https://www.instagram.com/p/EXAMPLE" },
-      claimedAt: now.toISOString(),
-      releasedAt: null,
-    },
+    row(byRank(2), riley),
+    row(byRank(1), jordan, "editing", { facebook: "https://www.facebook.com/EXAMPLE" }),
+    row(ids[8], casey, "posted", { facebook: "https://www.facebook.com/EXAMPLE2", instagram: "https://www.instagram.com/p/EXAMPLE" }),
   );
+  state.brollFlags.push({
+    id: uuid(),
+    storyId: byRank(1),
+    msjId: jordan,
+    message: "Drone pass over the whole beach at 0:45 and two kids building a seaweed 'monster' (Mimir: SEAWEED_RAW_02). Could be its own Reel.",
+    createdAt: now.toISOString(),
+    resolvedAt: null,
+  });
   return state;
 }
 
@@ -265,9 +265,12 @@ export class MemoryRepo implements Repo {
     if (!this.s.profiles.has(msjId)) return { ok: false, error: "unknown_user" };
     if (!this.s.stories.has(storyId)) return { ok: false, error: "not_found" };
     const current = this.active(storyId);
+    if (current?.status === "posted") return { ok: false, error: "posted_locked" };
+    if (current?.msjId === msjId) return { ok: true };
+    const today = stationDate();
+    const load = this.s.pickups.filter((p) => p.msjId === msjId && p.releasedAt === null && stationDate(new Date(p.claimedAt)) === today).length;
+    if (load >= MAX_ASSIGNMENTS) return { ok: false, error: "msj_full" };
     if (current) {
-      if (current.status === "posted") return { ok: false, error: "posted_locked" };
-      if (current.msjId === msjId) return { ok: true };
       current.releasedAt = nowIso();
       this.log(current.id, "reassign");
     }
@@ -362,6 +365,31 @@ export class MemoryRepo implements Repo {
     if (!s) return { ok: false, error: "not_found" };
     s.tone = tone;
     s.toneSource = "manual";
+    return { ok: true };
+  }
+
+  async listBrollFlags() {
+    const social = isSocialRole(this.me);
+    return this.s.brollFlags
+      .filter((f) => f.resolvedAt === null && (social || f.msjId === this.viewer.id))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((f) => ({ ...f, msjName: this.s.profiles.get(f.msjId)?.name ?? "" }));
+  }
+
+  async flagBroll(storyId: string, message: string): Promise<ActionResult> {
+    if (!this.me) return { ok: false, error: "not_authenticated" };
+    if (!this.s.stories.has(storyId)) return { ok: false, error: "not_found" };
+    const text = message.trim();
+    if (!text || text.length > MAX_BROLL_CHARS) return { ok: false, error: "invalid_input" };
+    this.s.brollFlags.push({ id: uuid(), storyId, msjId: this.viewer.id, message: text, createdAt: nowIso(), resolvedAt: null });
+    return { ok: true };
+  }
+
+  async resolveBrollFlag(flagId: string): Promise<ActionResult> {
+    if (!isSocialRole(this.me)) return { ok: false, error: "forbidden" };
+    const f = this.s.brollFlags.find((x) => x.id === flagId && x.resolvedAt === null);
+    if (!f) return { ok: false, error: "not_found" };
+    f.resolvedAt = nowIso();
     return { ok: true };
   }
 

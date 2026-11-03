@@ -68,6 +68,20 @@ export interface Pickup {
   releasedAt: string | null;
 }
 
+/** An MSJ's note that their b-roll has more social material. */
+export interface BrollFlag {
+  id: string;
+  storyId: string;
+  msjId: string;
+  msjName: string;
+  message: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+/** Most stories an MSJ can be assigned in one day. */
+export const MAX_ASSIGNMENTS = 2;
+
 export interface RankingSettings {
   wChartbeat: number;
   wFit: number;
@@ -113,6 +127,7 @@ export type ActionError =
   | "invalid_entries"
   | "invalid_input"
   | "unknown_user"
+  | "msj_full"
   | "rate_limited"
   | "not_configured"
   | "server_error";

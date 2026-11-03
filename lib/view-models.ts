@@ -59,22 +59,62 @@ export interface SuggestedAccountVM {
   owner: "station" | "reporter";
   label: string;
   why: string;
+  /** Station posts and adds the reporter as a collaborator: one post on both profiles. */
+  collab?: boolean;
 }
 
-export type WatchlistState = "empty" | "partial" | "full";
 export type RecommendationsState = "ok" | "stale" | "expired" | "no_data" | "none";
+
+/**
+ * One story on the day's shared list: written in from the editorial meeting or
+ * recommended by Chartbeat. Everyone sees the same list; an MSJ's own stories
+ * are flagged so they float to the top.
+ */
+export interface StoryListItemVM {
+  storyId: string;
+  title: string;
+  url: string | null;
+  origin: "editorial" | "chartbeat";
+  /** Order on the editorial list; null for Chartbeat stories. */
+  rank: number | null;
+  angle: string | null;
+  tone: Tone | null;
+  concurrents: number | null;
+  assignee: { id: string; name: string } | null;
+  pickupId: string | null;
+  status: PickupStatus | "open";
+  isMine: boolean;
+  progress: ProgressVM;
+}
+
+export interface StoryListState {
+  chartbeat: RecommendationsState;
+  chartbeatUpdated: string | null;
+}
 
 export interface TodayView {
   viewer: ViewerVM;
   date: string;
-  watchlist: { state: WatchlistState; items: StoryCardVM[] };
-  recommendations: { state: RecommendationsState; items: StoryCardVM[]; lastUpdated: string | null };
-  myStories: MyStoryVM[];
+  /** The viewer's assigned stories, newest first (MSJs only). */
+  mine: StoryListItemVM[];
+  /** Everything else on today's list. */
+  others: StoryListItemVM[];
+  list: StoryListState;
+  /** The viewer's open b-roll notes, or every open note for the social team. */
+  brollCount: number;
 }
 
 export interface GuideLinkVM {
   slug: string;
   title: string;
+}
+
+export interface PieceVM {
+  id: string;
+  kind: "film" | "write";
+  label: string;
+  summary: string;
+  platforms: Platform[];
 }
 
 export interface StoryView {
@@ -90,9 +130,40 @@ export interface StoryView {
     claimedAt: string;
   } | null;
   can: { claim: boolean; release: boolean; editStatus: boolean; editLinks: boolean; reassign: boolean };
-  reassignOptions: { id: string; name: string }[];
+  reassignOptions: { id: string; name: string; full: boolean }[];
   suggested: SuggestedAccountVM[];
+  /** What to make for this story, from the platforms it posts to. */
+  pieces: PieceVM[];
   aiEnabled: boolean;
+}
+
+/** One piece of media for one story: /story/[id]/make/[piece]. */
+export interface PieceView {
+  viewer: ViewerVM;
+  storyId: string;
+  storyTitle: string;
+  angle: string | null;
+  isMine: boolean;
+  pickupId: string | null;
+  piece: PieceVM & {
+    bestPractices: string[];
+    filmSteps: string[];
+    tools: string[];
+    inputHint: string;
+    /** Prompt with the script placeholder; the screen fills in what the MSJ pastes. */
+    promptTemplate: string;
+  };
+  aiEnabled: boolean;
+  maxChars: number;
+}
+
+export interface BrollFlagVM {
+  id: string;
+  storyId: string;
+  storyTitle: string;
+  msjName: string;
+  message: string;
+  createdAt: string;
 }
 
 export interface BoardRowVM {
@@ -117,22 +188,6 @@ export interface BoardView {
   assignOptions: { id: string; name: string }[];
 }
 
-export interface WatchlistSlotVM {
-  rank: number;
-  mode: "empty" | "picked" | "typed";
-  storyId: string | null;
-  title: string;
-  url: string;
-  angle: string;
-  tone: Tone | null;
-}
-
-export interface WatchlistEditorView {
-  date: string;
-  slots: WatchlistSlotVM[]; // always 5
-  options: { storyId: string; title: string; concurrents: number; tone: Tone | null }[];
-}
-
 export interface RankingView {
   settings: RankingSettingsInput & { effectiveAt: string };
   candidates: Story[]; // for the live preview, computed client-side with lib/ranking
@@ -144,9 +199,27 @@ export interface RankingView {
   now: string;
 }
 
+export interface RosterMsjVM {
+  id: string;
+  name: string;
+  /** Stories assigned today, out of max. */
+  load: number;
+  max: number;
+}
+
+export interface AssignView {
+  date: string;
+  roster: RosterMsjVM[];
+  editorial: StoryListItemVM[];
+  chartbeat: StoryListItemVM[];
+  list: StoryListState;
+  maxEditorial: number;
+}
+
 export interface SocialView {
   viewer: ViewerVM;
-  editor: WatchlistEditorView;
+  assign: AssignView;
+  flags: BrollFlagVM[];
   board: BoardView;
   ranking: RankingView;
   csvHost: string | null;
@@ -237,13 +310,26 @@ export interface LearnView {
 
 export type Act<Args extends unknown[], R = ActionResult> = (...args: Args) => Promise<R>;
 
-export interface TodayActions {
+export interface StoryActions {
   claim: Act<[storyId: string]>;
   release: Act<[pickupId: string]>;
-}
-export interface StoryActions extends TodayActions {
   setStatus: Act<[pickupId: string, status: PickupStatus]>;
   setLinks: Act<[pickupId: string, links: PlatformLinks]>;
   reassign: Act<[storyId: string, msjId: string]>;
   setTone: Act<[storyId: string, tone: Tone]>;
+  flagBroll: Act<[storyId: string, message: string]>;
+}
+
+export interface WriteInInput {
+  title: string;
+  url: string;
+  angle: string;
+  tone: Tone | null;
+}
+
+export interface AssignActions {
+  assign: Act<[storyId: string, msjId: string]>;
+  unassign: Act<[pickupId: string]>;
+  addWriteIn: Act<[input: WriteInInput]>;
+  removeWriteIn: Act<[storyId: string]>;
 }

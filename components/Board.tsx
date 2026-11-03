@@ -43,12 +43,12 @@ export function Board({ view, heading = "Board", onAssign }: { view: BoardView; 
         {summary.open} open · {summary.picked_up} picked up · {summary.editing} editing · {summary.posted} posted
       </p>
 
-      {view.rows.length === 0 && <EmptyState title="Nothing on the board yet today">Stories show up here once someone takes one.</EmptyState>}
+      {view.rows.length === 0 && <EmptyState title="Nothing on the board yet today">Stories show up here once the social team writes them in or assigns them.</EmptyState>}
       <ul className="flex flex-col gap-2">
         {view.rows.map((r) => (
           <li key={r.storyId} data-testid="board-row" data-status={r.status} className="flex flex-col gap-2 rounded-2xl bg-surface p-4">
             <div className="flex items-center gap-2 text-xs text-ink-2">
-              {r.watchRank !== null ? <Pill tone="green">Watch list #{r.watchRank}</Pill> : <Pill>Other story</Pill>}
+              {r.watchRank !== null ? <Pill tone="green">Editorial meeting</Pill> : <Pill>Chartbeat</Pill>}
               <Pill tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
             </div>
             <Link href={`/story/${r.storyId}`} className="font-semibold text-pretty hover:text-blue-ink">

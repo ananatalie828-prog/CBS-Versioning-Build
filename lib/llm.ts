@@ -32,6 +32,11 @@ interface ChatCompletion {
   choices?: { message?: { content?: string | null }; finish_reason?: string }[];
 }
 
+/** Sends a system prompt plus messages and returns the reply as plain text. */
+export async function completeText(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; fetchImpl?: typeof fetch }): Promise<string> {
+  return (await chat({ ...opts, json: false })).trim();
+}
+
 /**
  * Sends a system prompt plus messages and parses the reply as JSON against
  * `schema`. The prompt must ask for JSON; we also set response_format, which
@@ -44,6 +49,10 @@ export async function completeJson<T extends z.ZodType>(opts: {
   maxTokens?: number;
   fetchImpl?: typeof fetch;
 }): Promise<z.infer<T>> {
+  return opts.schema.parse(extractJson(await chat({ ...opts, json: true })));
+}
+
+async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; fetchImpl?: typeof fetch; json: boolean }): Promise<string> {
   if (!aiConfigured()) throw new LlmError("Parley is not configured");
   const base = process.env.PARLEY_BASE_URL!.trim().replace(/\/+$/, "");
   const res = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
@@ -53,15 +62,14 @@ export async function completeJson<T extends z.ZodType>(opts: {
       model: aiModel(),
       max_tokens: opts.maxTokens ?? 1500,
       temperature: 0.3,
-      response_format: { type: "json_object" },
+      ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: opts.system }, ...opts.messages],
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const body = (await res.json()) as ChatCompletion;
-  const text = body.choices?.[0]?.message?.content ?? "";
-  return opts.schema.parse(extractJson(text));
+  return body.choices?.[0]?.message?.content ?? "";
 }
 
 /** Pulls the first JSON object out of a reply, tolerating code fences or a stray sentence. */

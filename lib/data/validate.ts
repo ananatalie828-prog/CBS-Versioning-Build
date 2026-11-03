@@ -4,6 +4,10 @@ import { normalizeUrl } from "../url";
 import { PLATFORMS, type PlatformLinks } from "../types";
 import type { RankingSettingsInput, WatchlistEntryInput } from "./repo";
 
+/** Stories the social team can write in from the editorial meeting per day. */
+export const MAX_LIST = 20;
+export const MAX_BROLL_CHARS = 1000;
+
 /** Keeps non-empty https links for known platforms; null if any link is bad. */
 export function validateLinks(links: PlatformLinks): PlatformLinks | null {
   const out: PlatformLinks = {};
@@ -22,14 +26,14 @@ export function validateLinks(links: PlatformLinks): PlatformLinks | null {
   return out;
 }
 
-/** Up to five slots, distinct ranks 1-5, each a picked story or a typed title. */
+/** Up to MAX_LIST stories, distinct ranks, each an existing story or a typed title. */
 export function validateWatchlistEntries(entries: WatchlistEntryInput[]): WatchlistEntryInput[] | null {
-  if (!Array.isArray(entries) || entries.length > 5) return null;
+  if (!Array.isArray(entries) || entries.length > MAX_LIST) return null;
   const ranks = new Set<number>();
   const storyIds = new Set<string>();
   const out: WatchlistEntryInput[] = [];
   for (const e of entries) {
-    if (!Number.isInteger(e.rank) || e.rank < 1 || e.rank > 5 || ranks.has(e.rank)) return null;
+    if (!Number.isInteger(e.rank) || e.rank < 1 || e.rank > MAX_LIST || ranks.has(e.rank)) return null;
     ranks.add(e.rank);
     const angle = (e.angle ?? "").trim();
     if (angle.length > 500) return null;

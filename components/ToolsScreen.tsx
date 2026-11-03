@@ -1,3 +1,4 @@
+import { toolAnchor } from "@/lib/destinations";
 import { ExternalLink } from "lucide-react";
 import type { ToolsView } from "@/lib/view-models";
 import { Kicker, PageHeader } from "./ui";
@@ -35,7 +36,7 @@ export function ToolsScreen({ view }: { view: ToolsView }) {
             </>
           );
           return (
-            <li key={t.name}>
+            <li key={t.name} id={toolAnchor(t.name)} className="scroll-mt-6">
               {href ? (
                 <a
                   href={href}
