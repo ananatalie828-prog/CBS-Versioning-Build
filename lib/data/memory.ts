@@ -61,6 +61,10 @@ const uuid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 
 export function createMemoryState(now = new Date()): MemoryState {
+  // Fixed IDs for the seed: on Vercel each server instance builds its own
+  // demo store, and a story link made by one must resolve on the others.
+  let seq = 0;
+  const seedId = () => `00000000-0000-4000-a000-${(++seq).toString(16).padStart(12, "0")}`;
   const state: MemoryState = {
     profiles: new Map(DEMO_PEOPLE.map((p) => [p.id, { ...p, beats: [...p.beats] }])),
     stories: new Map(),
@@ -68,7 +72,7 @@ export function createMemoryState(now = new Date()): MemoryState {
     pickups: [],
     events: [],
     ranking: [{ ...DEFAULT_RANKING, effectiveAt: now.toISOString() }],
-    toolLinks: TOOL_LINKS.map((t) => ({ ...t, id: uuid() })),
+    toolLinks: TOOL_LINKS.map((t) => ({ ...t, id: seedId() })),
     chatLog: [],
     brollFlags: [],
     chatUsage: new Map(),
@@ -78,7 +82,7 @@ export function createMemoryState(now = new Date()): MemoryState {
   // Fake trending stories, tagged as if the AI tagger had run.
   const ids: string[] = [];
   for (const s of FIXTURE_STORIES) {
-    const id = uuid();
+    const id = seedId();
     ids.push(id);
     state.stories.set(id, {
       id,
@@ -104,7 +108,7 @@ export function createMemoryState(now = new Date()): MemoryState {
       story.tone = entry.tone;
       story.toneSource = "manual";
     } else {
-      storyId = uuid();
+      storyId = seedId();
       state.stories.set(storyId, {
         id: storyId,
         source: "watchlist",
@@ -117,7 +121,7 @@ export function createMemoryState(now = new Date()): MemoryState {
         toneSource: "manual",
       });
     }
-    state.watchlist.push({ id: uuid(), date, rank: entry.rank, storyId, angle: entry.angle });
+    state.watchlist.push({ id: seedId(), date, rank: entry.rank, storyId, angle: entry.angle });
   }
 
   // The social team assigns stories after the morning meeting (max 2 per MSJ
@@ -125,7 +129,7 @@ export function createMemoryState(now = new Date()): MemoryState {
   // posted, Casey posted a trending story, and the rest are open to assign.
   const [riley, jordan, casey] = DEMO_PEOPLE.filter((p) => p.role === "msj").map((p) => p.id);
   const row = (storyId: string, msjId: string, status: PickupRow["status"] = "picked_up", platformLinks: PickupRow["platformLinks"] = {}): PickupRow => ({
-    id: uuid(),
+    id: seedId(),
     storyId,
     msjId,
     status,
@@ -140,7 +144,7 @@ export function createMemoryState(now = new Date()): MemoryState {
     row(ids[8], casey, "posted", { facebook: "https://www.facebook.com/EXAMPLE2", instagram: "https://www.instagram.com/p/EXAMPLE" }),
   );
   state.brollFlags.push({
-    id: uuid(),
+    id: seedId(),
     storyId: byRank(1),
     msjId: jordan,
     message: "Drone pass over the whole beach at 0:45 and two kids building a seaweed 'monster' (Mimir: SEAWEED_RAW_02). Could be its own Reel.",
