@@ -180,10 +180,46 @@ describe("watch list", () => {
     expect((await db.query<{ title: string }>(`select title from stories where id = $1`, [cb])).rows[0].title).toBe("Published headline");
   });
 
-  it("rejects more than five entries", async () => {
-    const six = Array.from({ length: 6 }, (_, i) => ({ rank: i + 1, title: `s${i}`, tone: "light" }));
-    const res = await asUser(db, sam, (tx) => call(tx, "save_watchlist($1, $2)", [today, six]));
-    expect(res.error).toBe("invalid_entries");
+  it("takes up to twenty editorial stories and rejects more", async () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => ({ rank: i + 1, title: `s${i}`, tone: "light" }));
+    expect((await asUser(db, sam, (tx) => call(tx, "save_watchlist($1, $2)", [today, list(20)]))).ok).toBe(true);
+    expect((await asUser(db, sam, (tx) => call(tx, "save_watchlist($1, $2)", [today, list(21)]))).error).toBe("invalid_entries");
+  });
+});
+
+describe("assignment cap", () => {
+  const assign = (story: string, msj: string) => asUser(db, sam, (tx) => call<{ ok: boolean; error?: string }>(tx, "reassign_story($1, $2)", [story, msj]));
+
+  it("gives an MSJ at most two stories a day, and unassigning frees a slot", async () => {
+    const [a, b, c] = [await addStory(db, "a"), await addStory(db, "b"), await addStory(db, "c")];
+    expect((await assign(a, ana)).ok).toBe(true);
+    expect((await assign(b, ana)).ok).toBe(true);
+    expect(await assign(c, ana)).toMatchObject({ ok: false, error: "msj_full" });
+    expect((await assign(a, ana)).ok).toBe(true); // same story, same person: no change
+    const { rows } = await db.query<{ id: string }>(`select id from pickups where story_id = $1 and released_at is null`, [a]);
+    expect((await asUser(db, sam, (tx) => call(tx, "release_pickup($1)", [rows[0].id]))).ok).toBe(true);
+    expect((await assign(c, ana)).ok).toBe(true);
+  });
+
+  it("doesn't count yesterday's stories", async () => {
+    const [a, b, c] = [await addStory(db, "a"), await addStory(db, "b"), await addStory(db, "c")];
+    await assign(a, ben);
+    await assign(b, ben);
+    await db.query(`update pickups set claimed_at = now() - interval '2 days' where msj_id = $1`, [ben]);
+    expect((await assign(c, ben)).ok).toBe(true);
+  });
+});
+
+describe("b-roll notes", () => {
+  it("lets an MSJ flag footage, shows it to the social team and the author only, and lets social resolve it", async () => {
+    const story = await addStory(db);
+    await asUser(db, ana, (tx) => tx.query(`insert into broll_flags (story_id, msj_id, message) values ($1, $2, 'Drone at 0:45')`, [story, ana]));
+    await expect(asUser(db, ana, (tx) => tx.query(`insert into broll_flags (story_id, msj_id, message) values ($1, $2, 'as Ben')`, [story, ben]))).rejects.toThrow(/row-level security/);
+    expect((await asUser(db, ben, (tx) => tx.query(`select * from broll_flags`))).rows).toHaveLength(0);
+    expect((await asUser(db, sam, (tx) => tx.query(`select * from broll_flags`))).rows).toHaveLength(1);
+    expect((await asUser(db, ana, (tx) => tx.query(`update broll_flags set resolved_at = now()`))).affectedRows).toBe(0);
+    expect((await asUser(db, sam, (tx) => tx.query(`update broll_flags set resolved_at = now(), resolved_by = $1`, [sam]))).affectedRows).toBe(1);
+    await expect(asUser(db, ana, (tx) => tx.query(`update broll_flags set message = 'edited'`))).rejects.toThrow(/permission denied/);
   });
 });
 

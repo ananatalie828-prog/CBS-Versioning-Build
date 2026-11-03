@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { claimAction, releaseAction } from "@/app/actions";
 import { Loading } from "@/components/Loading";
 import { TodayScreen } from "@/components/TodayScreen";
 import { requireSession } from "@/lib/auth";
@@ -11,7 +10,7 @@ async function Today() {
   const view = await buildTodayView(repo);
   return (
     <>
-      <TodayScreen view={view} actions={{ claim: claimAction, release: releaseAction }} />
+      <TodayScreen view={view} />
       <LiveRefresh />
     </>
   );

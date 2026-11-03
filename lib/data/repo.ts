@@ -1,6 +1,7 @@
 import type {
   ActionResult,
   BeatSectionMap,
+  BrollFlag,
   IncomingStory,
   Pickup,
   PickupStatus,
@@ -44,11 +45,16 @@ export interface Repo {
   getBeatMap(): Promise<BeatSectionMap>;
   listToolLinks(): Promise<ToolLink[]>;
   chatUsageToday(): Promise<number>;
+  /** Open b-roll notes for the social team; an MSJ sees only their own. */
+  listBrollFlags(): Promise<BrollFlag[]>;
 
   updateMyProfile(input: { name: string; beats: string[] }): Promise<ActionResult>;
   claim(storyId: string): Promise<ActionResult<{ pickupId: string }>>;
   release(pickupId: string): Promise<ActionResult>;
+  /** Social team assigns a story; fails with msj_full past MAX_ASSIGNMENTS for the day. */
   reassign(storyId: string, msjId: string): Promise<ActionResult>;
+  flagBroll(storyId: string, message: string): Promise<ActionResult>;
+  resolveBrollFlag(flagId: string): Promise<ActionResult>;
   setStatus(pickupId: string, status: PickupStatus): Promise<ActionResult>;
   setLinks(pickupId: string, links: PlatformLinks): Promise<ActionResult>;
   saveWatchlist(date: string, entries: WatchlistEntryInput[]): Promise<ActionResult>;

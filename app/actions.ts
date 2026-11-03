@@ -55,6 +55,16 @@ export async function setToneAction(storyId: string, tone: Tone): Promise<Action
   return withSession((repo) => repo.setStoryTone(storyId, tone));
 }
 
+export async function flagBrollAction(storyId: string, message: string): Promise<ActionResult> {
+  if (!isId(storyId) || typeof message !== "string") return { ok: false, error: "invalid_input" };
+  return withSession((repo) => repo.flagBroll(storyId, message));
+}
+
+export async function resolveBrollAction(flagId: string): Promise<ActionResult> {
+  if (!isId(flagId)) return { ok: false, error: "invalid_input" };
+  return withSession((repo) => repo.resolveBrollFlag(flagId));
+}
+
 export async function signOutAction() {
   if (isDemoMode()) (await cookies()).delete(DEMO_COOKIE);
   else await (await supabaseForRequest()).auth.signOut();

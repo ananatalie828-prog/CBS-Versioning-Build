@@ -21,7 +21,10 @@ import type {
   LoginView,
   ProfileView,
   SocialView,
+  PieceView,
+  PieceVM,
   StoryCardVM,
+  StoryListItemVM,
   StoryView,
   TodayView,
   ToolsView,
@@ -74,24 +77,52 @@ export const cardYourBeat = card(13, { reasons: ["trending", "your_beat"] });
 export const cardUntagged = card(27, { tone: null, toneSource: null, reasons: [], concurrents: 0 });
 
 // --- Today -------------------------------------------------------------------
-const recs = [cardYourBeat, card(14), card(3), card(19), card(7)];
+const item = (n: number, over: Partial<StoryListItemVM> = {}): StoryListItemVM => {
+  const f = FIXTURE_STORIES[n];
+  return {
+    storyId: id(100 + n),
+    title: f.title,
+    url: f.url,
+    origin: "chartbeat",
+    rank: null,
+    angle: null,
+    tone: f.tone,
+    concurrents: f.concurrents,
+    assignee: null,
+    pickupId: null,
+    status: "open",
+    isMine: false,
+    progress: prog(["facebook", "youtube_shorts"], []),
+    ...over,
+  };
+};
+const editorial = (n: number, rank: number, angle: string, over: Partial<StoryListItemVM> = {}) => item(n, { origin: "editorial", rank, angle, concurrents: null, ...over });
+export const listMine = editorial(0, 2, "Before/after drone shot", {
+  assignee: { id: msjViewer.id, name: msjViewer.name },
+  pickupId: id(500),
+  status: "editing",
+  isMine: true,
+  progress: prog(["facebook", "youtube_shorts", "instagram", "tiktok"], ["facebook"]),
+});
+export const listTaken = editorial(4, 3, "Confirmed facts only", { assignee: { id: id(902), name: "Jordan Lee" }, pickupId: id(502), status: "picked_up" });
+export const listOpen = editorial(1, 1, "Explain the delay in one line");
+const listChartbeat = [item(13), item(14, { assignee: { id: id(903), name: "Casey Morgan" }, pickupId: id(503), status: "posted", progress: prog(["facebook", "instagram"], ["facebook", "instagram"]) }), item(3), item(19)];
+
 const base: TodayView = {
   viewer: msjViewer,
   date: DATE,
-  watchlist: { state: "full", items: [cardOpen, cardMineEditing, cardTypedIn, watch(11, 5, "Paddlers in costume"), cardTaken] },
-  recommendations: { state: "ok", items: recs, lastUpdated: NOW },
-  myStories: [
-    { pickupId: id(500), storyId: cardMineEditing.storyId, title: cardMineEditing.title, status: "editing", platformLinks: { facebook: "https://www.facebook.com/EXAMPLE" }, claimedAt: NOW, watchRank: 2, angle: "Before/after drone shot", progress: prog(["facebook", "youtube_shorts", "instagram", "tiktok"], ["facebook"]) },
-    { pickupId: id(501), storyId: cardMinePosted.storyId, title: cardMinePosted.title, status: "posted", platformLinks: { instagram: "https://www.instagram.com/p/EXAMPLE" }, claimedAt: NOW, watchRank: null, angle: null, progress: prog(["facebook", "instagram"], ["facebook", "instagram"]) },
-  ],
+  mine: [listMine],
+  others: [listOpen, listTaken, ...listChartbeat],
+  list: { chartbeat: "ok", chartbeatUpdated: NOW },
+  brollCount: 0,
 };
 export const todayFull = base;
-export const todayPartialWatchlist: TodayView = { ...base, watchlist: { state: "partial", items: base.watchlist.items.slice(0, 2) } };
-export const todayEmptyWatchlist: TodayView = { ...base, watchlist: { state: "empty", items: [] }, myStories: [] };
-export const todayStale: TodayView = { ...base, recommendations: { ...base.recommendations, state: "stale" } };
-export const todayExpired: TodayView = { ...base, recommendations: { state: "expired", items: [], lastUpdated: "2026-10-07T10:00:00.000Z" } };
-export const todayNoData: TodayView = { ...base, recommendations: { state: "no_data", items: [], lastUpdated: null } };
-export const todayNoTrending: TodayView = { ...base, recommendations: { state: "none", items: [], lastUpdated: NOW } };
+export const todayNothingAssigned: TodayView = { ...base, mine: [] };
+export const todayEmptyList: TodayView = { ...base, mine: [], others: [] };
+export const todayStale: TodayView = { ...base, list: { ...base.list, chartbeat: "stale" } };
+export const todayExpired: TodayView = { ...base, others: [listOpen, listTaken], list: { chartbeat: "expired", chartbeatUpdated: "2026-10-07T10:00:00.000Z" } };
+export const todayNoData: TodayView = { ...base, others: [listOpen], list: { chartbeat: "no_data", chartbeatUpdated: null } };
+export const todayAsSocial: TodayView = { ...base, viewer: socialViewer, mine: [], others: [{ ...listMine, isMine: false }, listOpen, listTaken, ...listChartbeat], brollCount: 2 };
 
 function prog(all: Platform[], posted: Platform[]): ProgressVM {
   return { done: posted.length, total: all.length, platforms: all.map((platform) => ({ platform, posted: posted.includes(platform) })) };
@@ -99,7 +130,14 @@ function prog(all: Platform[], posted: Platform[]): ProgressVM {
 const suggestedFixture: SuggestedAccountVM[] = [
   { id: "station_facebook", platform: "facebook", owner: "station", label: "Station Facebook page", why: "Facebook and YouTube pay on every video." },
   { id: "station_youtube_shorts", platform: "youtube_shorts", owner: "station", label: "Station YouTube Shorts", why: "Facebook and YouTube pay on every video." },
+  { id: "instagram_collab", platform: "instagram", owner: "station", label: "Station Instagram, with you as collaborator", why: "Light stories travel on Instagram.", collab: true },
   { id: "reporter_tiktok", platform: "tiktok", owner: "reporter", label: "Your TikTok", why: "Light stories travel on TikTok." },
+];
+
+const piecesFixture: PieceVM[] = [
+  { id: "vertical_video", kind: "film", label: "Vertical video", summary: "9:16 cut, 30–60 seconds, captions burned in", platforms: ["facebook", "youtube_shorts", "tiktok"] },
+  { id: "selfie_video", kind: "film", label: "Selfie video", summary: "You on location, first person, 20–45 seconds", platforms: ["tiktok"] },
+  { id: "captions", kind: "write", label: "Captions", summary: "Post text for each platform", platforms: ["facebook", "youtube_shorts", "tiktok"] },
 ];
 
 // --- Story page --------------------------------------------------------------
@@ -109,6 +147,7 @@ const storyBase: StoryView = {
   card: cardOpen,
   guideLinks,
   suggested: suggestedFixture,
+  pieces: piecesFixture,
   aiEnabled: true,
   pickup: null,
   can: { claim: true, release: false, editStatus: false, editLinks: false, reassign: false },
@@ -138,10 +177,38 @@ export const storyAsSocial: StoryView = {
   viewer: socialViewer,
   can: { ...storyTaken.can, release: true, reassign: true },
   reassignOptions: [
-    { id: id(1), name: "Riley Park" },
-    { id: id(3), name: "Casey Morgan" },
+    { id: id(1), name: "Riley Park", full: false },
+    { id: id(3), name: "Casey Morgan", full: true },
   ],
 };
+
+// --- One piece of media --------------------------------------------------------
+export const pieceVertical: PieceView = {
+  viewer: msjViewer,
+  storyId: cardMineEditing.storyId,
+  storyTitle: cardMineEditing.title,
+  angle: "Before/after drone shot",
+  isMine: true,
+  pickupId: id(500),
+  piece: {
+    ...piecesFixture[0],
+    bestPractices: ["9:16 at 1080×1920, 30–60 seconds.", "Hook in the first 1–3 seconds."],
+    filmSteps: ["Hold the phone upright and shoot 10–15 seconds of something moving.", "Reframe the package to 9:16 in Mimir Editor."],
+    tools: ["Mimir", "Premiere"],
+    inputHint: "Paste your approved script, or the soundbites and what you shot",
+    promptTemplate: "Write a shot plan.\n\nApproved script:\n[PASTE YOUR APPROVED SCRIPT HERE]",
+  },
+  aiEnabled: true,
+  maxChars: 6000,
+};
+export const pieceCaptionsNoAi: PieceView = {
+  ...pieceVertical,
+  isMine: false,
+  pickupId: null,
+  piece: { ...pieceVertical.piece, ...piecesFixture[2], filmSteps: [], tools: [], inputHint: "Paste your approved script" },
+  aiEnabled: false,
+};
+export const pieceSampleDraft = { text: "Fire crews battled flames overnight.\nFull story at 5.", checks: ["[CHECK: street name not in script]"] };
 
 // --- Board -------------------------------------------------------------------
 export const boardBusy: BoardView = {
@@ -184,17 +251,22 @@ const candidates: Story[] = FIXTURE_STORIES.map((f, n) => ({
 export const socialMorning: SocialView = {
   viewer: socialViewer,
   rules: { updated: "2026-11-02", rules: [{ id: "always-monetized", label: "Every story", accounts: ["Station Facebook page", "Station YouTube Shorts"], why: "Facebook and YouTube pay on every video." }] },
-  editor: {
+  assign: {
     date: DATE,
-    slots: [
-      { rank: 1, mode: "picked", storyId: cardOpen.storyId, title: cardOpen.title, url: cardOpen.url ?? "", angle: cardOpen.angle ?? "", tone: "serious" },
-      { rank: 2, mode: "typed", storyId: cardTypedIn.storyId, title: cardTypedIn.title, url: "", angle: "Who decides and when", tone: "serious" },
-      { rank: 3, mode: "empty", storyId: null, title: "", url: "", angle: "", tone: null },
-      { rank: 4, mode: "empty", storyId: null, title: "", url: "", angle: "", tone: null },
-      { rank: 5, mode: "empty", storyId: null, title: "", url: "", angle: "", tone: null },
+    roster: [
+      { id: msjViewer.id, name: "Riley Park", load: 1, max: 2 },
+      { id: id(902), name: "Jordan Lee", load: 1, max: 2 },
+      { id: id(903), name: "Casey Morgan", load: 2, max: 2 },
+      { id: id(904), name: "Taylor Brooks", load: 0, max: 2 },
     ],
-    options: candidates.map((s) => ({ storyId: s.id, title: s.title, concurrents: s.concurrents, tone: s.tone })),
+    editorial: [listOpen, { ...listMine, isMine: false }, listTaken],
+    chartbeat: listChartbeat,
+    list: { chartbeat: "ok", chartbeatUpdated: NOW },
+    maxEditorial: 20,
   },
+  flags: [
+    { id: id(700), storyId: listMine.storyId, storyTitle: listMine.title, msjName: "Riley Park", message: "Drone pass at 0:45, kids building a seaweed monster at 2:10 (Mimir: SEAWEED_RAW_02).", createdAt: NOW },
+  ],
   board: { ...boardBusy, viewer: socialViewer, assignOptions: [{ id: id(1), name: "Riley Park" }, { id: id(902), name: "Jordan Lee" }, { id: id(903), name: "Casey Morgan" }] },
   ranking: {
     settings: { ...DEFAULT_RANKING, effectiveAt: NOW },
@@ -210,7 +282,8 @@ export const socialMorning: SocialView = {
 };
 export const socialNoChartbeat: SocialView = {
   ...socialMorning,
-  editor: { ...socialMorning.editor, options: [] },
+  assign: { ...socialMorning.assign, chartbeat: [], list: { chartbeat: "no_data", chartbeatUpdated: null } },
+  flags: [],
   ranking: { ...socialMorning.ranking, candidates: [], freshness: "no_data" },
 };
 

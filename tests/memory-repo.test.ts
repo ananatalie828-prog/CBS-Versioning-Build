@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryRepo, MemoryServiceRepo, createMemoryState, type MemoryState } from "@/lib/data/memory";
 import { DEMO_PEOPLE } from "@/lib/fixtures/people";
 
-const [riley, jordan, , sam] = DEMO_PEOPLE;
+const person = (name: string) => DEMO_PEOPLE.find((p) => p.name.startsWith(name))!;
+const [riley, jordan, casey, sam] = [person("Riley"), person("Jordan"), person("Casey"), person("Sam")];
 let state: MemoryState;
 let asRiley: MemoryRepo, asJordan: MemoryRepo, asSam: MemoryRepo;
 let story: string;
@@ -17,10 +18,35 @@ beforeEach(() => {
 });
 
 describe("MemoryRepo", () => {
-  it("seeds assigned stories in every state: picked up, editing, posted, plus one open", async () => {
+  it("seeds assigned stories in every state and leaves editorial stories open to assign", async () => {
     const statuses = (await asRiley.listActivePickups()).map((p) => p.status).sort();
-    expect(statuses).toEqual(["editing", "picked_up", "picked_up", "picked_up", "posted"]);
+    expect(statuses).toEqual(["editing", "picked_up", "posted"]);
     expect((await asRiley.getWatchlist([...state.watchlist][0].date)).length).toBe(5);
+  });
+
+  it("caps an MSJ at two assignments a day", async () => {
+    const open = [...state.stories.values()].filter((s) => !state.pickups.some((p) => p.storyId === s.id)).map((s) => s.id);
+    // Casey starts with one (posted) story today.
+    expect((await asSam.reassign(open[0], casey.id)).ok).toBe(true);
+    expect(await asSam.reassign(open[1], casey.id)).toMatchObject({ ok: false, error: "msj_full" });
+    // Reassigning the same story to the same person is a no-op, not a third.
+    expect((await asSam.reassign(open[0], casey.id)).ok).toBe(true);
+    // Unassigning frees a slot.
+    const pickup = (await asSam.listActivePickups()).find((p) => p.storyId === open[0])!;
+    expect((await asSam.release(pickup.id)).ok).toBe(true);
+    expect((await asSam.reassign(open[1], casey.id)).ok).toBe(true);
+  });
+
+  it("b-roll notes: any MSJ sends, the social team sees all and resolves, an MSJ sees only their own", async () => {
+    expect(await asRiley.flagBroll(story, "   ")).toMatchObject({ ok: false, error: "invalid_input" });
+    expect((await asRiley.flagBroll(story, "Drone shot at 0:45")).ok).toBe(true);
+    const forSam = await asSam.listBrollFlags();
+    expect(forSam.map((f) => f.msjName)).toContain("Riley Park");
+    expect((await asJordan.listBrollFlags()).every((f) => f.msjId === jordan.id)).toBe(true);
+    const mine = forSam.find((f) => f.msjId === riley.id)!;
+    expect((await asRiley.resolveBrollFlag(mine.id)).ok).toBe(false);
+    expect((await asSam.resolveBrollFlag(mine.id)).ok).toBe(true);
+    expect((await asSam.listBrollFlags()).some((f) => f.id === mine.id)).toBe(false);
   });
 
   it("first claim wins; second learns who has it", async () => {
@@ -60,10 +86,10 @@ describe("MemoryRepo", () => {
     expect((await asJordan.setLinks(owner.id, { tiktok: "https://tiktok.com/@wbz/1", youtube: "" })).ok).toBe(true);
   });
 
-  it("watch list is social-only, max five, manual tone wins", async () => {
+  it("editorial list is social-only, max twenty, manual tone wins", async () => {
     const date = "2026-10-07";
     expect((await asRiley.saveWatchlist(date, [{ rank: 1, title: "x", url: null, angle: "", tone: "light" }])).ok).toBe(false);
-    const six = Array.from({ length: 6 }, (_, i) => ({ rank: i + 1, title: `s${i}`, url: null, angle: "", tone: null }));
+    const six = Array.from({ length: 21 }, (_, i) => ({ rank: i + 1, title: `s${i}`, url: null, angle: "", tone: null }));
     expect(await asSam.saveWatchlist(date, six)).toMatchObject({ error: "invalid_entries" });
     expect((await asSam.saveWatchlist(date, [{ rank: 1, storyId: story, angle: "go", tone: "light" }])).ok).toBe(true);
     expect((await asRiley.getStory(story))!.toneSource).toBe("manual");

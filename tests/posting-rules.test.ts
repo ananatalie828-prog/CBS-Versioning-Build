@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POSTING_RULES, RuleFileSchema, suggestAccounts } from "@/lib/posting-rules";
-import { buildSteps } from "@/lib/posting-steps";
+import { buildPiecePrompt, piecesFor, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
 
 describe("posting rules", () => {
   it("the shipped rule file is valid", () => {
@@ -30,11 +30,28 @@ describe("posting rules", () => {
     expect(RuleFileSchema.safeParse(bad).success).toBe(false);
   });
 
-  it("builds one posting step per suggested account, bracketed by prep and wrap-up", () => {
-    const accts = suggestAccounts({ tone: "light", sections: [], onWatchlist: true });
-    const steps = buildSteps(accts);
-    expect(steps[0].id).toBe("shoot");
-    expect(steps.at(-1)!.id).toBe("wrap");
-    expect(steps.filter((s) => s.kind === "post")).toHaveLength(accts.length);
+  it("asks a light story for a selfie video and a hard-news story for a YouTube cut and an X post", () => {
+    const pieces = (tone: "light" | "serious", sections: string[] = []) => {
+      const accts = suggestAccounts({ tone, sections, onWatchlist: false });
+      return piecesFor([...new Set(accts.map((a) => a.platform))], accts.some((a) => a.owner === "reporter")).map((p) => p.def.id);
+    };
+    expect(pieces("light")).toEqual(["vertical_video", "selfie_video", "captions"]);
+    expect(pieces("serious", ["crime"])).toEqual(["vertical_video", "youtube_video", "captions", "x_post"]);
   });
+
+  it("posts to Instagram once, as a station post with the reporter as collaborator", () => {
+    const insta = suggestAccounts({ tone: "light", sections: [], onWatchlist: true }).filter((a) => a.platform === "instagram");
+    expect(insta).toHaveLength(1);
+    expect(insta[0]).toMatchObject({ owner: "station", collab: true });
+  });
+
+  it("builds a prompt that carries only what the MSJ pasted", () => {
+    const [{ def, platforms }] = piecesFor(["facebook", "tiktok"], false).filter((p) => p.def.id === "captions");
+    const empty = buildPiecePrompt(def, platforms, "");
+    expect(empty).toContain(SCRIPT_PLACEHOLDER);
+    expect(empty).toContain("Facebook: news first");
+    expect(empty).not.toContain("Instagram:");
+    expect(buildPiecePrompt(def, platforms, "The mayor said yes.")).toContain("The mayor said yes.");
+  });
+
 });

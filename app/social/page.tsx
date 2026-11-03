@@ -1,12 +1,12 @@
 import { Suspense } from "react";
-import { reassignAction } from "@/app/actions";
+import { reassignAction, releaseAction, resolveBrollAction } from "@/app/actions";
 import { Loading } from "@/components/Loading";
 import { SocialScreen } from "@/components/SocialScreen";
 import { requireSession } from "@/lib/auth";
 import { buildSocialView } from "@/lib/feed";
 import { LiveRefresh } from "@/lib/live/LiveRefresh";
 import { chartbeatHost } from "@/lib/sources";
-import { importCsvAction, previewCsvAction, saveRankingAction, saveWatchlistAction } from "./actions";
+import { addWriteInAction, importCsvAction, previewCsvAction, removeWriteInAction, saveRankingAction } from "./actions";
 
 async function Social() {
   const { repo } = await requireSession(["social", "admin"]);
@@ -15,7 +15,16 @@ async function Social() {
     <>
       <SocialScreen
         view={view}
-        actions={{ saveWatchlist: saveWatchlistAction, saveRanking: saveRankingAction, previewCsv: previewCsvAction, importCsv: importCsvAction, assign: reassignAction }}
+        actions={{
+          assign: reassignAction,
+          unassign: releaseAction,
+          addWriteIn: addWriteInAction,
+          removeWriteIn: removeWriteInAction,
+          saveRanking: saveRankingAction,
+          previewCsv: previewCsvAction,
+          importCsv: importCsvAction,
+          resolveBroll: resolveBrollAction,
+        }}
       />
       <LiveRefresh />
     </>

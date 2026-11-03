@@ -16,18 +16,19 @@ import { LoginScreen } from "@/components/LoginScreen";
 import { WriteScreen } from "@/components/WriteScreen";
 import { LearnScreen } from "@/components/LearnScreen";
 import { MoreScreen } from "@/components/MoreScreen";
+import { PieceScreen } from "@/components/PieceScreen";
 
 const ok = async () => ({ ok: true as const });
 const noop = async () => {};
-const storyActions = { claim: ok, release: ok, setStatus: ok, setLinks: ok, reassign: ok, setTone: ok };
+const storyActions = { claim: ok, release: ok, setStatus: ok, setLinks: ok, reassign: ok, setTone: ok, flagBroll: ok };
+const socialActions = { assign: ok, unassign: ok, addWriteIn: ok, removeWriteIn: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, resolveBroll: ok };
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
 
 describe("fixture states render", () => {
-  it.each(Object.entries({ todayFull: F.todayFull, todayPartialWatchlist: F.todayPartialWatchlist, todayEmptyWatchlist: F.todayEmptyWatchlist, todayStale: F.todayStale, todayExpired: F.todayExpired, todayNoData: F.todayNoData, todayNoTrending: F.todayNoTrending }))(
+  it.each(Object.entries({ todayFull: F.todayFull, todayNothingAssigned: F.todayNothingAssigned, todayEmptyList: F.todayEmptyList, todayStale: F.todayStale, todayExpired: F.todayExpired, todayNoData: F.todayNoData, todayAsSocial: F.todayAsSocial }))(
     "Today: %s",
     (_name, view) => {
-      const html = render(createElement(TodayScreen, { view, actions: { claim: ok, release: ok } }));
-      expect(html).toContain("Watch List");
+      expect(render(createElement(TodayScreen, { view }))).toContain("From the editorial meeting");
     },
   );
 
@@ -38,16 +39,41 @@ describe("fixture states render", () => {
     },
   );
 
-  it("labels taken cards with the owner", () => {
-    expect(render(createElement(TodayScreen, { view: F.todayFull, actions: { claim: ok, release: ok } }))).toContain("On it: <!-- -->Jordan Lee");
+  it("puts the MSJ's own story first and highlighted", () => {
+    const html = render(createElement(TodayScreen, { view: F.todayFull }));
+    expect(html.indexOf(F.listMine.title)).toBeLessThan(html.indexOf(F.listOpen.title));
+    expect(html).toContain('data-mine="true"');
+    expect(html).toContain("Your story");
+  });
+
+  it("shows the social team the b-roll banner, and MSJs the b-roll button", () => {
+    expect(render(createElement(TodayScreen, { view: F.todayAsSocial }))).toContain("2 b-roll notes");
+    expect(render(createElement(StoryScreen, { view: F.storyMineEditing, actions: storyActions }))).toContain("Notify social team to check b-roll for additional content");
+    expect(render(createElement(StoryScreen, { view: F.storyAsSocial, actions: storyActions }))).not.toContain("Notify social team");
+  });
+
+  it("lists what to make on the story page", () => {
+    const html = render(createElement(StoryScreen, { view: F.storyMineEditing, actions: storyActions }));
+    for (const p of ["Vertical video", "Selfie video", "Captions"]) expect(html).toContain(p);
+  });
+
+  it("renders a piece with best practices, filming steps and the prompt", () => {
+    const html = render(createElement(PieceScreen, { view: F.pieceVertical, onDraft: ok as never }));
+    expect(html).toContain("Best practices");
+    expect(html).toContain("How to film it");
+    expect(html).toContain("Copy prompt");
+    // Tools and platforms in the guidance are links to where you do the step.
+    expect(html).toMatch(/<a [^>]*href="\/tools#tool-mimir"[^>]*>Mimir Editor/);
+    expect(html).toMatch(/<a [^>]*href="https:\/\/www\.tiktok\.com\/upload"/);
+    expect(render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, onDraft: ok as never, initialDraft: F.pieceSampleDraft }))).toContain("[CHECK: street name not in script]");
   });
 
   it("renders the rest", () => {
     for (const el of [
       createElement(Board, { view: F.boardBusy }),
       createElement(Board, { view: F.boardEmpty }),
-      createElement(SocialScreen, { view: F.socialMorning, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, assign: ok } }),
-      createElement(SocialScreen, { view: F.socialNoChartbeat, actions: { saveWatchlist: ok, saveRanking: ok, previewCsv: ok as never, importCsv: ok as never, assign: ok } }),
+      createElement(SocialScreen, { view: F.socialMorning, actions: socialActions }),
+      createElement(SocialScreen, { view: F.socialNoChartbeat, actions: socialActions }),
       createElement(ChatScreen, { view: F.chatReady, onAsk: ok as never }),
       createElement(ChatScreen, { view: F.chatLimitReached, onAsk: ok as never }),
       createElement(ChatScreen, { view: F.chatDisabled, onAsk: ok as never }),

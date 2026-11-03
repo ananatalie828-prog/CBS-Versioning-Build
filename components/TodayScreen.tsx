@@ -1,89 +1,93 @@
-import { ChevronRight } from "lucide-react";
+import { BellRing, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { STATUS_LABEL } from "@/lib/messages";
-import type { TodayActions, TodayView } from "@/lib/view-models";
-import { PlatformChips, ProgressBar } from "./Progress";
-import { StoryCard } from "./StoryCard";
-import { EmptyState, Notice, PageHeader, Pill, SectionTitle } from "./ui";
+import type { TodayView } from "@/lib/view-models";
+import { StoryRow } from "./StoryRow";
+import { EmptyState, Notice, PageHeader, SectionTitle } from "./ui";
 
-const REC_MESSAGE = {
+const CHARTBEAT_NOTE = {
   ok: null,
-  stale: { tone: "amber", text: "Trending data is more than 30 minutes old." },
-  expired: { tone: "amber", text: "Trending data is more than 2 hours old, so picks are hidden until it refreshes." },
-  no_data: { tone: "neutral", text: "No trending data yet." },
+  stale: { tone: "amber", text: "Chartbeat data is more than 30 minutes old." },
+  expired: { tone: "amber", text: "Chartbeat data is more than 2 hours old, so its picks are hidden until it refreshes." },
+  no_data: { tone: "neutral", text: "No Chartbeat data yet." },
   none: { tone: "neutral", text: "No trending stories right now." },
 } as const;
 
-export function TodayScreen({ view, actions }: { view: TodayView; actions: TodayActions }) {
-  const { watchlist, recommendations, myStories } = view;
+/** Today's shared list. Everyone sees every story; an MSJ's own are highlighted on top. */
+export function TodayScreen({ view }: { view: TodayView }) {
+  const { mine, others, viewer } = view;
   const date = new Date(`${view.date}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-  const rec = REC_MESSAGE[recommendations.state];
+  const editorial = others.filter((s) => s.origin === "editorial");
+  const chartbeat = others.filter((s) => s.origin === "chartbeat");
+  const note = CHARTBEAT_NOTE[view.list.chartbeat];
+  const isMsj = viewer.role === "msj";
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         eyebrow={date}
         title="Today"
-        subtitle={`Hi ${view.viewer.name.split(" ")[0]}. Every story you cover gets a social version. Open an assignment and the hub walks you through each account.`}
+        subtitle={
+          isMsj
+            ? `Hi ${viewer.name.split(" ")[0]}. Your stories are at the top. Open one to see where it posts and what to make.`
+            : "Every story on today's list, who has it, and how far it's gotten."
+        }
       />
 
-      <section aria-labelledby="mine" data-testid="my-stories" className="flex flex-col gap-3">
-        <SectionTitle id="mine" count={myStories.length ? `${myStories.filter((s) => s.status !== "posted").length} to do` : undefined}>
-          Your assignments
+      {viewer.isSocial && view.brollCount > 0 && (
+        <Link href="/social#broll" data-testid="broll-banner" className="flex min-h-14 items-center gap-3 rounded-2xl bg-amber-soft px-4 py-3 text-amber-ink transition-opacity duration-200 hover:opacity-90">
+          <BellRing aria-hidden size={20} className="shrink-0" />
+          <span className="flex-1 font-semibold">
+            {`${view.brollCount} b-roll ${view.brollCount === 1 ? "note" : "notes"} from MSJs`}
+          </span>
+          <ChevronRight aria-hidden size={18} />
+        </Link>
+      )}
+
+      {isMsj && (
+        <section aria-labelledby="mine" data-testid="my-stories" className="flex flex-col gap-3">
+          <SectionTitle id="mine" count={mine.length ? `${mine.length} of 2` : undefined}>
+            Your stories
+          </SectionTitle>
+          {mine.length === 0 ? (
+            <EmptyState title="Nothing assigned yet">The social team assigns stories after the morning meeting. They show up here.</EmptyState>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {mine.map((s) => (
+                <StoryRow key={s.storyId} story={s} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="editorial" data-testid="editorial-list" className="flex flex-col gap-3">
+        <SectionTitle id="editorial" count={editorial.length ? editorial.length : undefined}>
+          From the editorial meeting
         </SectionTitle>
-        {myStories.length === 0 && <EmptyState title="No assignments yet">The social team assigns stories after the morning meeting. You can also take one below.</EmptyState>}
-        {myStories.map((s) => (
-          <Link
-            key={s.pickupId}
-            href={`/story/${s.storyId}`}
-            className={`group flex flex-col gap-3 rounded-2xl p-4 transition-colors duration-200 ${s.status === "posted" ? "bg-surface hover:bg-surface-2" : "bg-blue-soft/60 ring-1 ring-blue/20 hover:bg-blue-soft"}`}
-          >
-            <div className="flex items-start gap-3">
-              {s.watchRank !== null && (
-                <span aria-label={`Watch list number ${s.watchRank}`} className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-green text-sm font-bold text-white">
-                  {s.watchRank}
-                </span>
-              )}
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-[1.0625rem] leading-snug font-semibold text-pretty">{s.title}</span>
-                {s.angle && <span className="text-sm text-ink-2">Angle: {s.angle}</span>}
-              </div>
-              <Pill tone={s.status === "posted" ? "green" : s.status === "editing" ? "amber" : "blue"}>{STATUS_LABEL[s.status]}</Pill>
-            </div>
-            <ProgressBar progress={s.progress} />
-            <PlatformChips progress={s.progress} />
-            {s.status !== "posted" && (
-              <span className="inline-flex items-center gap-1 text-sm font-semibold text-blue-ink">
-                {s.status === "picked_up" ? "Start step-by-step" : "Continue"}
-                <ChevronRight aria-hidden size={16} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-              </span>
-            )}
-          </Link>
-        ))}
+        {editorial.length === 0 ? (
+          <EmptyState title="Nothing written in yet">The social team adds stories from the morning meeting.</EmptyState>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {editorial.map((s) => (
+              <StoryRow key={s.storyId} story={s} />
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section aria-labelledby="watchlist" data-testid="watchlist" data-state={watchlist.state} className="flex flex-col gap-3">
-        <SectionTitle id="watchlist" count={watchlist.state === "empty" ? undefined : `${watchlist.items.length} of 5`}>
-          Today&apos;s Watch List
+      <section aria-labelledby="chartbeat" data-testid="chartbeat-list" data-state={view.list.chartbeat} className="flex flex-col gap-3">
+        <SectionTitle id="chartbeat" count={chartbeat.length ? chartbeat.length : undefined}>
+          Trending on Chartbeat
         </SectionTitle>
-        <p className="-mt-2 text-sm text-ink-2">The social team&apos;s picks from the morning meeting, and who has each one.</p>
-        {watchlist.state === "empty" && <EmptyState title="No watch list yet">The social team posts it after the morning meeting.</EmptyState>}
-        {watchlist.state === "partial" && <p className="text-sm text-ink-2">{watchlist.items.length} of 5 posted so far.</p>}
-        {watchlist.items.map((card) => (
-          <StoryCard key={card.storyId} card={card} actions={actions} />
-        ))}
-      </section>
-
-      <section aria-labelledby="recs" data-testid="recommendations" data-state={recommendations.state} className="flex flex-col gap-3">
-        <SectionTitle id="recs">Want another? Also worth a post</SectionTitle>
-        <p className="-mt-2 text-sm text-ink-2">Chartbeat picks, weighted toward your beats.</p>
-        {rec && (
-          <Notice tone={rec.tone} role={recommendations.state === "stale" || recommendations.state === "expired" ? "status" : undefined}>
-            {rec.text}
+        {note && (
+          <Notice tone={note.tone} role={view.list.chartbeat === "stale" || view.list.chartbeat === "expired" ? "status" : undefined}>
+            {note.text}
           </Notice>
         )}
-        {recommendations.items.map((card) => (
-          <StoryCard key={card.storyId} card={card} actions={actions} />
-        ))}
+        <ul className="flex flex-col gap-2">
+          {chartbeat.map((s) => (
+            <StoryRow key={s.storyId} story={s} />
+          ))}
+        </ul>
       </section>
     </div>
   );

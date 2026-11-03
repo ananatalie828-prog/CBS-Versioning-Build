@@ -6,6 +6,7 @@ import type { RankingSettingsInput, WatchlistEntryInput } from "@/lib/data/repo"
 import { chartbeatHost } from "@/lib/sources";
 import { stationDate } from "@/lib/time";
 import type { ActionResult } from "@/lib/types";
+import type { WriteInInput } from "@/lib/view-models";
 
 type Denied = { ok: false; error: "not_authenticated" | "forbidden" };
 
@@ -16,12 +17,41 @@ async function socialSession(): Promise<{ repo: NonNullable<Awaited<ReturnType<t
   return { repo: session.repo };
 }
 
-/** Saves today's watch list (America/New_York day). Entries are validated in the data layer. */
-export async function saveWatchlistAction(entries: WatchlistEntryInput[]): Promise<ActionResult> {
+const asEntry = (w: { rank: number; storyId: string; angle: string }): WatchlistEntryInput => ({ rank: w.rank, storyId: w.storyId, angle: w.angle, tone: null });
+
+/** Adds a story from the editorial meeting to the end of today's list. */
+export async function addWriteInAction(input: WriteInInput): Promise<ActionResult> {
   const s = await socialSession();
   if ("denied" in s) return s.denied;
-  if (!Array.isArray(entries)) return { ok: false, error: "invalid_entries" };
-  const result = await s.repo.saveWatchlist(stationDate(), entries);
+  const title = typeof input?.title === "string" ? input.title.trim() : "";
+  if (!title) return { ok: false, error: "invalid_input" };
+  const tone = input.tone === "light" || input.tone === "serious" ? input.tone : null;
+  const date = stationDate();
+  const list = await s.repo.getWatchlist(date);
+  const entries: WatchlistEntryInput[] = [
+    ...list.map(asEntry),
+    { rank: list.length + 1, title, url: typeof input.url === "string" && input.url.trim() ? input.url.trim() : null, angle: typeof input.angle === "string" ? input.angle : "", tone },
+  ];
+  const result = await s.repo.saveWatchlist(date, entries);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Takes a story off today's editorial list, unassigning it first unless it's posted. */
+export async function removeWriteInAction(storyId: string): Promise<ActionResult> {
+  const s = await socialSession();
+  if ("denied" in s) return s.denied;
+  const date = stationDate();
+  const list = await s.repo.getWatchlist(date);
+  if (!list.some((w) => w.storyId === storyId)) return { ok: false, error: "not_found" };
+  const pickup = (await s.repo.listActivePickups()).find((p) => p.storyId === storyId);
+  if (pickup?.status === "posted") return { ok: false, error: "posted_locked" };
+  if (pickup) {
+    const released = await s.repo.release(pickup.id);
+    if (!released.ok) return released;
+  }
+  const kept = list.filter((w) => w.storyId !== storyId).map((w, i) => asEntry({ ...w, rank: i + 1 }));
+  const result = await s.repo.saveWatchlist(date, kept);
   if (result.ok) refresh();
   return result;
 }
