@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, ExternalLink, PenLine, RotateCcw, Video } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ExternalLink, PenLine, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
@@ -15,11 +15,13 @@ import { btn, field, Kicker, Pill } from "./ui";
  * (where it posts, what to make) updates as they go. A Chartbeat story arrives
  * as `seed` with its headline, tone and topics already filled in.
  */
-export function VersionScreen({ seed, fresh }: { seed: StoryInput | null; fresh: boolean }) {
-  const { story, ready, update } = useCurrentStory((stored) => {
-    if (seed) return stored?.chartbeatId === seed.chartbeatId ? stored : seed;
-    if (fresh || !stored) return newStoryInput();
-    return stored;
+export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput | null; fresh: boolean; openId?: string | null }) {
+  const { story, ready, update } = useCurrentStory((current, all) => {
+    // A Chartbeat pick reopens the story already started from it, if any.
+    if (seed) return all.find((s) => s.chartbeatId === seed.chartbeatId) ?? seed;
+    if (openId) return all.find((s) => s.id === openId) ?? current ?? newStoryInput();
+    if (fresh || !current) return newStoryInput();
+    return current;
   });
 
   if (!ready || !story) return <Loading />;
@@ -127,19 +129,11 @@ export function VersionScreen({ seed, fresh }: { seed: StoryInput | null; fresh:
             </ul>
           </Question>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (story.title || story.script) {
-                if (!window.confirm("Clear this story and start a new one?")) return;
-              }
-              update(newStoryInput());
-            }}
-            className={`${btn.base} ${btn.ghost} self-start`}
-          >
-            <RotateCcw aria-hidden size={16} />
-            Start a new story
+          <button type="button" onClick={() => update(newStoryInput())} className={`${btn.base} ${btn.ghost} self-start`}>
+            <Plus aria-hidden size={16} />
+            Start another story
           </button>
+          <p className="-mt-5 text-xs text-ink-3">This one is saved. Pick it up again from Home.</p>
         </form>
 
         <aside aria-labelledby="plan-h" data-testid="plan" className={`flex scroll-mt-4 flex-col gap-6 rounded-3xl bg-surface p-5 lg:sticky lg:top-6 ${story.source === "chartbeat" ? "order-first lg:order-none" : ""}`}>

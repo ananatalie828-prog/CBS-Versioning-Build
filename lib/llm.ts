@@ -78,6 +78,59 @@ async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: 
   return content;
 }
 
+/**
+ * Streams a plain-text reply as it's written. The model thinks first (nothing
+ * arrives for ~20s on a long draft), then the text comes in pieces. Throws
+ * LlmTooLongError if it ran out of tokens before writing anything.
+ */
+export async function* streamText(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; fetchImpl?: typeof fetch }): AsyncGenerator<string> {
+  if (!aiConfigured()) throw new LlmError("Parley is not configured");
+  const base = process.env.PARLEY_BASE_URL!.trim().replace(/\/+$/, "");
+  const res = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${process.env.PARLEY_API_KEY!.trim()}` },
+    body: JSON.stringify({
+      model: aiModel(),
+      max_tokens: opts.maxTokens ?? 1500,
+      temperature: 0.3,
+      stream: true,
+      messages: [{ role: "system", content: opts.system }, ...opts.messages],
+    }),
+    signal: AbortSignal.timeout(110_000),
+  });
+  if (!res.ok || !res.body) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let wrote = false;
+  let finish: string | undefined;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const data = line.replace(/^data:\s*/, "").trim();
+      if (!data || data === "[DONE]" || !line.startsWith("data:")) continue;
+      let chunk: { choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[] };
+      try {
+        chunk = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      const c = chunk.choices?.[0];
+      if (c?.finish_reason) finish = c.finish_reason;
+      const text = c?.delta?.content;
+      if (text) {
+        wrote = true;
+        yield text;
+      }
+    }
+  }
+  if (!wrote) throw finish === "length" ? new LlmTooLongError("ran out of tokens before replying") : new LlmError("empty reply");
+}
+
 /** Pulls the first JSON object out of a reply, tolerating code fences or a stray sentence. */
 export function extractJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "");

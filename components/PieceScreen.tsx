@@ -1,10 +1,11 @@
 "use client";
 import { ArrowLeft, Check, Clipboard, LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { SCRIPT_PLACEHOLDER } from "@/lib/pieces";
-import type { ActionResult, Platform, Tone } from "@/lib/types";
+import type { ActionError } from "@/lib/types";
+import { cleanDraft } from "@/lib/draft-text";
 import type { PieceView } from "@/lib/view-models";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { DestinationLink, LinkedText } from "./LinkedText";
@@ -12,16 +13,18 @@ import { btn, field, Kicker, Notice } from "./ui";
 import { CopyButton } from "./WriteScreen";
 
 type Draft = { text: string; checks: string[] };
-export type PieceAction = (pieceId: string, platforms: Platform[], input: string, tone: Tone | null) => Promise<ActionResult<{ draft: Draft; remaining: number }>>;
+type Phase = "idle" | "thinking" | "writing";
 
 /** One piece of media for one story: best practices, how to film it, and a prompt that drafts it. */
-export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; onDraft: PieceAction; initialDraft?: Draft }) {
+export function PieceScreen({ view, initialDraft, draftUrl = "/api/draft" }: { view: PieceView; initialDraft?: Draft; draftUrl?: string }) {
   const { piece } = view;
   const [input, setInput] = useState(view.initialInput);
-  const [draft, setDraft] = useState<Draft | null>(initialDraft ?? null);
+  const [raw, setRaw] = useState(initialDraft?.text ?? "");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const draft: Draft | null = raw ? cleanDraft(raw) : null;
+  const pending = phase !== "idle";
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [pending, start] = useTransition();
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const prompt = piece.promptTemplate.replace(SCRIPT_PLACEHOLDER, input.trim() || SCRIPT_PLACEHOLDER);
   const film = piece.kind === "film";
@@ -134,19 +137,43 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
               type="button"
               data-testid="piece-write"
               disabled={pending || tooShort}
-              onClick={() =>
-                start(async () => {
-                  setError(null);
-                  const r = await onDraft(piece.id, piece.platforms, input, view.tone);
-                  if (!r.ok) return setError(errorMessage(r));
-                  setDraft(r.data.draft);
-                  setRemaining(r.data.remaining);
-                })
-              }
+              onClick={async () => {
+                setError(null);
+                setRaw("");
+                setPhase("thinking");
+                try {
+                  const res = await fetch(draftUrl, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ pieceId: piece.id, platforms: piece.platforms, input, tone: view.tone }),
+                  });
+                  if (!res.ok || !res.body) {
+                    const body = (await res.json().catch(() => ({}))) as { error?: ActionError };
+                    setError(errorMessage({ ok: false, error: body.error ?? "server_error" }));
+                    return;
+                  }
+                  const left = Number(res.headers.get("x-ai-remaining"));
+                  if (Number.isFinite(left)) setRemaining(left);
+                  const reader = res.body.getReader();
+                  const decoder = new TextDecoder();
+                  let text = "";
+                  for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    text += decoder.decode(value, { stream: true });
+                    setPhase("writing");
+                    setRaw(text);
+                  }
+                } catch {
+                  setError(errorMessage({ ok: false, error: "server_error" }));
+                } finally {
+                  setPhase("idle");
+                }
+              }}
               className={`${btn.base} ${btn.primary}`}
             >
               {pending ? <LoaderCircle aria-hidden size={16} className="animate-spin" /> : <Sparkles aria-hidden size={16} />}
-              {pending ? "Writing…" : film ? "Make my shot plan" : `Write my ${piece.label.toLowerCase()}`}
+              {phase === "thinking" ? "Thinking it through…" : phase === "writing" ? "Writing…" : film ? "Make my shot plan" : `Write my ${piece.label.toLowerCase()}`}
             </button>
           )}
           <button
@@ -167,6 +194,11 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
             <span aria-live="polite">{copiedPrompt ? "Copied" : "Copy prompt"}</span>
           </button>
         </div>
+        {phase === "thinking" && (
+          <p role="status" data-testid="piece-thinking" className="text-sm text-ink-2">
+            The AI plans first and then writes. The draft starts appearing in about 20–40 seconds.
+          </p>
+        )}
         {view.aiEnabled && tooShort && input.length > 0 && <p className="text-xs text-ink-3">Paste a bit more: at least a couple of sentences.</p>}
         {!view.aiEnabled && <p className="text-sm text-ink-2">AI drafting isn&apos;t set up here yet. Copy the prompt into Claude or Scout instead.</p>}
         {error && (
@@ -186,10 +218,10 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
             <h2 id="result" className="text-lg font-semibold tracking-tight">
               Your draft
             </h2>
-            <CopyButton text={draft.text} label={`Copy ${piece.label.toLowerCase()}`} />
+            {phase === "writing" ? <span className="text-xs font-semibold text-ink-3">Writing…</span> : <CopyButton text={draft.text} label={`Copy ${piece.label.toLowerCase()}`} />}
           </div>
           <p className="rounded-2xl bg-surface p-4 whitespace-pre-wrap">{draft.text}</p>
-          {draft.checks.length > 0 && (
+          {phase !== "writing" && draft.checks.length > 0 && (
             <div className="flex gap-2 rounded-xl bg-amber-soft px-3 py-2.5 text-sm text-amber-ink">
               <TriangleAlert aria-hidden size={16} className="mt-0.5 shrink-0" />
               <ul className="flex flex-col gap-1">

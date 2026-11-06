@@ -1,12 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { GUIDE_PAGES } from "./guide.generated";
-import { completeJson, completeText, LlmError, type LlmMessage } from "./llm";
+import { cleanDraft, type PieceDraft } from "./draft-text";
+import { completeJson, LlmError, streamText, type LlmMessage } from "./llm";
 import { PLATFORM_LABEL } from "./messages";
 import { hookBlock, toneRule } from "./hooks";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
 export { aiConfigured, LlmTooLongError } from "./llm";
+export type { PieceDraft } from "./draft-text";
 
 // ---------------------------------------------------------------------------
 // Ask: the "How do I…" assistant
@@ -161,19 +163,20 @@ const PIECE_RULES = `You draft one piece of social media for a CBS Stations mult
 
 Reply with the finished draft only, as plain text with line breaks: no preamble, no markdown headings or bold, no code fences. Mark anything missing from the script inline as [CHECK: what's missing].`;
 
-export interface PieceDraft {
-  text: string;
-  checks: string[];
-}
-
-/** Sends a prompt built by buildPiecePrompt (server side, never from the client). */
-export async function writePiece(prompt: string): Promise<PieceDraft> {
+/** Streams a piece draft for a prompt built by buildPiecePrompt (server side, never from the client). */
+export function streamPiece(prompt: string): AsyncGenerator<string> {
   // Haiku on Parley always thinks first, and thinking counts against max_tokens.
   // Measured Nov 6: 10 hook options for a long script over 4 platforms used
   // ~7,500 tokens (at 4,000 the draft came back empty). 16,000 leaves room;
   // you pay only for what's used.
-  const raw = await completeText({ system: PIECE_RULES, messages: [{ role: "user", content: prompt }], maxTokens: 16000 });
-  const text = raw.replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").replace(/\*\*(.+?)\*\*/g, "$1").trim();
-  if (!text) throw new Error("empty draft");
-  return { text, checks: [...new Set(text.match(/\[CHECK:[^\]]*\]/g) ?? [])] };
+  return streamText({ system: PIECE_RULES, messages: [{ role: "user", content: prompt }], maxTokens: 16000 });
+}
+
+/** The same draft in one piece, for scripts and evals. */
+export async function writePiece(prompt: string): Promise<PieceDraft> {
+  let raw = "";
+  for await (const chunk of streamPiece(prompt)) raw += chunk;
+  const draft = cleanDraft(raw);
+  if (!draft.text) throw new Error("empty draft");
+  return draft;
 }
