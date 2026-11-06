@@ -24,3 +24,6 @@ export default function WritePage() {
     </Suspense>
   );
 }
+
+// AI drafts can take ~35s on long scripts; allow up to 2 minutes.
+export const maxDuration = 120;

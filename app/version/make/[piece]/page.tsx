@@ -19,3 +19,6 @@ export default function PiecePage({ params }: PageProps<"/version/make/[piece]">
     </Suspense>
   );
 }
+
+// AI drafts can take ~35s on long scripts; allow up to 2 minutes.
+export const maxDuration = 120;

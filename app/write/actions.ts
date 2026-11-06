@@ -1,5 +1,5 @@
 "use server";
-import { MAX_SCRIPT_CHARS, aiConfigured, versionScript, writePiece, type PieceDraft } from "@/lib/ai";
+import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, versionScript, writePiece, type PieceDraft } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
 import { buildPiecePrompt, pieceById } from "@/lib/pieces";
 import { takeAiRequest } from "@/lib/usage";
@@ -24,7 +24,7 @@ export async function versionAction(script: string, platforms: Platform[], tone:
     return { ok: true, data: { drafts: await versionScript(text, wanted, cleanTone(tone)), remaining } };
   } catch (err) {
     console.error("versioning failed", err);
-    return { ok: false, error: "server_error" };
+    return { ok: false, error: err instanceof LlmTooLongError ? "too_long" : "server_error" };
   }
 }
 
@@ -46,6 +46,6 @@ export async function pieceAction(pieceId: string, platforms: Platform[], input:
     return { ok: true, data: { draft: await writePiece(buildPiecePrompt(def, wanted, text, cleanTone(tone))), remaining } };
   } catch (err) {
     console.error("piece draft failed", err);
-    return { ok: false, error: "server_error" };
+    return { ok: false, error: err instanceof LlmTooLongError ? "too_long" : "server_error" };
   }
 }

@@ -27,6 +27,8 @@ export interface LlmMessage {
 }
 
 export class LlmError extends Error {}
+/** The model used its whole token allowance (mostly thinking) before writing a reply. */
+export class LlmTooLongError extends LlmError {}
 
 interface ChatCompletion {
   choices?: { message?: { content?: string | null }; finish_reason?: string }[];
@@ -65,11 +67,15 @@ async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: 
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: opts.system }, ...opts.messages],
     }),
-    signal: AbortSignal.timeout(60_000),
+    // Long scripts with many hooks take up to ~35s; leave headroom.
+    signal: AbortSignal.timeout(90_000),
   });
   if (!res.ok) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const body = (await res.json()) as ChatCompletion;
-  return body.choices?.[0]?.message?.content ?? "";
+  const choice = body.choices?.[0];
+  const content = choice?.message?.content ?? "";
+  if (!content.trim() && choice?.finish_reason === "length") throw new LlmTooLongError("ran out of tokens before replying");
+  return content;
 }
 
 /** Pulls the first JSON object out of a reply, tolerating code fences or a stray sentence. */
