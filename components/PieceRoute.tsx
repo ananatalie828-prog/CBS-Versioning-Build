@@ -31,7 +31,6 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars, onDraft }: { pieceId:
   const view: PieceView = {
     storyTitle: story.title.trim() || "Your story",
     backHref: "/version",
-    progressKey: story.id,
     initialInput: story.script,
     tone: story.tone,
     hookStyles: def.hookCount > 0 ? frameworksFor(story.tone).map((f) => f.label) : [],

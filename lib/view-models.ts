@@ -32,8 +32,6 @@ export interface PieceView {
   storyTitle: string;
   /** Where "Back" goes. */
   backHref: string;
-  /** Key for remembering which pieces are done on this device. */
-  progressKey: string;
   /** The MSJ's script from the story questions, pre-filled into the paste box. */
   initialInput: string;
   /** The story's tone; decides which hook frameworks the draft may use. */

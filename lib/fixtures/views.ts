@@ -33,7 +33,6 @@ export const storyOwnFull = newStoryInput({
 export const pieceVertical: PieceView = {
   storyTitle: storyOwnFull.title,
   backHref: "/version",
-  progressKey: storyOwnFull.id,
   initialInput: "",
   tone: "serious",
   hookStyles: ["Result first", "Soundbite first", "A real question"],
