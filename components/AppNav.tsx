@@ -1,9 +1,7 @@
 "use client";
-import { BookOpen, CalendarCheck, Ellipsis, GraduationCap, LayoutList, Megaphone, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
+import { BookOpen, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ViewerVM } from "@/lib/view-models";
-import { Avatar } from "./ui";
 
 interface NavItem {
   href: string;
@@ -14,33 +12,32 @@ interface NavItem {
 
 // Same tabs as the deck: green "built into the hub", blue "linked out".
 const HUB: NavItem[] = [
-  { href: "/today", label: "Today", icon: CalendarCheck, hint: "Your stories and today's list" },
-  { href: "/board", label: "Board", icon: LayoutList, hint: "Who is versioning what" },
+  { href: "/", label: "Home", icon: House, hint: "Version a story, or start from Chartbeat" },
   { href: "/write", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
   { href: "/guide", label: "Guides", icon: BookOpen, hint: "Platform best practices and the field card" },
   { href: "/ask", label: "Ask", icon: MessageCircleQuestion, hint: "\"How do I…\" assistant" },
   { href: "/learn", label: "Learn", icon: GraduationCap, hint: "Prompting lessons" },
 ];
 const LINKED: NavItem[] = [{ href: "/tools", label: "Tools", icon: SquareArrowOutUpRight, hint: "Mimir, Scout, Premiere and more" }];
-const SOCIAL: NavItem = { href: "/social", label: "Social team", icon: Megaphone, hint: "Assign stories" };
 
 // Phone: five tabs max; the rest live under More.
-const PHONE: NavItem[] = [HUB[0], HUB[1], HUB[2], HUB[4], { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
-const MORE_ROUTES = ["/more", "/guide", "/learn", "/tools", "/social", "/profile"];
+const PHONE: NavItem[] = [HUB[0], HUB[1], HUB[2], HUB[3], { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
+const MORE_ROUTES = ["/more", "/learn", "/tools"];
 
-const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+const isActive = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" || pathname.startsWith("/version") : pathname === href || pathname.startsWith(`${href}/`);
 
-export function AppNav({ viewer }: { viewer: ViewerVM }) {
+export function AppNav() {
   const pathname = usePathname();
   return (
     <>
-      <Sidebar viewer={viewer} pathname={pathname} />
+      <Sidebar pathname={pathname} />
       <BottomBar pathname={pathname} />
     </>
   );
 }
 
-function Sidebar({ viewer, pathname }: { viewer: ViewerVM; pathname: string }) {
+function Sidebar({ pathname }: { pathname: string }) {
   const item = (t: NavItem, tone: "green" | "blue") => {
     const active = isActive(pathname, t.href);
     const Icon = t.icon;
@@ -62,7 +59,7 @@ function Sidebar({ viewer, pathname }: { viewer: ViewerVM; pathname: string }) {
   };
   return (
     <nav aria-label="Main" data-app-nav className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-bg px-4 py-6 lg:flex">
-      <Link href="/today" className="px-3 text-xl font-bold tracking-tight">
+      <Link href="/" className="px-3 text-xl font-bold tracking-tight">
         MSJ Hub
       </Link>
       <p className="px-3 text-xs text-ink-3">CBS Stations</p>
@@ -73,25 +70,6 @@ function Sidebar({ viewer, pathname }: { viewer: ViewerVM; pathname: string }) {
       <p className="mt-6 px-3 text-[0.6875rem] font-bold tracking-[0.08em] text-blue-ink uppercase">Linked out</p>
       <ul className="mt-1 flex flex-col gap-0.5">{LINKED.map((t) => item(t, "blue"))}</ul>
 
-      {viewer.isSocial && (
-        <>
-          <p className="mt-6 px-3 text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase">Social team</p>
-          <ul className="mt-1 flex flex-col gap-0.5">{item(SOCIAL, "blue")}</ul>
-        </>
-      )}
-
-      <Link
-        href="/profile"
-        data-testid="profile-link"
-        aria-current={isActive(pathname, "/profile") ? "page" : undefined}
-        className="mt-auto flex min-h-14 items-center gap-3 rounded-xl px-3 transition-colors duration-200 hover:bg-surface-2"
-      >
-        <Avatar name={viewer.name} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-semibold">{viewer.name}</span>
-          <span className="text-xs text-ink-2">{viewer.role === "msj" ? "MSJ" : viewer.role === "social" ? "Social team" : "Admin"}</span>
-        </span>
-      </Link>
     </nav>
   );
 }
@@ -122,4 +100,4 @@ function BottomBar({ pathname }: { pathname: string }) {
   );
 }
 
-export const MORE_ITEMS = { hub: [HUB[3], HUB[5]], linked: LINKED, social: SOCIAL };
+export const MORE_ITEMS = { hub: [HUB[4]], linked: LINKED };

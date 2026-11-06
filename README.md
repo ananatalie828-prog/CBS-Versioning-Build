@@ -2,10 +2,11 @@
 
 A mobile-first web app for CBS Stations' multi-skilled journalists (MSJs) and social team, designed to match the Oct 28 "MSJ Hub" deck. MIT Sloan Action Learning × CBS Stations, fall 2026. **Private.**
 
-- **Today:** the MSJ's **assignments** come first (stories arrive assigned; social is a default deliverable, per Kari, Oct 30), each with posting progress. Then the Watch List and Chartbeat picks, where an MSJ can still take an extra story.
-- **Story:** opening an assignment pops up a dismissible **"Record a vertical shot"** reminder and a **step-by-step guide**: shoot → approved script → AI drafts → vertical cut in Mimir → one step per suggested account (with the caption to copy and a place to paste the live link) → mark posted. Progress is saved on the device; links and status are saved for the social team.
-- **Posting rules:** `content/rules/posting-rules.json` decides which accounts each story goes to (Facebook and YouTube for everything; hard news adds YouTube and X; light stories add Instagram, TikTok and the reporter's own accounts). No AI decides this. The schema in `lib/posting-rules.ts` is what a future uploaded rule file must match.
-- **Board / Social:** every story's progress across its suggested accounts. The social team assigns or reassigns any story in one tap, posts the Watch List, sees the posting rules, tunes the recommendation mix, and imports Chartbeat CSVs.
+- **No logins.** Anyone with the link opens the hub. Story assignment stays in WolfTech (Nov 4 decision); the hub's job is how to version a story, not who does it.
+- **Home:** "What story are you versioning?" plus Chartbeat's top stories right now. Picking a Chartbeat story pre-fills the questions (headline, tone, topics) and goes straight to the same plan.
+- **Story questions → plan:** headline, serious or light, the script or a description, topics, and three yes/no details (long interview or extra footage; on camera; strong photos or several key facts). The plan updates as you answer: which accounts it posts to (with the reason for each) and which pieces to make. Answers and the script stay in the browser (localStorage); the server never stores them.
+- **Piece pages:** best practices, how to film it, and a prompt with the script already pasted in. "Write my…" sends only that pasted text to the model; "Mark this piece done" is remembered on the device.
+- **Posting rules:** `content/rules/posting-rules.json` decides the accounts (Facebook and YouTube Shorts for everything; hard news adds YouTube and X; light stories add Instagram, TikTok and the reporter's account; a long interview adds YouTube; on camera adds the reporter's accounts; strong visuals add an Instagram carousel). No AI decides this. Until a tone is picked, tone rules wait.
 - **Write:** paste an approved script, get a draft hook, script and caption per platform (Facebook, YouTube, YouTube Shorts, Instagram, TikTok, X). Drafts are labeled, never stored, and the journalist posts by hand.
 - **Guides + Ask:** the field card, platform specs, hooks, guardrails and how-tos, plus a "How do I…" assistant that answers only from the guides and cites the page.
 - **Learn:** six prompting lessons (role, context, format, constraints, iterate, fact-check). Static content, no AI.
@@ -22,9 +23,11 @@ npm test             # unit + database tests (Postgres runs in-process via PGlit
 npm run build
 ```
 
-With no Supabase settings, the app runs in **demo mode**: fake people, fake stories, and a pick-a-person login. Sign in as Sam (social) to post a watch list, and as Riley (MSJ) in another browser to claim stories.
+With no Supabase settings, the app runs in **demo mode** on fake Chartbeat stories. There's nothing to sign in to. The daily AI limit (30 requests) is counted per browser with an anonymous cookie, in server memory.
 
 ## Set up a real environment
+
+> Since the hub dropped logins (Nov 6), only the Chartbeat story tables, ranking settings, tool links and chat log are read. The user, pickup, watch-list and b-roll tables and the steps below for sign-in emails and `add-user` are left over from the earlier design; prune them at handoff.
 
 1. **Supabase:** create a project and run `supabase/migrations/*.sql` in order (SQL editor or `supabase db push`). Then:
    - Auth → Providers → Email: turn **off** "Allow new users to sign up" (the hub is invite-only).

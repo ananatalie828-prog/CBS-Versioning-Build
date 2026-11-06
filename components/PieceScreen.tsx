@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { SCRIPT_PLACEHOLDER } from "@/lib/pieces";
-import type { ActionResult } from "@/lib/types";
+import type { ActionResult, Platform } from "@/lib/types";
 import type { PieceView } from "@/lib/view-models";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { DestinationLink, LinkedText } from "./LinkedText";
@@ -13,18 +13,18 @@ import { btn, field, Kicker, Notice } from "./ui";
 import { CopyButton } from "./WriteScreen";
 
 type Draft = { text: string; checks: string[] };
-export type PieceAction = (storyId: string, pieceId: string, input: string) => Promise<ActionResult<{ draft: Draft; remaining: number }>>;
+export type PieceAction = (pieceId: string, platforms: Platform[], input: string) => Promise<ActionResult<{ draft: Draft; remaining: number }>>;
 
 /** One piece of media for one story: best practices, how to film it, and a prompt that drafts it. */
 export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; onDraft: PieceAction; initialDraft?: Draft }) {
   const { piece } = view;
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(view.initialInput);
   const [draft, setDraft] = useState<Draft | null>(initialDraft ?? null);
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [pending, start] = useTransition();
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const progress = usePieceProgress(view.isMine ? view.pickupId : null);
+  const progress = usePieceProgress(view.progressKey);
   const done = progress.done.includes(piece.id);
   const prompt = piece.promptTemplate.replace(SCRIPT_PLACEHOLDER, input.trim() || SCRIPT_PLACEHOLDER);
   const film = piece.kind === "film";
@@ -32,7 +32,7 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
 
   return (
     <div className="flex flex-col gap-7">
-      <Link href={`/story/${view.storyId}`} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+      <Link href={view.backHref} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
         <ArrowLeft aria-hidden size={16} />
         Back to the story
       </Link>
@@ -44,7 +44,12 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
         <ul className="flex flex-wrap gap-1.5" aria-label="For">
           {piece.platforms.map((p) => (
             <li key={p}>
-              <a href={PLATFORM_URL[p]} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft">
+              <a
+                href={PLATFORM_URL[p]}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+              >
                 {PLATFORM_LABEL[p]}
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
@@ -103,22 +108,12 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
             {film ? "Plan the shoot from your script" : "Get it written"}
           </h2>
           <p className="text-sm text-ink-2">
-            {film
-              ? "Paste your script and the hub turns it into a shot-by-shot plan with on-screen text."
-              : "Paste your script and the hub drafts it. You edit every word before it posts."}
+            {film ? "Paste your script and the hub turns it into a shot-by-shot plan with on-screen text." : "Paste your script and the hub drafts it. You edit every word before it posts."}
           </p>
         </div>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           {piece.inputHint}
-          <textarea
-            data-testid="piece-input"
-            rows={7}
-            maxLength={view.maxChars}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Paste here…"
-            className={`${field} bg-bg py-2`}
-          />
+          <textarea data-testid="piece-input" rows={7} maxLength={view.maxChars} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste here…" className={`${field} bg-bg py-2`} />
         </label>
         <Notice tone="neutral">Only paste what&apos;s approved for air. No unaired notes or source names.</Notice>
         <div className="flex flex-wrap gap-2">
@@ -130,7 +125,7 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
               onClick={() =>
                 start(async () => {
                   setError(null);
-                  const r = await onDraft(view.storyId, piece.id, input);
+                  const r = await onDraft(piece.id, piece.platforms, input);
                   if (!r.ok) return setError(errorMessage(r));
                   setDraft(r.data.draft);
                   setRemaining(r.data.remaining);
@@ -196,18 +191,16 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
         </section>
       )}
 
-      {view.isMine && (
-        <button
-          type="button"
-          data-testid="piece-done"
-          aria-pressed={done}
-          onClick={() => progress.toggle(piece.id)}
-          className={`${btn.base} ${done ? "bg-green text-white hover:opacity-90" : btn.secondary} self-start`}
-        >
-          <Check aria-hidden size={18} />
-          {done ? "Done" : "Mark this piece done"}
-        </button>
-      )}
+      <button
+        type="button"
+        data-testid="piece-done"
+        aria-pressed={done}
+        onClick={() => progress.toggle(piece.id)}
+        className={`${btn.base} ${done ? "bg-green text-white hover:opacity-90" : btn.secondary} self-start`}
+      >
+        <Check aria-hidden size={18} />
+        {done ? "Done" : "Mark this piece done"}
+      </button>
     </div>
   );
 }

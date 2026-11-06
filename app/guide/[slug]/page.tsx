@@ -2,11 +2,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { GuideArticle } from "@/components/Guide";
 import { Loading } from "@/components/Loading";
-import { requireSession } from "@/lib/auth";
 import { GUIDE_PAGES } from "@/lib/guide.generated";
 
 async function Article({ params }: { params: Promise<{ slug: string }> }) {
-  await requireSession();
   const { slug } = await params;
   const i = GUIDE_PAGES.findIndex((p) => p.slug === slug);
   if (i < 0) notFound();

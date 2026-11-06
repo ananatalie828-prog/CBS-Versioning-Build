@@ -23,6 +23,12 @@ const RuleSchema = z.object({
     tone: z.enum(["light", "serious"]).optional(),
     sectionsAny: z.array(z.string()).optional(),
     watchlist: z.boolean().optional(),
+    /** A long interview or extra footage: enough for an 8+ minute YouTube video. */
+    longMaterial: z.boolean().optional(),
+    /** The reporter will be on camera (stand-up or selfie video). */
+    onCamera: z.boolean().optional(),
+    /** Strong photos, or several key facts to walk through: carousel material. */
+    strongVisuals: z.boolean().optional(),
   }),
   accounts: z.array(z.string()).min(1),
   why: z.string(),
@@ -41,7 +47,13 @@ export interface StoryFacts {
   tone: Tone | null;
   sections: string[];
   onWatchlist: boolean;
+  /** Story details the MSJ answers; null means not answered. */
+  longMaterial?: boolean | null;
+  onCamera?: boolean | null;
+  strongVisuals?: boolean | null;
 }
+
+const DETAILS = ["longMaterial", "onCamera", "strongVisuals"] as const;
 
 export interface Suggestion extends SocialAccount {
   why: string;
@@ -54,16 +66,22 @@ function matches(rule: PostingRule, s: StoryFacts): boolean {
   if (w.tone && w.tone !== (s.tone ?? "serious")) return false;
   if (w.sectionsAny && !s.sections.some((sec) => w.sectionsAny!.some((k) => sec.toLowerCase().includes(k.toLowerCase())))) return false;
   if (w.watchlist !== undefined && w.watchlist !== s.onWatchlist) return false;
-  return Boolean(w.tone || w.sectionsAny || w.watchlist !== undefined);
+  for (const d of DETAILS) if (w[d] !== undefined && w[d] !== Boolean(s[d])) return false;
+  return Boolean(w.tone || w.sectionsAny || w.watchlist !== undefined || DETAILS.some((d) => w[d] !== undefined));
 }
 
-/** Accounts for a story, in platform priority order (paying platforms first), each with the first reason that added it. */
+/**
+ * Accounts for a story, in platform priority order (paying platforms first),
+ * each with the first reason that added it. A reporter who says they won't be
+ * on camera gets no personal-account suggestions.
+ */
 export function suggestAccounts(s: StoryFacts, file: RuleFile = POSTING_RULES): Suggestion[] {
   const out = new Map<string, Suggestion>();
   for (const rule of file.rules) {
     if (!matches(rule, s)) continue;
     for (const id of rule.accounts) {
       const acct = file.accounts.find((a) => a.id === id);
+      if (acct?.owner === "reporter" && s.onCamera === false) continue;
       if (acct && !out.has(id)) out.set(id, { ...acct, why: rule.why });
     }
   }

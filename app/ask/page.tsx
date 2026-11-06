@@ -1,18 +1,17 @@
 import { Suspense } from "react";
 import { ChatScreen } from "@/components/ChatScreen";
 import { Loading } from "@/components/Loading";
-import { requireSession } from "@/lib/auth";
+import { visitorId } from "@/lib/hub";
+import { usedToday } from "@/lib/usage";
 import { aiConfigured } from "@/lib/ai";
 import { CHAT_DAILY_LIMIT } from "@/lib/config";
-import { toViewer } from "@/lib/feed";
 import { askAction } from "./actions";
 
 const EXAMPLES = ["How long should a Reel be?", "How do I get vertical video from a horizontal shoot?", "What should I check before posting something AI helped with?"];
 
 async function Ask() {
-  const { viewer, repo } = await requireSession();
-  const usedToday = await repo.chatUsageToday();
-  return <ChatScreen view={{ viewer: toViewer(viewer), enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday, examples: EXAMPLES }} onAsk={askAction} />;
+  const used = usedToday(await visitorId());
+  return <ChatScreen view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used, examples: EXAMPLES }} onAsk={askAction} />;
 }
 
 export default function AskPage() {

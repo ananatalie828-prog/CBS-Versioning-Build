@@ -1,11 +1,10 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/Loading";
 import { ToolsScreen } from "@/components/ToolsScreen";
-import { requireSession } from "@/lib/auth";
+import { hubRepo } from "@/lib/hub";
 
 async function Tools() {
-  const { repo } = await requireSession();
-  const tools = await repo.listToolLinks();
+  const tools = await (await hubRepo()).listToolLinks();
   return <ToolsScreen view={{ tools: tools.map(({ name, description, webUrl, appUrl }) => ({ name, description, webUrl, appUrl })) }} />;
 }
 

@@ -1,21 +1,140 @@
 {
   "version": 1,
-  "updated": "2026-11-03",
-  "note": "Which accounts a story should post to. Rules are checked top to bottom; a story gets every account from every rule it matches. Replace this file (or upload a new one on the Social page, once that's built) to change the rules. No AI decides this.",
+  "updated": "2026-11-06",
+  "note": "Which accounts a story should post to. Rules are checked top to bottom; a story gets every account from every rule it matches. Conditions: tone, sectionsAny (story topics), and the yes/no story details longMaterial, onCamera and strongVisuals. Edit this file to change the rules. No AI decides this.",
   "accounts": [
-    { "id": "station_facebook", "platform": "facebook", "owner": "station", "label": "Station Facebook page" },
-    { "id": "station_youtube", "platform": "youtube", "owner": "station", "label": "Station YouTube channel" },
-    { "id": "station_youtube_shorts", "platform": "youtube_shorts", "owner": "station", "label": "Station YouTube Shorts" },
-    { "id": "instagram_collab", "platform": "instagram", "owner": "station", "collab": true, "label": "Station Instagram, with you as collaborator" },
-    { "id": "station_tiktok", "platform": "tiktok", "owner": "station", "label": "Station TikTok" },
-    { "id": "station_x", "platform": "x", "owner": "station", "label": "Station X account" },
-    { "id": "reporter_tiktok", "platform": "tiktok", "owner": "reporter", "label": "Your TikTok" }
+    {
+      "id": "station_facebook",
+      "platform": "facebook",
+      "owner": "station",
+      "label": "Station Facebook page"
+    },
+    {
+      "id": "station_youtube",
+      "platform": "youtube",
+      "owner": "station",
+      "label": "Station YouTube channel"
+    },
+    {
+      "id": "station_youtube_shorts",
+      "platform": "youtube_shorts",
+      "owner": "station",
+      "label": "Station YouTube Shorts"
+    },
+    {
+      "id": "instagram_collab",
+      "platform": "instagram",
+      "owner": "station",
+      "collab": true,
+      "label": "Station Instagram, with you as collaborator"
+    },
+    {
+      "id": "station_tiktok",
+      "platform": "tiktok",
+      "owner": "station",
+      "label": "Station TikTok"
+    },
+    {
+      "id": "station_x",
+      "platform": "x",
+      "owner": "station",
+      "label": "Station X account"
+    },
+    {
+      "id": "reporter_tiktok",
+      "platform": "tiktok",
+      "owner": "reporter",
+      "label": "Your TikTok"
+    }
   ],
   "rules": [
-    { "id": "always-monetized", "label": "Every story", "when": { "always": true }, "accounts": ["station_facebook", "station_youtube_shorts"], "why": "Facebook and YouTube pay on every video, so every story goes there first." },
-    { "id": "hard-news", "label": "Serious / hard news", "when": { "tone": "serious" }, "accounts": ["station_youtube", "station_x"], "why": "Hard news performs best; the full package goes to YouTube and the facts go to X." },
-    { "id": "breaking-sections", "label": "Crime, courts, weather, traffic", "when": { "sectionsAny": ["crime", "courts", "weather", "traffic", "transportation"] }, "accounts": ["station_x"], "why": "Fast-moving stories need a plain post on X." },
-    { "id": "light-features", "label": "Light / features", "when": { "tone": "light" }, "accounts": ["instagram_collab", "station_tiktok", "reporter_tiktok"], "why": "Light stories travel on Instagram and TikTok, and a reporter's own on-location voice does best there." },
-    { "id": "watch-list", "label": "From the editorial meeting", "when": { "watchlist": true }, "accounts": ["instagram_collab"], "why": "Stories from the editorial meeting get a Reel or carousel on the station Instagram." }
+    {
+      "id": "always-monetized",
+      "label": "Every story",
+      "when": {
+        "always": true
+      },
+      "accounts": [
+        "station_facebook",
+        "station_youtube_shorts"
+      ],
+      "why": "Facebook and YouTube pay on every video, so every story goes there first."
+    },
+    {
+      "id": "hard-news",
+      "label": "Serious / hard news",
+      "when": {
+        "tone": "serious"
+      },
+      "accounts": [
+        "station_youtube",
+        "station_x"
+      ],
+      "why": "Hard news performs best; the full package goes to YouTube and the facts go to X."
+    },
+    {
+      "id": "breaking-sections",
+      "label": "Crime, courts, weather, traffic",
+      "when": {
+        "sectionsAny": [
+          "crime",
+          "courts",
+          "weather",
+          "traffic",
+          "transportation"
+        ]
+      },
+      "accounts": [
+        "station_x"
+      ],
+      "why": "Fast-moving stories need a plain post on X."
+    },
+    {
+      "id": "light-features",
+      "label": "Light / features",
+      "when": {
+        "tone": "light"
+      },
+      "accounts": [
+        "instagram_collab",
+        "station_tiktok",
+        "reporter_tiktok"
+      ],
+      "why": "Light stories travel on Instagram and TikTok, and a reporter's own on-location voice does best there."
+    },
+    {
+      "id": "long-material",
+      "label": "Long interview or extra footage",
+      "when": {
+        "longMaterial": true
+      },
+      "accounts": [
+        "station_youtube"
+      ],
+      "why": "A long interview or extra footage makes a YouTube video of 8+ minutes, which earns mid-roll ads."
+    },
+    {
+      "id": "on-camera",
+      "label": "Reporter on camera",
+      "when": {
+        "onCamera": true
+      },
+      "accounts": [
+        "instagram_collab",
+        "reporter_tiktok"
+      ],
+      "why": "When you're on camera, your own account and the Instagram collab carry your voice."
+    },
+    {
+      "id": "strong-visuals",
+      "label": "Strong photos or several key facts",
+      "when": {
+        "strongVisuals": true
+      },
+      "accounts": [
+        "instagram_collab"
+      ],
+      "why": "Strong photos or several key facts make an Instagram carousel, which beats video there on engagement."
+    }
   ]
 }

@@ -1,4 +1,4 @@
-import { serviceRepo } from "@/lib/auth";
+import { serviceRepo } from "@/lib/hub";
 import { isAuthorizedCron } from "@/lib/cron";
 import { activeSource } from "@/lib/sources";
 import { mapTones } from "@/lib/tone-map";
