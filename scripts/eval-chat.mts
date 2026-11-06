@@ -7,11 +7,11 @@
 import { readFileSync } from "node:fs";
 import { askGuide } from "../lib/ai";
 
-const cases = JSON.parse(readFileSync("tests/chat-eval/questions.json", "utf8")) as { q: string; expect: "answer" | "decline"; page?: string }[];
+const cases = JSON.parse(readFileSync("tests/chat-eval/questions.json", "utf8")) as { q: string; expect: "answer" | "decline"; page?: string; alsoOk?: string[] }[];
 let failures = 0;
 for (const c of cases) {
   const a = await askGuide(c.q);
-  const pass = c.expect === "decline" ? a.declined : !a.declined && a.citedSlug === c.page;
+  const pass = c.expect === "decline" ? a.declined : !a.declined && (a.citedSlug === c.page || (c.alsoOk ?? []).includes(a.citedSlug ?? ""));
   if (!pass) failures++;
   console.log(`${pass ? "PASS" : "FAIL"}  ${c.q}\n      → declined=${a.declined} cited=${a.citedSlug ?? "none"}: ${a.answer.slice(0, 140).replace(/\n/g, " ")}`);
 }

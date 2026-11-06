@@ -1,13 +1,12 @@
 "use client";
 import { Check, Copy, LoaderCircle, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
-import { PLATFORMS, type ActionResult, type Platform } from "@/lib/types";
+import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader, Pill } from "./ui";
 
-type Version = (script: string, platforms: Platform[]) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
+type Version = (script: string, platforms: Platform[], tone: Tone | null) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
 
 const MONETIZED: Platform[] = ["facebook", "youtube"];
 
@@ -15,6 +14,7 @@ const MONETIZED: Platform[] = ["facebook", "youtube"];
 export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: WriteView; onVersion: Version; initialDrafts?: PlatformDraftVM[] }) {
   const [script, setScript] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>(view.defaultPlatforms);
+  const [tone, setTone] = useState<Tone | null>(null);
   const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initialDrafts);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
     <PageHeader
       eyebrow="Versioning skill"
       title="Write"
-      subtitle="Paste the approved TV script. Get a draft hook, script and caption for each platform. You keep the words: edit, check, then post."
+      subtitle="Paste the approved TV script. Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post."
     />
   );
 
@@ -53,7 +53,7 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
           if (tooShort || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(script, platforms);
+            const r = await onVersion(script, platforms, tone);
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -86,6 +86,29 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
             </span>
           </p>
         </div>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-semibold">Is it serious or light?</legend>
+          <div role="radiogroup" aria-label="Tone" className="flex flex-wrap gap-2">
+            {(["serious", "light"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={tone === t}
+                data-testid={`write-tone-${t}`}
+                onClick={() => setTone(t)}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 ${
+                  tone === t ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong text-ink hover:bg-surface"
+                }`}
+              >
+                {tone === t && <Check aria-hidden size={16} />}
+                {t === "serious" ? "Serious" : "Light"}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-ink-2">Serious stories get plain, fact-first hooks only. Light stories can also use curiosity, contrarian and playful openings.</p>
+        </fieldset>
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Platforms</legend>
@@ -140,13 +163,6 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
           {drafts.map((d) => (
             <DraftCard key={d.platform} draft={d} />
           ))}
-          <p className="text-sm text-ink-2">
-            Posted it? Paste the link on your story so the social team sees it on the{" "}
-            <Link href="/board" className="font-semibold text-blue-ink underline">
-              Board
-            </Link>
-            .
-          </p>
         </section>
       )}
     </div>
@@ -155,7 +171,6 @@ export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: Wri
 
 export function DraftCard({ draft }: { draft: PlatformDraftVM }) {
   const parts = [
-    { label: "Hook", text: draft.hook },
     { label: draft.platform === "x" ? "Post" : "Script", text: draft.script },
     { label: "Caption", text: draft.caption },
   ].filter((p) => p.text);
@@ -165,6 +180,23 @@ export function DraftCard({ draft }: { draft: PlatformDraftVM }) {
         <h3 className="font-semibold">{PLATFORM_LABEL[draft.platform]}</h3>
         <Pill tone="amber">Draft</Pill>
       </div>
+      {draft.hooks.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-testid="hook-options">
+          <p className="text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase">Hook options</p>
+          <ol className="flex flex-col gap-1.5">
+            {draft.hooks.map((h, i) => (
+              <li key={h.text} className="flex items-start gap-2 rounded-xl bg-bg px-3 py-2">
+                <span className="pt-0.5 text-sm font-semibold text-ink-3 tabular-nums">{i + 1}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{h.text}</span>
+                  {h.framework && <span className="text-xs text-ink-3">{h.framework}{i === 0 ? " · used in the script below" : ""}</span>}
+                </span>
+                <CopyButton text={h.text} label={`Copy hook ${i + 1}`} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {parts.map((p) => (
         <div key={p.label} className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">

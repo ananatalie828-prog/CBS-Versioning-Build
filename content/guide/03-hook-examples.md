@@ -1,19 +1,44 @@
 # Hook examples
 
-How to open a social version so people stop scrolling. Patterns from MSJ interviews; add aired CBS examples as the team collects them.
+How to open a social version so people stop scrolling, and which kinds of hooks fit which stories. The hub uses these same frameworks when it drafts: serious stories only get the plain, fact-first ones.
 
-## Lead with the most visual moment
-A storm left piles of seaweed on a beach. The shot of the seaweed itself is the hook, so open on it and add the facts after.
+## The basics
+- Put the value in the first 1–3 seconds (TikTok: 3).
+- Use two layers at once: the strongest image, a spoken line, and big on-screen text.
+- No station open, no "Hi, I'm".
+- Say the place and what happened in the first sentence, and show it as text.
+- Specific beats generic. If a hook could fit any story, rewrite it.
+- Deliver on the promise. If the video doesn't pay off, people leave, and for news it's a standards problem too.
+- Write 3 options and pick. Try different ones on different platforms.
 
-## Lead with the soundbite
-On social, open with the best SOT, the line people will repeat. On TV you often get to the facts first; on social the soundbite comes first.
+## Hooks for any story, serious or light
+- **Result first:** open on the most striking image or outcome. "Three downtown streets, under water."
+- **Soundbite first:** open on the best quote, word for word and attributed. On TV you often get to the facts first; on social the soundbite comes first.
+- **What you'll learn:** "What tonight's water main break means for your commute."
+- **What it means for you:** "How to get around downtown tomorrow."
+- **A real question** the story answers: "Is your tap water safe tonight?"
+- **Specific number,** only one that's in the script: "60 neighbors. One 120-foot tower."
+- **Named local pain point:** "If you drive Concord Street, watch this first."
+- **Real deadline,** only a date in the script: "The zoning board votes November 18."
+- **Who says so:** what an official, expert or witness said, attributed.
+- **Before and after:** "This morning, a normal street. By 2 p.m., a river."
+- **Numbered list,** when the story has that many confirmed points: "3 things to know before tonight's vote."
+
+## Extra hooks for light stories only
+- **Curiosity gap:** hold back one detail the video pays off right away. "This dog walked 40 miles. Here's how it found home."
+- **Contrarian:** challenge a common assumption, only when the story backs it up.
+- **Pattern break:** an unexpected format or angle. "POV: you waited 3 hours for one cannoli."
+
+Leave these out of serious stories (crime, courts, tragedy, hard news): there, open with the clearest fact or the strongest quote. No jokes, no suspense teasers, no music that trivializes, no victim footage. See **Guardrails**.
+
+## Never, for any story
+- Invented urgency or fear of missing out
+- Clickbait, or a promise the video doesn't pay off
+- Engagement bait ("comment YES to…", fake giveaways)
+- Numbers, quotes or facts that aren't in the script
 
 ## Use the moment that didn't make air
-Before a World Cup match, an interviewed fan predicted the upset exactly. That soundbite never made the TV package, but the social team posted it after the game. Feature and sports stories produce these extras. Flag them.
+Feature and sports stories often produce a strong extra: a fan who predicted the upset, a reaction that didn't fit the package. If it's strong enough to stand alone, it can be the hook. Flag it to the social team.
 
-## Match the tone to the story
-- **Light stories** (features, animals, food, sports): fun openings and reactions work.
-- **Serious stories** (crime, courts, tragedies): open with the clearest fact. No jokes, no music that trivializes, no victim footage. See **Guardrails**.
-
-## Hard news can work on social too
-Stories with strong audience interest also do well on social. The previous day's best-performing web story is often the one to version.
+## Hard news works on social too
+Stories with strong audience interest do well on social. The previous day's best-performing web story is often the one to version.

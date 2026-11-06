@@ -3,8 +3,8 @@
 The one-screen version: what to grab in the field so a social version is possible later. Draft from kickoff and MSJ interviews; the hub team will review it.
 
 ## Before you leave
-- Check **Today** for the social team's Watch List. If your story is on it, read their angle.
-- Tap **I'll take it** so the social team knows who's on it.
+- Check WolfTech for your assignment and any social note on the story.
+- In the hub, start **What story are you versioning?** and answer the details. The plan tells you what to shoot: on camera means a selfie video, strong photos mean a carousel, a long interview means a YouTube video.
 
 ## While you shoot
 - Shoot your TV story as usual. **Broadcast first** still holds.
@@ -15,7 +15,8 @@ The one-screen version: what to grab in the field so a social version is possibl
 
 ## After air
 - Upload to Mimir so the social team can find your footage.
-- Open the story in the hub, move it to **Editing**, and paste the links once it's posted.
+- Open your story in the hub, paste the approved script once, and work through the pieces. Mark each one done.
+- Tell the social team where it went live (Slack or the WolfTech story).
 
 ## Never
 - Let AI write reporting, pick what's newsworthy, or post anything. You start the story and you approve every version. See **Guardrails**.

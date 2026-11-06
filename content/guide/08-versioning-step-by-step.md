@@ -6,14 +6,14 @@ The standard route from aired package to posted social versions: WolfTech for th
 1. **WolfTech: the story.** Your approved script and source notes live on the story page. TV and streaming scripts also have to end up in iNews.
 2. **Mimir: footage and transcripts.** Upload everything from the field to Mimir (the phone app works). Every clip has a transcript, so search and read what was said instead of scrubbing video. Footage left on your phone can't be found by anyone.
 3. **Pick the moment.** Read the transcripts for the strongest soundbite or image. On social it goes first. Default to the strongest bite from the package; it has to stand on its own.
-4. **Write the version yourself.** Write it fresh for the platform; don't just trim the TV script. An AI prompt can draft options from your aired script or transcript (see **AI prompt templates**). You rewrite and approve.
+4. **Write the version yourself.** Write it fresh for the platform; don't just trim the TV script. In the hub, answer **What story are you versioning?** to get the platforms and pieces; each piece page drafts from your script with hook options to pick from (see **Using the hub**). You rewrite and approve.
 5. **Cut it.**
    - **One bite, simple trim:** Mimir Editor. Set in and out points, then export for the platform or download.
    - **Vertical (9:16) or square (1:1):** Mimir Editor's one-button versioning, if your station has it switched on. Otherwise open the clips from Mimir in Premiere and use Auto Reframe. Check every shot; faces and lower thirds can get cut off.
    - **Several bites, B-roll, captions:** open the Mimir clips straight in Premiere (no download and re-import). Edit by transcript: delete or move text and the video follows. Paper Edit (Premiere 26.5+) builds a sequence from sentences you select.
 6. **Captions and audio (Premiere).** Turn on auto captions (word-by-word style needs 26.3+) and fix misheard names. Enhance Speech cleans noisy field audio.
 7. **Export clean.** One file per platform, no other app's watermark, no borders, not muted.
-8. **Check, then post.** Run the checks in **Guardrails**. Then post, and paste the links on the story in the hub.
+8. **Check, then post.** Run the checks in **Guardrails**. Then post, mark the piece done in the hub, and tell the social team where it went live.
 
 ## Posting, platform by platform
 

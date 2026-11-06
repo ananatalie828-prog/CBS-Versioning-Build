@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { SCRIPT_PLACEHOLDER } from "@/lib/pieces";
-import type { ActionResult, Platform } from "@/lib/types";
+import type { ActionResult, Platform, Tone } from "@/lib/types";
 import type { PieceView } from "@/lib/view-models";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { DestinationLink, LinkedText } from "./LinkedText";
@@ -13,7 +13,7 @@ import { btn, field, Kicker, Notice } from "./ui";
 import { CopyButton } from "./WriteScreen";
 
 type Draft = { text: string; checks: string[] };
-export type PieceAction = (pieceId: string, platforms: Platform[], input: string) => Promise<ActionResult<{ draft: Draft; remaining: number }>>;
+export type PieceAction = (pieceId: string, platforms: Platform[], input: string, tone: Tone | null) => Promise<ActionResult<{ draft: Draft; remaining: number }>>;
 
 /** One piece of media for one story: best practices, how to film it, and a prompt that drafts it. */
 export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; onDraft: PieceAction; initialDraft?: Draft }) {
@@ -72,6 +72,21 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
             </li>
           ))}
         </ul>
+        {view.hookStyles.length > 0 && (
+          <div className="flex flex-col gap-2" data-testid="hook-styles">
+            <p className="text-sm font-semibold">
+              Hook styles for a {view.tone === "light" ? "light" : "serious"} story
+            </p>
+            <ul className="flex flex-wrap gap-1.5">
+              {view.hookStyles.map((h) => (
+                <li key={h} className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-ink-2">
+                  {h}
+                </li>
+              ))}
+            </ul>
+            {view.tone !== "light" && <p className="text-xs text-ink-3">Curiosity gaps, contrarian and playful openings are left out for serious stories.</p>}
+          </div>
+        )}
       </section>
 
       {film && piece.filmSteps.length > 0 && (
@@ -115,7 +130,7 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
           {piece.inputHint}
           <textarea data-testid="piece-input" rows={7} maxLength={view.maxChars} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste here…" className={`${field} bg-bg py-2`} />
         </label>
-        <Notice tone="neutral">Only paste what&apos;s approved for air. No unaired notes or source names.</Notice>
+        <Notice tone="neutral">Only paste what&apos;s approved for air. No unaired notes or source names. If it involves victims, minors or sealed records, only paste it into a CBS-approved AI tool.</Notice>
         <div className="flex flex-wrap gap-2">
           {view.aiEnabled && (
             <button
@@ -125,7 +140,7 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
               onClick={() =>
                 start(async () => {
                   setError(null);
-                  const r = await onDraft(piece.id, piece.platforms, input);
+                  const r = await onDraft(piece.id, piece.platforms, input, view.tone);
                   if (!r.ok) return setError(errorMessage(r));
                   setDraft(r.data.draft);
                   setRemaining(r.data.remaining);

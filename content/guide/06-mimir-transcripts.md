@@ -9,7 +9,7 @@ Use Mimir's AI transcription to find soundbites fast and to hand footage to the 
 
 ## Share with the social team
 - Footage in Mimir is available to social producers without you sending files around.
-- Tell the social team which clip and timecode you mean (Slack, or the story page in the hub).
+- Tell the social team which clip and timecode you mean (Slack, or the WolfTech story).
 
 ## Transcripts and AI
 A Mimir transcript of an aired interview is a fine input for the prompting skills. Don't paste transcripts of unaired material, confidential sources or minors into AI tools. See **Guardrails**.

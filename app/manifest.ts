@@ -4,8 +4,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "MSJ Hub",
     short_name: "MSJ Hub",
-    description: "Watch list, story claims, guide and assistant for CBS Boston MSJs.",
-    start_url: "/today",
+    description: "Where each story should post, what to make, drafts, guides and an assistant for CBS MSJs.",
+    start_url: "/",
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#ffffff",

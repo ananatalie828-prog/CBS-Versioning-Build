@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { POSTING_RULES, RuleFileSchema, suggestAccounts } from "@/lib/posting-rules";
 import { buildPiecePrompt, piecesFor, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
+import { excludedFrameworks, frameworksFor, HOOK_FRAMEWORKS } from "@/lib/hooks";
+import { pieceById, REVIEW_LINE } from "@/lib/pieces";
 import { newStoryInput, parseStoryInput, planFor, topicsFromSections, type StoryInput } from "@/lib/story-input";
 
 describe("posting rules", () => {
@@ -36,8 +38,8 @@ describe("posting rules", () => {
       const accts = suggestAccounts({ tone, sections, onWatchlist: false });
       return piecesFor([...new Set(accts.map((a) => a.platform))], accts.some((a) => a.owner === "reporter")).map((p) => p.def.id);
     };
-    expect(pieces("light")).toEqual(["vertical_video", "selfie_video", "captions"]);
-    expect(pieces("serious", ["crime"])).toEqual(["vertical_video", "youtube_video", "captions", "x_post"]);
+    expect(pieces("light")).toEqual(["hooks", "vertical_video", "selfie_video", "captions"]);
+    expect(pieces("serious", ["crime"])).toEqual(["hooks", "vertical_video", "youtube_video", "captions", "x_post"]);
   });
 
   it("posts to Instagram once, as a station post with the reporter as collaborator", () => {
@@ -106,5 +108,50 @@ describe("before a tone is picked", () => {
     const ids = planFor(newStoryInput()).accounts.map((a) => a.id);
     expect(ids).toEqual(["station_facebook", "station_youtube_shorts"]);
     expect(planFor(newStoryInput({ topics: ["crime"] })).accounts.map((a) => a.id)).toContain("station_x");
+  });
+});
+
+describe("hooks follow the story's tone (hook-creator + prompt coach)", () => {
+  const ids = (t: "light" | "serious" | null) => frameworksFor(t).map((f) => f.id);
+
+  it("serious stories get only plain, fact-first hooks; light stories add curiosity, contrarian and pattern-break", () => {
+    expect(ids("serious")).not.toEqual(expect.arrayContaining(["curiosity_gap"]));
+    for (const id of ["curiosity_gap", "contrarian", "pattern_break"]) {
+      expect(ids("serious")).not.toContain(id);
+      expect(ids("light")).toContain(id);
+    }
+    expect(ids("serious")).toEqual(expect.arrayContaining(["result_first", "soundbite", "real_question", "specific_number"]));
+    expect(ids(null)).toEqual(ids("serious"));
+    expect(ids("light")).toHaveLength(HOOK_FRAMEWORKS.length);
+  });
+
+  it("a serious story's prompt lists the allowed hooks, names the excluded ones, and states the tone rule", () => {
+    const def = pieceById("vertical_video")!;
+    const p = buildPiecePrompt(def, ["tiktok"], "The council voted 7-2 on Tuesday.", "serious");
+    expect(p).toContain("write 3 hook options");
+    expect(p).toContain("- Result first:");
+    expect(p).not.toContain("- Curiosity gap:");
+    expect(p).toMatch(/Don't use these for this story's tone: .*Curiosity gap/);
+    expect(p).toContain("No jokes, no suspense teasers");
+    const light = buildPiecePrompt(def, ["tiktok"], "A dog walked 40 miles home.", "light");
+    expect(light).toContain("- Curiosity gap:");
+    expect(light).not.toContain("Don't use these");
+    expect(excludedFrameworks("light")).toEqual([]);
+  });
+
+  it("every prompt follows the prompt coach: role, material, fact rule, review line; nothing but the pasted text", () => {
+    const def = pieceById("captions")!;
+    const p = buildPiecePrompt(def, ["facebook"], "The mayor said yes.", "light");
+    expect(p.startsWith("You are a social media editor for a local CBS station.")).toBe(true);
+    expect(p).toContain("Here is my material:\nThe mayor said yes.");
+    expect(p).toContain("Write [CHECK: what's missing]");
+    expect(p.trim().endsWith(REVIEW_LINE)).toBe(true);
+  });
+
+  it("every story gets the 10-option Hook options piece", () => {
+    const hooks = pieceById("hooks")!;
+    expect(hooks.hookCount).toBe(10);
+    expect(buildPiecePrompt(hooks, ["facebook"], "", "serious")).toContain("Top 3 to test");
+    expect(planFor(newStoryInput()).pieces[0].def.id).toBe("hooks");
   });
 });

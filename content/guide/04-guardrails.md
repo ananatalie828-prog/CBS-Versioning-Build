@@ -20,8 +20,12 @@ The rules for using AI and the hub. A journalist starts every story and approves
 - The tone fits the story: no light treatment of hard news
 
 ## What not to paste into AI tools
-- Unaired story plans, including the Watch List
+- Unaired story plans or rundowns
 - Confidential sources, minors, victims, sealed court material
+
+## What the hub keeps
+- Your story answers and script stay on your device. Only what you send in a draft goes to the AI, and drafts aren't stored.
+- Chartbeat data never goes to the AI.
 
 ## Sensitive stories
 Crime, courts and tragedies: stick to confirmed facts, avoid victim footage, and run anything unusual past your producer.

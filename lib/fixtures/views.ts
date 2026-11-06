@@ -35,6 +35,8 @@ export const pieceVertical: PieceView = {
   backHref: "/version",
   progressKey: storyOwnFull.id,
   initialInput: "",
+  tone: "serious",
+  hookStyles: ["Result first", "Soundbite first", "A real question"],
   piece: {
     id: "vertical_video",
     kind: "film",
@@ -96,7 +98,11 @@ export const writeDisabled: WriteView = { ...writeReady, enabled: false };
 export const writeSampleDrafts: PlatformDraftVM[] = [
   {
     platform: "instagram",
-    hook: "This is what's left of the Elm Street footbridge.",
+    hooks: [
+      { text: "This is what's left of the Elm Street footbridge.", framework: "Result first" },
+      { text: "Is the Elm Street footbridge coming back?", framework: "A real question" },
+      { text: "6 a.m. Tuesday: the storm hits Elm Street.", framework: "Specific number" },
+    ],
     script: "This is what's left of the Elm Street footbridge.\nTuesday's storm brought it down just after 6 a.m.\nThe town says no one was hurt.",
     caption: "Tuesday's storm took out the Elm Street footbridge in Riverton. Town officials say no one was hurt. #Riverton #storm",
     notes: "[CHECK: reopening date not in script]",
