@@ -1,4 +1,4 @@
-import { serviceRepo } from "@/lib/auth";
+import { serviceRepo } from "@/lib/hub";
 import { CHAT_LOG_RETENTION_DAYS } from "@/lib/config";
 import { isAuthorizedCron } from "@/lib/cron";
 

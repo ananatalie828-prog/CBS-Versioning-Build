@@ -1,15 +1,13 @@
-import { ChevronRight, UserRound } from "lucide-react";
+"use client";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import type { ViewerVM } from "@/lib/view-models";
 import { MORE_ITEMS } from "./AppNav";
 import { Kicker, PageHeader } from "./ui";
 
-export function MoreScreen({ viewer }: { viewer: ViewerVM }) {
+export function MoreScreen() {
   const groups = [
     { kicker: "In the hub", tone: "green" as const, items: MORE_ITEMS.hub },
     { kicker: "Linked out", tone: "blue" as const, items: MORE_ITEMS.linked },
-    ...(viewer.isSocial ? [{ kicker: "Social team", tone: "neutral" as const, items: [MORE_ITEMS.social] }] : []),
-    { kicker: "You", tone: "neutral" as const, items: [{ href: "/profile", label: viewer.name, icon: UserRound, hint: "Name, beats, sign out" }] },
   ];
   return (
     <div className="flex flex-col gap-6">

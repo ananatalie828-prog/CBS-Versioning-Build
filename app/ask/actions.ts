@@ -1,7 +1,7 @@
 "use server";
-import { getSession } from "@/lib/auth";
+import { hubRepo, visitorId } from "@/lib/hub";
+import { takeAiRequest } from "@/lib/usage";
 import { MAX_QUESTION_CHARS, aiConfigured, askGuide, type ChatTurn } from "@/lib/ai";
-import { CHAT_DAILY_LIMIT } from "@/lib/config";
 import { GUIDE_PAGES } from "@/lib/guide.generated";
 import type { ActionResult } from "@/lib/types";
 import type { ChatMessageVM } from "@/lib/view-models";
@@ -12,8 +12,6 @@ import type { ChatMessageVM } from "@/lib/view-models";
  * conversation on the server: the client sends recent turns for context.
  */
 export async function askAction(question: string, history: ChatTurn[]): Promise<ActionResult<{ message: ChatMessageVM; remaining: number }>> {
-  const session = await getSession();
-  if (!session) return { ok: false, error: "not_authenticated" };
   const q = typeof question === "string" ? question.trim() : "";
   if (!q || q.length > MAX_QUESTION_CHARS) return { ok: false, error: "invalid_input" };
   if (!aiConfigured()) return { ok: false, error: "not_configured" };
@@ -22,18 +20,18 @@ export async function askAction(question: string, history: ChatTurn[]): Promise<
     ? history.filter((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.text === "string").slice(-6)
     : [];
 
-  const count = await session.repo.bumpChatUsage(CHAT_DAILY_LIMIT);
-  if (count < 0) return { ok: false, error: "rate_limited" };
+  const remaining = takeAiRequest(await visitorId());
+  if (remaining < 0) return { ok: false, error: "rate_limited" };
 
   try {
     const answer = await askGuide(q, turns);
     const page = answer.citedSlug ? GUIDE_PAGES.find((p) => p.slug === answer.citedSlug) : undefined;
-    await session.repo.logChat(q, page?.slug ?? null);
+    await (await hubRepo()).logChat(q, page?.slug ?? null);
     return {
       ok: true,
       data: {
         message: { role: "assistant", text: answer.answer, citedPage: page ? { slug: page.slug, title: page.title } : null, declined: answer.declined },
-        remaining: Math.max(0, CHAT_DAILY_LIMIT - count),
+        remaining,
       },
     };
   } catch (err) {

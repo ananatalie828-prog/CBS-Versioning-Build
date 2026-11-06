@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth", () => ({
+vi.mock("@/lib/hub", () => ({
   serviceRepo: () => ({ ingestChartbeat: async () => 3, listUntaggedChartbeat: async () => [], setAiTones: async () => 0, purgeChatLog: async () => 2 }),
 }));
 

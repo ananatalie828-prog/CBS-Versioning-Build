@@ -9,7 +9,7 @@ import { PLATFORMS, type Platform } from "./types";
  *
  * Plain content, no AI decides which pieces a story needs.
  */
-export type PieceId = "vertical_video" | "selfie_video" | "youtube_video" | "captions" | "x_post";
+export type PieceId = "vertical_video" | "selfie_video" | "youtube_video" | "carousel" | "captions" | "x_post";
 export type PieceKind = "film" | "write";
 
 export interface PieceDef {
@@ -22,6 +22,8 @@ export interface PieceDef {
   serves: Platform[];
   /** Only for stories that post to a reporter's own account. */
   reporterOnly?: boolean;
+  /** Only when the story has strong photos or several key facts. */
+  visualsOnly?: boolean;
   bestPractices: string[];
   /** Film pieces: how to shoot it, in broad strokes. */
   filmSteps?: string[];
@@ -112,6 +114,25 @@ export const PIECES: PieceDef[] = [
     inputHint: "Paste your approved script and a list of the extra interviews or b-roll you have",
   },
   {
+    id: "carousel",
+    kind: "write",
+    label: "Carousel",
+    summary: "6–8 slides: photos or frames with short text",
+    serves: ["instagram"],
+    visualsOnly: true,
+    bestPractices: [
+      "On Instagram, carousels beat video on engagement and retention.",
+      "Slide 1 is the hook: the strongest photo and the one fact people need.",
+      "One idea per slide, 12 words at most. Keep text off the edges.",
+      "\"What we know\" works for hard news: one confirmed fact per slide.",
+      "Use stills from your own footage or photos the station has rights to.",
+      "Last slide: where to watch the full story.",
+    ],
+    tools: ["Mimir"],
+    ask: "a 6–8 slide Instagram carousel: for each slide, the on-slide text (12 words at most) and which photo or frame from the story to use. Slide 1 is the hook; the last slide says where to watch the full story",
+    inputHint: "Paste your approved script and list the photos or frames you have",
+  },
+  {
     id: "captions",
     kind: "write",
     label: "Captions",
@@ -161,10 +182,11 @@ export interface StoryPiece {
   platforms: Platform[];
 }
 
-/** Pieces a story needs, given where it posts and whether a reporter account is in the mix. */
-export function piecesFor(platforms: Platform[], hasReporterAccount: boolean): StoryPiece[] {
+/** Pieces a story needs, given where it posts, whether a reporter account is in the mix, and whether it has carousel material. */
+export function piecesFor(platforms: Platform[], hasReporterAccount: boolean, strongVisuals = false): StoryPiece[] {
   return PIECES.flatMap((def) => {
     if (def.reporterOnly && !hasReporterAccount) return [];
+    if (def.visualsOnly && !strongVisuals) return [];
     const served = PLATFORMS.filter((p) => platforms.includes(p) && def.serves.includes(p));
     return served.length ? [{ def, platforms: served }] : [];
   });

@@ -1,13 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
 import "./globals.css";
+import { Suspense } from "react";
 import { AppNav } from "@/components/AppNav";
-import { getSession } from "@/lib/auth";
-import { toViewer } from "@/lib/feed";
 
 export const metadata: Metadata = {
   title: "MSJ Hub",
-  description: "The versioning hub for CBS multi-skilled journalists: today's stories, per-platform drafts, guides and an assistant.",
+  description: "The versioning hub for CBS multi-skilled journalists: where each story goes, what to make, per-platform drafts, guides and an assistant.",
   appleWebApp: { capable: true, title: "MSJ Hub", statusBarStyle: "default" },
 };
 
@@ -20,11 +18,6 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
-
-async function Nav() {
-  const session = await getSession();
-  return session ? <AppNav viewer={toViewer(session.viewer)} /> : null;
-}
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -39,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </main>
         </div>
         <Suspense fallback={null}>
-          <Nav />
+          <AppNav />
         </Suspense>
       </body>
     </html>

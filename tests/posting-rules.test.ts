@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { POSTING_RULES, RuleFileSchema, suggestAccounts } from "@/lib/posting-rules";
 import { buildPiecePrompt, piecesFor, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
+import { newStoryInput, parseStoryInput, planFor, topicsFromSections, type StoryInput } from "@/lib/story-input";
 
 describe("posting rules", () => {
   it("the shipped rule file is valid", () => {
@@ -40,7 +41,7 @@ describe("posting rules", () => {
   });
 
   it("posts to Instagram once, as a station post with the reporter as collaborator", () => {
-    const insta = suggestAccounts({ tone: "light", sections: [], onWatchlist: true }).filter((a) => a.platform === "instagram");
+    const insta = suggestAccounts({ tone: "light", sections: [], onWatchlist: false, onCamera: true, strongVisuals: true }).filter((a) => a.platform === "instagram");
     expect(insta).toHaveLength(1);
     expect(insta[0]).toMatchObject({ owner: "station", collab: true });
   });
@@ -54,4 +55,56 @@ describe("posting rules", () => {
     expect(buildPiecePrompt(def, platforms, "The mayor said yes.")).toContain("The mayor said yes.");
   });
 
+});
+
+describe("the story an MSJ describes", () => {
+  const ids = (s: StoryInput) => planFor(s).accounts.map((a) => a.id);
+  const pieces = (s: StoryInput) => planFor(s).pieces.map((p) => p.def.id);
+
+  it("starts every story on the paying platforms, before any answers", () => {
+    expect(ids(newStoryInput())).toEqual(expect.arrayContaining(["station_facebook", "station_youtube_shorts"]));
+  });
+
+  it("tone and topic decide the platforms: light goes to Instagram and TikTok, crime adds X", () => {
+    expect(ids(newStoryInput({ tone: "light" }))).toEqual(expect.arrayContaining(["instagram_collab", "station_tiktok", "reporter_tiktok"]));
+    expect(ids(newStoryInput({ tone: "serious", topics: ["crime"] }))).toEqual(expect.arrayContaining(["station_youtube", "station_x"]));
+  });
+
+  it("a long interview adds the YouTube video; strong visuals add an Instagram carousel", () => {
+    const light = newStoryInput({ tone: "light" });
+    expect(pieces(light)).not.toContain("youtube_video");
+    expect(pieces({ ...light, longMaterial: true })).toContain("youtube_video");
+    expect(pieces(light)).not.toContain("carousel");
+    expect(pieces({ ...light, strongVisuals: true })).toContain("carousel");
+  });
+
+  it("a reporter who won't be on camera gets no personal account and no selfie video", () => {
+    const light = newStoryInput({ tone: "light" });
+    expect(pieces(light)).toContain("selfie_video");
+    const offCamera = { ...light, onCamera: false };
+    expect(ids(offCamera)).not.toContain("reporter_tiktok");
+    expect(pieces(offCamera)).not.toContain("selfie_video");
+    // Saying yes adds the reporter's account even on a serious story.
+    expect(ids(newStoryInput({ tone: "serious", onCamera: true }))).toContain("reporter_tiktok");
+  });
+
+  it("maps Chartbeat sections to topics", () => {
+    expect(topicsFromSections(["local-news", "crime"])).toEqual(["crime"]);
+    expect(topicsFromSections(["transportation", "politics"])).toEqual(["weather", "politics"]);
+  });
+
+  it("reads back a stored story and drops anything malformed", () => {
+    const s = newStoryInput({ title: "Pumpkin regatta", tone: "light", topics: ["community"], onCamera: true });
+    expect(parseStoryInput(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(parseStoryInput({ id: "x", title: "t", tone: "loud", topics: ["nope"], onCamera: "yes" })).toMatchObject({ tone: null, topics: [], onCamera: null });
+    expect(parseStoryInput("junk")).toBeNull();
+  });
+});
+
+describe("before a tone is picked", () => {
+  it("shows only the always-on platforms, not the hard-news extras", () => {
+    const ids = planFor(newStoryInput()).accounts.map((a) => a.id);
+    expect(ids).toEqual(["station_facebook", "station_youtube_shorts"]);
+    expect(planFor(newStoryInput({ topics: ["crime"] })).accounts.map((a) => a.id)).toContain("station_x");
+  });
 });
