@@ -29,7 +29,6 @@ Each story gets a list of pieces, first to last: **Hook options**, vertical vide
 - **How to film it**, for video pieces, with links to Mimir and Premiere.
 - **Hook styles** your story's tone allows. Serious stories get plain, fact-first hooks only (see **Hook examples**).
 - **A ready prompt** with your script already in it. **Write my…** drafts it here, or **Copy prompt** to use it in Claude or Scout.
-- **Mark this piece done** when you've made it. The plan keeps count on your device.
 
 ## Drafts
 - Drafts use only the facts, names, numbers and quotes in what you pasted, and mark anything missing as [CHECK: …].

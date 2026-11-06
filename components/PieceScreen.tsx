@@ -8,7 +8,6 @@ import type { ActionResult, Platform, Tone } from "@/lib/types";
 import type { PieceView } from "@/lib/view-models";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { DestinationLink, LinkedText } from "./LinkedText";
-import { usePieceProgress } from "./usePieceProgress";
 import { btn, field, Kicker, Notice } from "./ui";
 import { CopyButton } from "./WriteScreen";
 
@@ -24,8 +23,6 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
   const [remaining, setRemaining] = useState<number | null>(null);
   const [pending, start] = useTransition();
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const progress = usePieceProgress(view.progressKey);
-  const done = progress.done.includes(piece.id);
   const prompt = piece.promptTemplate.replace(SCRIPT_PLACEHOLDER, input.trim() || SCRIPT_PLACEHOLDER);
   const film = piece.kind === "film";
   const tooShort = input.trim().length < 40;
@@ -205,17 +202,6 @@ export function PieceScreen({ view, onDraft, initialDraft }: { view: PieceView; 
           <p className="text-xs text-ink-3">A draft. Check every name, number and quote against your script.{remaining !== null ? ` ${remaining} AI requests left today.` : ""}</p>
         </section>
       )}
-
-      <button
-        type="button"
-        data-testid="piece-done"
-        aria-pressed={done}
-        onClick={() => progress.toggle(piece.id)}
-        className={`${btn.base} ${done ? "bg-green text-white hover:opacity-90" : btn.secondary} self-start`}
-      >
-        <Check aria-hidden size={18} />
-        {done ? "Done" : "Mark this piece done"}
-      </button>
     </div>
   );
 }

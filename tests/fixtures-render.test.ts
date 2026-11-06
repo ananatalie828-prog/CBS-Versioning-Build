@@ -39,7 +39,7 @@ describe("fixture states render", () => {
     expect(html).toContain("How to film it");
     expect(html).toContain("Copy prompt");
     expect(html).toContain('href="/version"');
-    expect(html).toContain('data-testid="piece-done"');
+    expect(html).not.toContain("Mark this piece done");
     // Tools and platforms in the guidance are links to where you do the step.
     expect(html).toMatch(/<a [^>]*href="\/tools#tool-mimir"[^>]*>Mimir Editor/);
     expect(html).toMatch(/<a [^>]*href="https:\/\/www\.tiktok\.com\/upload"/);

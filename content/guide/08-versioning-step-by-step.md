@@ -13,7 +13,7 @@ The standard route from aired package to posted social versions: WolfTech for th
    - **Several bites, B-roll, captions:** open the Mimir clips straight in Premiere (no download and re-import). Edit by transcript: delete or move text and the video follows. Paper Edit (Premiere 26.5+) builds a sequence from sentences you select.
 6. **Captions and audio (Premiere).** Turn on auto captions (word-by-word style needs 26.3+) and fix misheard names. Enhance Speech cleans noisy field audio.
 7. **Export clean.** One file per platform, no other app's watermark, no borders, not muted.
-8. **Check, then post.** Run the checks in **Guardrails**. Then post, mark the piece done in the hub, and tell the social team where it went live.
+8. **Check, then post.** Run the checks in **Guardrails**. Then post, and tell the social team where it went live.
 
 ## Posting, platform by platform
 

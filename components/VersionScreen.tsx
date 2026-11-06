@@ -7,7 +7,6 @@ import { PLATFORM_LABEL } from "@/lib/messages";
 import { DETAIL_QUESTIONS, MAX_STORY_SCRIPT, newStoryInput, planFor, TOPICS, type StoryInput, type TopicId } from "@/lib/story-input";
 import { DestinationLink } from "./LinkedText";
 import { useCurrentStory } from "./useCurrentStory";
-import { usePieceProgress } from "./usePieceProgress";
 import { Loading } from "./Loading";
 import { btn, field, Kicker, Pill } from "./ui";
 
@@ -22,13 +21,11 @@ export function VersionScreen({ seed, fresh }: { seed: StoryInput | null; fresh:
     if (fresh || !stored) return newStoryInput();
     return stored;
   });
-  const progress = usePieceProgress(story?.id ?? null);
 
   if (!ready || !story) return <Loading />;
   const set = (patch: Partial<StoryInput>) => update({ ...story, ...patch });
   const plan = planFor(story);
   const started = story.title.trim().length > 0 || story.tone !== null;
-  const doneCount = plan.pieces.filter((p) => progress.done.includes(p.def.id)).length;
 
   return (
     <div data-wide className="flex flex-col gap-6">
@@ -177,17 +174,11 @@ export function VersionScreen({ seed, fresh }: { seed: StoryInput | null; fresh:
           </section>
 
           <section aria-labelledby="make" className="flex flex-col gap-2" data-testid="plan-pieces">
-            <h3 id="make" className="flex items-baseline justify-between gap-2 font-semibold">
+            <h3 id="make" className="font-semibold">
               2. What to make
-              {plan.pieces.length > 0 && (
-                <span className="text-sm font-normal text-ink-2 tabular-nums">
-                  {doneCount} of {plan.pieces.length} done
-                </span>
-              )}
             </h3>
             <ul className="flex flex-col gap-2">
               {plan.pieces.map(({ def, platforms }) => {
-                const done = progress.done.includes(def.id);
                 return (
                   <li key={def.id}>
                     <Link
@@ -195,8 +186,8 @@ export function VersionScreen({ seed, fresh }: { seed: StoryInput | null; fresh:
                       data-testid={`piece-${def.id}`}
                       className="group flex items-center gap-3 rounded-2xl bg-bg px-3.5 py-3 transition-colors duration-200 hover:bg-surface-2"
                     >
-                      <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full ${done ? "bg-green text-white" : "bg-blue-soft text-blue-ink"}`}>
-                        {done ? <Check aria-hidden size={18} /> : def.kind === "film" ? <Video aria-hidden size={18} /> : <PenLine aria-hidden size={18} />}
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-soft text-blue-ink">
+                        {def.kind === "film" ? <Video aria-hidden size={18} /> : <PenLine aria-hidden size={18} />}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="font-semibold">{def.label}</span>
