@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { buildPiecePrompt, pieceById, practicesFor } from "@/lib/pieces";
+import { frameworksFor } from "@/lib/hooks";
 import { planFor } from "@/lib/story-input";
 import type { PieceView } from "@/lib/view-models";
 import { Loading } from "./Loading";
@@ -32,6 +33,8 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars, onDraft }: { pieceId:
     backHref: "/version",
     progressKey: story.id,
     initialInput: story.script,
+    tone: story.tone,
+    hookStyles: def.hookCount > 0 ? frameworksFor(story.tone).map((f) => f.label) : [],
     piece: {
       id: def.id,
       kind: def.kind,
@@ -42,7 +45,7 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars, onDraft }: { pieceId:
       filmSteps: def.filmSteps ?? [],
       tools: def.tools ?? [],
       inputHint: def.inputHint,
-      promptTemplate: buildPiecePrompt(def, piece.platforms, ""),
+      promptTemplate: buildPiecePrompt(def, piece.platforms, "", story.tone),
     },
     aiEnabled,
     maxChars,

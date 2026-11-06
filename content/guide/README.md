@@ -1,9 +1,10 @@
 # Guide content
 
 These Markdown files are the MSJ Upskilling Hub and the chatbot's only source.
-They are a **starter draft** built from the kickoff (9/25), station visit (9/30)
-and the Aaron Der Parseghian interview (10/5). The hub team owns them and should
-replace them with the reviewed versions from the knowledge base (`CBS-Versioning/hub/`).
+They are drafts built from the kickoff, the station visit, MSJ and social-team
+interviews and the team's platform research and prompting skills (Oct–Nov 2026),
+rewritten without names. The hub team owns them; keep them in step with what the
+app does (Using the hub describes the flow and the posting rules).
 
 - File names: `NN-slug.md`. The number sets the order; the slug is the URL and
   the citation the chatbot uses.

@@ -2,11 +2,13 @@
 
 Ready-to-paste prompts for drafting social versions from your own aired script or transcript in a CBS-approved AI tool. The AI drafts; you rewrite, check and approve. The examples use a made-up water main story; swap in your own material.
 
+In the hub, each piece page builds this kind of prompt for you, with your script and your story's tone already in it (see **Using the hub**). Use these templates when you're working in another AI tool.
+
 ## Rules every prompt keeps
 1. **Your facts only.** The AI uses only the facts, names, numbers and quotes in your material and writes [CHECK] where something is missing.
 2. **Aired material only.** Paste your aired script or transcripts of aired interviews. Never unaired plans, confidential sources, minors, victims or sealed records.
 3. **No story creation.** AI doesn't write a story from nothing, invent quotes or decide what's newsworthy. If you have no script yet, use a research prompt instead.
-4. **Honest hooks.** No clickbait or fake suspense.
+4. **Honest hooks.** No clickbait or fake suspense. Serious stories get plain, fact-first hooks only; see **Hook examples** for which styles fit which stories.
 5. **It's a draft.** Every prompt ends with the review line.
 
 ## How a good prompt is built

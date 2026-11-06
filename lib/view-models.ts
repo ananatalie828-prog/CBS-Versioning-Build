@@ -36,6 +36,10 @@ export interface PieceView {
   progressKey: string;
   /** The MSJ's script from the story questions, pre-filled into the paste box. */
   initialInput: string;
+  /** The story's tone; decides which hook frameworks the draft may use. */
+  tone: Tone | null;
+  /** Hook frameworks this story's tone allows (empty for pieces without hooks). */
+  hookStyles: string[];
   piece: {
     id: string;
     kind: PieceKind;
@@ -86,7 +90,8 @@ export interface ToolsView {
 // Callbacks the screens receive (server actions in app/**/actions.ts).
 export interface PlatformDraftVM {
   platform: Platform;
-  hook: string;
+  /** Three hook options, best first, each labelled with its framework. */
+  hooks: { text: string; framework: string }[];
   script: string;
   caption: string;
   notes: string;

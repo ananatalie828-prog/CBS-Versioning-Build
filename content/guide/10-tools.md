@@ -6,6 +6,7 @@ Which CBS tool to open for each versioning task. WolfTech and Mimir come first: 
 
 | You want to... | Go to first | Also works |
 |---|---|---|
+| Know where a story should post and what to make | The MSJ Hub (Home → What story are you versioning?) | |
 | File a pitch, add source notes, see the angle | WolfTech (desktop or phone) | |
 | Upload footage from the field | Mimir phone app | Keep Mimir as the one upload point |
 | Find footage, including old footage for a follow-up | Mimir (search transcripts; AI visual search if on) | Stratus (browse remotely); Premiere Search panel (open project only) |

@@ -1,5 +1,6 @@
+import { hookBlock, toneRule } from "./hooks";
 import { PLATFORM_LABEL } from "./messages";
-import { PLATFORMS, type Platform } from "./types";
+import { PLATFORMS, type Platform, type Tone } from "./types";
 
 /**
  * The pieces of media a story needs, worked out from the platforms it should
@@ -9,7 +10,7 @@ import { PLATFORMS, type Platform } from "./types";
  *
  * Plain content, no AI decides which pieces a story needs.
  */
-export type PieceId = "vertical_video" | "selfie_video" | "youtube_video" | "carousel" | "captions" | "x_post";
+export type PieceId = "hooks" | "vertical_video" | "selfie_video" | "youtube_video" | "carousel" | "captions" | "x_post";
 export type PieceKind = "film" | "write";
 
 export interface PieceDef {
@@ -29,12 +30,39 @@ export interface PieceDef {
   filmSteps?: string[];
   /** Tools to open, linked from the Tools page. */
   tools?: string[];
+  /** Who the AI plays, e.g. "a vertical-video producer" (prompt coach step 1). */
+  role: string;
   /** What the AI returns for this piece, written into the prompt. */
   ask: string;
+  /** How many hook options the draft starts with (0 = none). */
+  hookCount: number;
+  /** What comes back, in order (prompt coach step 8). */
+  output: string;
   inputHint: string;
 }
 
 export const PIECES: PieceDef[] = [
+  {
+    id: "hooks",
+    kind: "write",
+    label: "Hook options",
+    summary: "10 openings to pick from, matched to the story's tone",
+    serves: ["facebook", "youtube", "youtube_shorts", "instagram", "tiktok", "x"],
+    bestPractices: [
+      "The hook decides whether people keep watching: put the value in the first 1–3 seconds.",
+      "Use two layers at once: the strongest image, a spoken line, and big on-screen text.",
+      "Specific beats generic. If a hook could fit any story, rewrite it.",
+      "Deliver on the promise. If the video doesn't pay off, viewers leave and the platform learns from it.",
+      "Never invent facts: numbers, quotes and names come from the script only.",
+      "Keep hooks under 100 characters when you can.",
+      "Pick 2–3 that pull different levers and try them on different platforms.",
+    ],
+    role: "a social media producer who writes news openings",
+    ask: "10 hook options for this story, using at least 5 different frameworks, mixing short punchy ones with longer descriptive ones",
+    hookCount: 10,
+    output: "A numbered list: 1. [hook] (Framework) · [character count]. Then \"Top 3 to test\" with one line each on why, then \"Placeholders to fill\" listing any [CHECK] items (leave that out if there are none).",
+    inputHint: "Paste your approved script, or the key facts and best quote",
+  },
   {
     id: "vertical_video",
     kind: "film",
@@ -59,7 +87,10 @@ export const PIECES: PieceDef[] = [
       "Export one clean file for each platform you're posting to.",
     ],
     tools: ["Mimir", "Premiere"],
+    role: "a vertical-video producer",
     ask: "a shot-by-shot plan for a 30–60 second vertical video: the opening hook shot, 4–6 shots in order with roughly how long each runs, the on-screen text card for each (6 words a line at most, 2 lines), and the closing line",
+    hookCount: 3,
+    output: "Your 3 hook options (labelled), then the shot plan using the first hook, then the closing line.",
     inputHint: "Paste your approved script, or the soundbites and what you shot",
   },
   {
@@ -86,7 +117,10 @@ export const PIECES: PieceDef[] = [
       "Do one take, then a backup take. Don't aim for perfect; aim for clear.",
     ],
     tools: ["Premiere"],
+    role: "a social video producer coaching a reporter on camera",
     ask: "a first-person selfie-video script of 20–45 seconds to say on location: a hook line, three short beats (what happened, why it matters, what's next), and one closing ask. Write it the way a reporter talks, in short spoken sentences",
+    hookCount: 3,
+    output: "Your 3 hook lines (labelled), then the full script using the first one, in short spoken lines.",
     inputHint: "Paste your approved script or the key facts you can say on camera",
   },
   {
@@ -110,7 +144,10 @@ export const PIECES: PieceDef[] = [
       "Make the thumbnail from your best frame.",
     ],
     tools: ["Mimir", "Premiere"],
+    role: "a YouTube producer",
     ask: "a YouTube outline: a searchable title under 70 characters, a 2–3 sentence description, the first 30 seconds as proof / why it matters / what's coming, and 4–6 chapter headings with what goes in each",
+    hookCount: 3,
+    output: "3 title options (labelled by hook framework), the description, the first 30 seconds, then the chapter headings.",
     inputHint: "Paste your approved script and a list of the extra interviews or b-roll you have",
   },
   {
@@ -129,7 +166,10 @@ export const PIECES: PieceDef[] = [
       "Last slide: where to watch the full story.",
     ],
     tools: ["Mimir"],
+    role: "an Instagram producer",
     ask: "a 6–8 slide Instagram carousel: for each slide, the on-slide text (12 words at most) and which photo or frame from the story to use. Slide 1 is the hook; the last slide says where to watch the full story",
+    hookCount: 3,
+    output: "3 options for slide 1 (labelled), then every slide in order: on-slide text, then the photo or frame to use.",
     inputHint: "Paste your approved script and list the photos or frames you have",
   },
   {
@@ -147,7 +187,10 @@ export const PIECES: PieceDef[] = [
       "YouTube Shorts: a title under 60 characters.",
       "No emoji or wording the story doesn't support.",
     ],
+    role: "a social media editor",
     ask: "one caption for each of these platforms, following each platform's rules",
+    hookCount: 3,
+    output: "For each platform: 3 opening-line options (labelled), then the full caption using the first.",
     inputHint: "Paste your approved script",
   },
   {
@@ -162,7 +205,10 @@ export const PIECES: PieceDef[] = [
       "Add a 2–3 post thread only if there's more confirmed detail.",
       "No clickbait, no \"you won't believe\".",
     ],
+    role: "a breaking-news social editor",
     ask: "one X post under 260 characters that states the news plainly, plus an optional 2–3 post thread only if the script has more confirmed detail",
+    hookCount: 3,
+    output: "3 options for the post (labelled), then the optional thread.",
     inputHint: "Paste your approved script",
   },
 ];
@@ -199,32 +245,49 @@ export function practicesFor(def: PieceDef, platforms: Platform[]): string[] {
 
 export const SCRIPT_PLACEHOLDER = "[PASTE YOUR APPROVED SCRIPT HERE]";
 
+/** Rules every vertical video prompt carries (prompt coach: all vertical video). */
+const VERTICAL_RULES = [
+  "Say the topic (place + what happened) in the first sentence and show it as on-screen text.",
+  "Shape: hook, one line of context, 2–3 beats, payoff, one ask.",
+  "Write it fresh for the platform: a trimmed TV package performs badly.",
+  "Exactly one call to action.",
+];
+const VERTICAL_PIECES = new Set<PieceId>(["vertical_video", "selfie_video"]);
+
+export const REVIEW_LINE = "This is a draft. I will review and edit it before anything is published.";
+
 /**
  * The prompt for a piece, exactly as the hub sends it and as the MSJ can copy it
- * into Claude or Scout. It never includes story data from the hub (the title
- * and angle may be unaired); only what the MSJ pastes.
+ * into Claude or Scout. Built in the prompt coach's order: role, context,
+ * source, task, best practices, must-keep, fact rule, output, review line.
+ * It carries the story's tone and what the MSJ pastes, nothing else from the
+ * hub (Chartbeat data can't go to an outside AI, and titles may be unaired).
  */
-export function buildPiecePrompt(def: PieceDef, platforms: Platform[], input: string): string {
+export function buildPiecePrompt(def: PieceDef, platforms: Platform[], input: string, tone: Tone | null = null): string {
   const names = platforms.map((p) => PLATFORM_LABEL[p]).join(", ");
-  const perPlatform =
-    def.id === "captions"
-      ? `\nPlatform rules:\n${platforms.map((p) => `- ${PLATFORM_CAPTION_RULES[p] ?? PLATFORM_LABEL[p]}`).join("\n")}\n`
-      : "";
-  return `You're helping a local TV news reporter at a CBS station turn an approved story into social media.
+  const practices = [
+    ...practicesFor(def, platforms),
+    ...(def.id === "captions" ? platforms.map((p) => PLATFORM_CAPTION_RULES[p]).filter((r): r is string => Boolean(r)) : []),
+    ...(VERTICAL_PIECES.has(def.id) ? VERTICAL_RULES : []),
+  ];
+  const toneWord = tone === "light" ? "a light story" : tone === "serious" ? "a serious story" : "a story (tone not given)";
+  return `You are ${def.role} for a local CBS station.
 
-Write ${def.ask}.
-It's for: ${names}.
-${perPlatform}
-Rules:
-- Use only facts, names, numbers and quotes from the script below. Don't add or guess anything.
-- If something needed is missing (a time, a place, a name), write [CHECK: what's missing] instead.
-- Keep quotes word for word and attributed.
-- Plain, conversational, on-brand for a local CBS station. No sensational wording.
-- This is a draft the reporter edits and approves before anything posts.
+Context: ${toneWord}, versioned for ${names}. ${toneRule(tone)}
 
-Best practices to follow:
-${practicesFor(def, platforms).map((b) => `- ${b}`).join("\n")}
+Here is my material:
+${input.trim() || SCRIPT_PLACEHOLDER}
 
-Approved script:
-${input.trim() || SCRIPT_PLACEHOLDER}`;
+Task: write ${def.ask}.
+
+Best practices:
+${practices.map((b) => `- ${b}`).join("\n")}
+${def.hookCount > 0 ? `\n${hookBlock(tone, def.hookCount)}\n` : ""}
+Must keep: the strongest soundbite word for word and attributed, names and titles as written, and a push to the newscast written as "Full story at [TIME] on [STATION]".
+
+Use only facts, names, numbers and quotes from my material. Do not add or guess anything. Write [CHECK: what's missing] where information is missing. Plain, conversational, on-brand for a local CBS station.
+
+Output: ${def.output}
+
+${REVIEW_LINE}`;
 }

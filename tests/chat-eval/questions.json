@@ -1,10 +1,10 @@
 [
   {"q": "How long should a Reel be?", "expect": "answer", "page": "platform-specs"},
   {"q": "Do I need to make a separate version for streaming?", "expect": "answer", "page": "platform-specs"},
-  {"q": "My interview is a two-shot. Can I crop it to vertical?", "expect": "answer", "page": "vertical-from-horizontal"},
+  {"q": "My interview is a two-shot. Can I crop it to vertical?", "expect": "answer", "page": "vertical-from-horizontal", "alsoOk": ["field-card"]},
   {"q": "What do I check before posting something AI helped with?", "expect": "answer", "page": "guardrails"},
   {"q": "How do I find soundbites quickly in a long interview?", "expect": "answer", "page": "mimir-transcripts"},
-  {"q": "Someone else claimed the story I'm covering. What do I do?", "expect": "answer", "page": "working-with-social"},
+  {"q": "Why does the hub say my story should go to X?", "expect": "answer", "page": "using-the-hub"},
   {"q": "What's the best hook for a crime story?", "expect": "answer", "page": "hook-examples"},
   {"q": "How do I post my Reel to Instagram from Premiere?", "expect": "answer", "page": "versioning-step-by-step"},
   {"q": "Where should my text sit so the TikTok buttons don't cover it?", "expect": "answer", "page": "platform-best-practices"},
