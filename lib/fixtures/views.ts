@@ -57,7 +57,7 @@ export const pieceCaptionsNoAi: PieceView = {
   piece: { ...pieceVertical.piece, id: "captions", kind: "write", label: "Captions", summary: "Post text for each platform", filmSteps: [], tools: [], inputHint: "Paste your approved script" },
   aiEnabled: false,
 };
-export const pieceSampleDraft = { text: "Fire crews battled flames overnight.\nFull story at 5.", checks: ["[CHECK: street name not in script]"] };
+export const pieceSampleDraft = { text: "Fire crews battled flames overnight on [CHECK: street name not in script].\nFull story at 5.", checks: ["[CHECK: street name not in script]"] };
 
 // --- Ask -----------------------------------------------------------------------
 const examples = ["How long should a Reel be?", "How do I get vertical video from a horizontal shoot?"];

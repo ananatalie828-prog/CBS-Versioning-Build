@@ -1,10 +1,10 @@
 "use client";
-import { ArrowRight, ChevronRight, PenLine, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronRight, PenLine, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { StoryInput } from "@/lib/story-input";
 import type { HomeView } from "@/lib/view-models";
-import { readCurrentStory } from "./useCurrentStory";
+import { readStories, removeStory } from "./useCurrentStory";
 import { btn, Notice, PageHeader, Pill, SectionTitle } from "./ui";
 
 const CHARTBEAT_NOTE = {
@@ -17,12 +17,11 @@ const CHARTBEAT_NOTE = {
 
 /** The open hub's front door: version your own story, or start from what's trending. */
 export function HomeScreen({ view }: { view: HomeView }) {
-  const [resume, setResume] = useState<StoryInput | null>(null);
+  const [stories, setStories] = useState<StoryInput[]>([]);
   useEffect(() => {
-    const s = readCurrentStory();
     // Reading browser storage after mount is the point of this effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (s?.title.trim()) setResume(s);
+    setStories(readStories());
   }, []);
   const note = CHARTBEAT_NOTE[view.state];
 
@@ -42,17 +41,44 @@ export function HomeScreen({ view }: { view: HomeView }) {
             <p className="text-ink-2">Answer a few questions. The hub recommends where it should post and the pieces to make for each platform.</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/version?new=1" data-testid="start-new" className={`${btn.base} ${btn.primary}`}>
-            Start with your story
-            <ArrowRight aria-hidden size={18} />
-          </Link>
-          {resume && (
-            <Link href="/version" data-testid="resume" className={`${btn.base} ${btn.secondary} max-w-full`}>
-              <span className="truncate">Continue: {resume.title}</span>
-            </Link>
-          )}
-        </div>
+        <Link href="/version?new=1" data-testid="start-new" className={`${btn.base} ${btn.primary} self-start`}>
+          Start a new story
+          <ArrowRight aria-hidden size={18} />
+        </Link>
+        {stories.length > 0 && (
+          <div className="flex flex-col gap-2" data-testid="continue-list">
+            <p className="text-sm font-semibold text-ink-2">Continue a story</p>
+            <ul className="flex flex-col gap-1.5">
+              {stories.map((s) => (
+                <li key={s.id} className="flex items-center gap-1">
+                  <Link
+                    href={`/version?id=${encodeURIComponent(s.id)}`}
+                    data-testid="resume"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-bg px-4 text-sm font-semibold ring-1 ring-line transition-colors duration-200 hover:ring-blue"
+                  >
+                    <span className="shrink-0 text-ink-3">Continue:</span>
+                    <span className="truncate">{s.title.trim() || "Untitled story"}</span>
+                    {s.tone && <span className="ml-auto hidden shrink-0 text-xs font-normal text-ink-3 sm:inline">{s.tone === "light" ? "Light" : "Serious"}</span>}
+                  </Link>
+                  <button
+                    type="button"
+                    data-testid="remove-story"
+                    aria-label={`Remove ${s.title.trim() || "untitled story"}`}
+                    title="Remove from this device"
+                    onClick={() => {
+                      if (!window.confirm(`Remove "${s.title.trim() || "Untitled story"}" from this device?`)) return;
+                      removeStory(s.id);
+                      setStories(readStories());
+                    }}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-200 hover:bg-surface-2 hover:text-red"
+                  >
+                    <X aria-hidden size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="trending" data-testid="chartbeat-list" data-state={view.state} className="flex flex-col gap-3">

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { aiConfigured, completeJson, completeText, extractJson, LlmTooLongError } from "@/lib/llm";
+import { aiConfigured, completeJson, completeText, extractJson, LlmTooLongError, streamText } from "@/lib/llm";
+import { cleanDraft } from "@/lib/draft-text";
 import { mapTones, toneForSections } from "@/lib/tone-map";
 import type { Story } from "@/lib/types";
 
@@ -41,6 +42,37 @@ describe("Parley client", () => {
     vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "" }, finish_reason: "length" }] })));
     await expect(completeText({ system: "s", messages: [{ role: "user", content: "q" }], fetchImpl })).rejects.toBeInstanceOf(LlmTooLongError);
+  });
+
+  it("streams the reply as it's written, from server-sent events split at odd places", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "k");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    const sse = [
+      'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"1. Hook"}}]}\n\ndata: {"choi',
+      'ces":[{"delta":{"content":" one"}}]}\n\n',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    ];
+    const body = new ReadableStream({ start(c) { for (const s of sse) c.enqueue(new TextEncoder().encode(s)); c.close(); } });
+    const fetchImpl = vi.fn(async () => new Response(body));
+    const out: string[] = [];
+    for await (const chunk of streamText({ system: "s", messages: [{ role: "user", content: "q" }], fetchImpl })) out.push(chunk);
+    expect(out).toEqual(["1. Hook", " one"]);
+    expect(JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)).stream).toBe(true);
+  });
+
+  it("a stream that ends with no words because it ran out of room is a too-long error", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "k");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    const fetchImpl = vi.fn(async () => new Response('data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n'));
+    const run = async () => {
+      for await (const _ of streamText({ system: "s", messages: [{ role: "user", content: "q" }], fetchImpl })) void _;
+    };
+    await expect(run()).rejects.toBeInstanceOf(LlmTooLongError);
+  });
+
+  it("tidies a draft and lists its [CHECK] items", () => {
+    expect(cleanDraft("```\n**Slide 1** [CHECK: date]\nmore [CHECK: date]\n```")).toEqual({ text: "Slide 1 [CHECK: date]\nmore [CHECK: date]", checks: ["[CHECK: date]"] });
   });
 
   it("surfaces HTTP errors", async () => {

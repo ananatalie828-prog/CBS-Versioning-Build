@@ -5,7 +5,7 @@ import { frameworksFor } from "@/lib/hooks";
 import { planFor } from "@/lib/story-input";
 import type { PieceView } from "@/lib/view-models";
 import { Loading } from "./Loading";
-import { PieceScreen, type PieceAction } from "./PieceScreen";
+import { PieceScreen } from "./PieceScreen";
 import { useCurrentStory } from "./useCurrentStory";
 import { btn, Notice } from "./ui";
 
@@ -13,7 +13,7 @@ import { btn, Notice } from "./ui";
  * A piece page for the story on this device. The story (and its script) is
  * read from the browser, so the page is assembled here rather than on the server.
  */
-export function PieceRoute({ pieceId, aiEnabled, maxChars, onDraft }: { pieceId: string; aiEnabled: boolean; maxChars: number; onDraft: PieceAction }) {
+export function PieceRoute({ pieceId, aiEnabled, maxChars }: { pieceId: string; aiEnabled: boolean; maxChars: number }) {
   const { story, ready } = useCurrentStory();
   if (!ready) return <Loading />;
   const def = pieceById(pieceId);
@@ -49,5 +49,5 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars, onDraft }: { pieceId:
     aiEnabled,
     maxChars,
   };
-  return <PieceScreen key={story.id} view={view} onDraft={onDraft} />;
+  return <PieceScreen key={story.id} view={view} />;
 }

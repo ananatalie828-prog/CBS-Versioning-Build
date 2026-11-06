@@ -34,7 +34,7 @@ describe("fixture states render", () => {
   });
 
   it("renders a piece with best practices, filming steps and the prompt, script pre-filled", () => {
-    const html = render(createElement(PieceScreen, { view: F.pieceVertical, onDraft: ok as never }));
+    const html = render(createElement(PieceScreen, { view: F.pieceVertical }));
     expect(html).toContain("Best practices");
     expect(html).toContain("How to film it");
     expect(html).toContain("Copy prompt");
@@ -43,7 +43,7 @@ describe("fixture states render", () => {
     // Tools and platforms in the guidance are links to where you do the step.
     expect(html).toMatch(/<a [^>]*href="\/tools#tool-mimir"[^>]*>Mimir Editor/);
     expect(html).toMatch(/<a [^>]*href="https:\/\/www\.tiktok\.com\/upload"/);
-    const captions = render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, onDraft: ok as never, initialDraft: F.pieceSampleDraft }));
+    const captions = render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, initialDraft: F.pieceSampleDraft }));
     expect(captions).toContain("[CHECK: street name not in script]");
     expect(captions).toContain("A Dorchester neighborhood group");
   });

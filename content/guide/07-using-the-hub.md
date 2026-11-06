@@ -10,7 +10,8 @@ How the hub works: tell it the story you're versioning, and it says where the st
   3. **The script, or a description.** Paste the approved script once; every piece page fills it in for you.
   4. **What it's about** (crime and courts, weather and traffic, politics, community, and so on).
   5. **Three details:** a long interview or extra footage (5+ minutes)? Will you be on camera? Strong photos, or several key facts to walk through?
-- Your answers and script stay on your phone or computer. The hub doesn't store them, and they don't follow you to another device. **Start a new story** clears them.
+- Your answers and script stay on your phone or computer. The hub doesn't store them, and they don't follow you to another device.
+- Every story you start is saved on that device. Pick any of them up again from **Continue a story** on Home, or remove ones you're done with.
 
 ## How it decides where the story goes
 The plan updates as you answer. The station's posting rules decide it, not AI:
@@ -28,7 +29,7 @@ Each story gets a list of pieces, first to last: **Hook options**, vertical vide
 - **Best practices** for that piece on those platforms.
 - **How to film it**, for video pieces, with links to Mimir and Premiere.
 - **Hook styles** your story's tone allows. Serious stories get plain, fact-first hooks only (see **Hook examples**).
-- **A ready prompt** with your script already in it. **Write my…** drafts it here, or **Copy prompt** to use it in Claude or Scout.
+- **A ready prompt** with your script already in it. **Write my…** drafts it here, or **Copy prompt** to use it in Claude or Scout. The AI plans before it writes, so the draft starts appearing after about 20–40 seconds and fills in as it's written.
 
 ## Drafts
 - Drafts use only the facts, names, numbers and quotes in what you pasted, and mark anything missing as [CHECK: …].
