@@ -136,5 +136,6 @@ export type ActionError =
   | "unknown_user"
   | "msj_full"
   | "rate_limited"
+  | "too_long"
   | "not_configured"
   | "server_error";

@@ -6,7 +6,7 @@ import { PLATFORM_LABEL } from "./messages";
 import { hookBlock, toneRule } from "./hooks";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
-export { aiConfigured } from "./llm";
+export { aiConfigured, LlmTooLongError } from "./llm";
 
 // ---------------------------------------------------------------------------
 // Ask: the "How do I…" assistant
@@ -143,7 +143,7 @@ export async function versionScript(script: string, platforms: Platform[], tone:
     system: VERSION_RULES,
     messages: [{ role: "user", content: `${story}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
     schema: VersionSchema,
-    maxTokens: 5000, // includes the model's thinking (see writePiece)
+    maxTokens: 16000, // includes the model's thinking and 3 hooks per platform (see writePiece)
   });
   const byPlatform = new Map(versions.map((v) => [v.platform, v]));
   return wanted.flatMap((p) => {
@@ -168,9 +168,11 @@ export interface PieceDraft {
 
 /** Sends a prompt built by buildPiecePrompt (server side, never from the client). */
 export async function writePiece(prompt: string): Promise<PieceDraft> {
-  // Haiku on Parley always thinks first, and thinking counts against max_tokens:
-  // at 1,500 the draft came back empty. 4,000 leaves room for both.
-  const raw = await completeText({ system: PIECE_RULES, messages: [{ role: "user", content: prompt }], maxTokens: 4000 });
+  // Haiku on Parley always thinks first, and thinking counts against max_tokens.
+  // Measured Nov 6: 10 hook options for a long script over 4 platforms used
+  // ~7,500 tokens (at 4,000 the draft came back empty). 16,000 leaves room;
+  // you pay only for what's used.
+  const raw = await completeText({ system: PIECE_RULES, messages: [{ role: "user", content: prompt }], maxTokens: 16000 });
   const text = raw.replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").replace(/\*\*(.+?)\*\*/g, "$1").trim();
   if (!text) throw new Error("empty draft");
   return { text, checks: [...new Set(text.match(/\[CHECK:[^\]]*\]/g) ?? [])] };

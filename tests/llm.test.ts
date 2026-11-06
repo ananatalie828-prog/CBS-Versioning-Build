@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { aiConfigured, completeJson, extractJson } from "@/lib/llm";
+import { aiConfigured, completeJson, completeText, extractJson, LlmTooLongError } from "@/lib/llm";
 import { mapTones, toneForSections } from "@/lib/tone-map";
 import type { Story } from "@/lib/types";
 
@@ -34,6 +34,13 @@ describe("Parley client", () => {
     const body = JSON.parse(init.body as string);
     expect(body.model).toBe("gemini-test");
     expect(body.messages[0]).toEqual({ role: "system", content: "s" });
+  });
+
+  it("says so when the model runs out of room before replying (all thinking, no draft)", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "k");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "" }, finish_reason: "length" }] })));
+    await expect(completeText({ system: "s", messages: [{ role: "user", content: "q" }], fetchImpl })).rejects.toBeInstanceOf(LlmTooLongError);
   });
 
   it("surfaces HTTP errors", async () => {
