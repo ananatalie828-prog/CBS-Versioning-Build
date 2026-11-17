@@ -1,0 +1,291 @@
+"use client";
+import { Check, LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { buildCaptions, toSrt } from "@/lib/edit/captions";
+import { buildCut, type Cut } from "@/lib/edit/cut";
+import { decodeAudio, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
+import { loadSpeechModel, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
+import type { Caption, Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import { buildXml, sequenceRate } from "@/lib/edit/xml";
+import { errorMessage } from "@/lib/messages";
+import type { ActionResult } from "@/lib/types";
+import type { EditView } from "@/lib/view-models";
+import { EmptyState, Notice, PageHeader } from "../ui";
+import { BriefForm, type BriefState } from "./BriefForm";
+import { Delivery } from "./Delivery";
+import { PlanReview } from "./PlanReview";
+
+type PlanResult = ActionResult<{ plan: Plan; remaining: number }>;
+type PlanInput = { brief: BriefState["brief"]; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string })[] };
+
+const EMPTY: BriefState = {
+  brief: { slug: "", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" },
+  rows: [],
+  reporterFile: null,
+  originalFolder: "",
+};
+
+const STEPS = [
+  { key: "read", label: "Reading the footage" },
+  { key: "model", label: "Loading the speech model (first time only)" },
+  { key: "listen", label: "Transcribing and finding shots" },
+  { key: "plan", label: "Drafting the plan with Claude" },
+  { key: "check", label: "Checking every line against the transcript" },
+] as const;
+type StepKey = (typeof STEPS)[number]["key"];
+
+interface Work {
+  step: StepKey;
+  detail: string;
+  pct: number | null;
+}
+
+/** Everything learned from the footage. Kept in this tab only. */
+interface Job {
+  input: PlanInput;
+  analyses: Map<string, SourceAnalysis>;
+  sources: Map<string, SourceInfo>;
+  files: Map<string, File>;
+  thumbs: Record<string, string>;
+}
+
+/** Lays a plan over the real audio: exact times, long pauses and ums taken out. */
+function finalize(plan: Plan, job: Job): Plan {
+  const cut = buildCut(plan.beats, job.analyses, job.sources);
+  const beats = plan.beats.map((b) => {
+    const bc = cut.beats.find((x) => x.n === b.n);
+    return bc ? { ...b, reel_in: bc.reel_in, reel_out: bc.reel_out, trims: bc.trims } : b;
+  });
+  return { ...plan, beats, duration_s: cut.duration };
+}
+
+/**
+ * Edit: brief, then plan review (as many rounds as needed), then files. The
+ * footage is read on this computer; only the transcript and small frames go to
+ * the server, and only to draft or revise the plan.
+ */
+export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan: (input: PlanInput) => Promise<PlanResult>; onRevise: (input: PlanInput, previous: Plan, feedback: Feedback) => Promise<PlanResult> }) {
+  const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">("brief");
+  const [briefState, setBriefState] = useState<BriefState>(EMPTY);
+  const [work, setWork] = useState<Work>({ step: "read", detail: "", pct: null });
+  const [error, setError] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [delivery, setDelivery] = useState<{ version: number; at: Date; cut: Cut; captions: Caption[]; warnings: string[]; xml: string; srt: string } | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+
+  // Footage and plans live only in this tab. Warn before closing it mid-job.
+  useEffect(() => {
+    if (stage === "brief") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [stage]);
+
+  async function start(s: BriefState) {
+    setBriefState(s);
+    setError(null);
+    setStage("working");
+    try {
+      const entries = [
+        ...s.rows.map((r, i) => ({ id: `s${i + 1}`, file: r.file, role: (s.brief.source === "package" ? "package" : "clip") as SourceInfo["role"], row: r })),
+        ...(s.reporterFile ? [{ id: `s${s.rows.length + 1}`, file: s.reporterFile, role: (s.brief.reporter === "recap_video" ? "recap" : "voiceover") as SourceInfo["role"], row: null }] : []),
+      ];
+      const sources: SourceInfo[] = [];
+      const audio = new Map<string, Float32Array>();
+      const analyses = new Map<string, SourceAnalysis>();
+      for (const [k, e] of entries.entries()) {
+        setWork({ step: "read", detail: `${e.file.name} (${k + 1} of ${entries.length})`, pct: null });
+        const isVideo = e.role !== "voiceover";
+        const pr = isVideo ? await probe(e.file) : null;
+        const { samples, channels } = await decodeAudio(e.file);
+        audio.set(e.id, samples);
+        const [w, h] = (e.row?.res ?? `${pr?.width ?? 1920}x${pr?.height ?? 1080}`).split("x").map(Number);
+        sources.push({
+          id: e.id,
+          role: e.role,
+          originalName: e.row?.originalName.trim() || e.file.name,
+          originalFolder: s.originalFolder,
+          width: w,
+          height: h,
+          fps: Number(e.row?.fps ?? 29.97),
+          duration: pr?.duration ?? samples.length / 16000,
+          hasVideo: Boolean(pr?.hasVideo),
+          audioRate: 48000,
+          audioChannels: Math.max(1, Math.min(2, channels)),
+        });
+        analyses.set(e.id, { sourceId: e.id, words: [], env: envelopeOf(samples), shots: [] });
+      }
+
+      setWork({ step: "model", detail: "About 250 MB, kept by the browser after the first time", pct: 0 });
+      await loadSpeechModel((p: DownloadProgress) => setWork((wk) => ({ ...wk, pct: p.total ? Math.round((p.loaded / p.total) * 100) : null })));
+
+      const thumbs: Record<string, string> = {};
+      const words: Record<string, Word[]> = {};
+      const shots: (Shot & { frame?: string })[] = [];
+      for (const [k, e] of entries.entries()) {
+        const src = sources[k];
+        let heard = 0;
+        let seen = src.hasVideo ? 0 : 1;
+        const show = () => setWork({ step: "listen", detail: `${e.file.name} (${k + 1} of ${entries.length})`, pct: Math.round(((heard + seen) / 2) * 100) });
+        show();
+        const [w, found] = await Promise.all([
+          transcribeWords(audio.get(e.id)!, analyses.get(e.id)!.env, (d, t) => {
+            heard = t ? d / t : 1;
+            show();
+          }),
+          src.hasVideo
+            ? detectShots(e.file, e.id, src.duration, (f) => {
+                if (Math.round(f * 50) !== Math.round(seen * 50)) {
+                  seen = f;
+                  show();
+                }
+              })
+            : Promise.resolve([] as Shot[]),
+        ]);
+        words[e.id] = w;
+        const frames = found.length ? await grabFrames(e.file, found.map((x) => (x.start + x.end) / 2), 256, 0.6) : [];
+        found.forEach((x, i) => {
+          thumbs[x.id] = frames[i];
+          shots.push({ ...x, frame: frames[i] });
+        });
+        analyses.set(e.id, { ...analyses.get(e.id)!, words: w, shots: found });
+      }
+
+      const input: PlanInput = { brief: s.brief, sources, words, shots };
+      const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
+      setWork({ step: "plan", detail: "This can take a minute or two", pct: null });
+      const r = await onPlan(input);
+      if (!r.ok) throw new Error(errorMessage(r));
+      setRemaining(r.data.remaining);
+      setWork({ step: "check", detail: "", pct: null });
+      setJob(next);
+      setPlans([finalize(r.data.plan, next)]);
+      setStage("review");
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof MediaError ? err.message : err instanceof Error && err.message ? err.message : "Something went wrong. Try again.");
+      setStage("brief");
+    }
+  }
+
+  async function send(feedback: Feedback) {
+    if (!job) return;
+    setBusy(true);
+    setError(null);
+    const r = await onRevise(job.input, plans[plans.length - 1], feedback);
+    setBusy(false);
+    if (!r.ok) return setError(errorMessage(r));
+    setRemaining(r.data.remaining);
+    setPlans((all) => [...all, finalize(r.data.plan, job)]);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function approve() {
+    const c = job;
+    if (!c) return;
+    const plan = plans[plans.length - 1];
+    const cut = buildCut(plan.beats, c.analyses, c.sources);
+    const sources = [...c.sources.values()];
+    const { fps } = sequenceRate(sources);
+    const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];
+    const { captions, warnings } = buildCaptions(plan.beats, cut, c.analyses, fps, corrected);
+    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions });
+    setDelivery({ version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) });
+    setStage("delivery");
+    window.scrollTo({ top: 0 });
+  }
+
+  const header = (
+    <PageHeader eyebrow="Versioning skill" title="Edit" subtitle="Add the package or clips. Review a plan of soundbites, shots and timings, then get a Premiere timeline, captions and a preview. The footage never leaves this computer." />
+  );
+  const sourceList = useMemo(() => (job ? [...job.sources.values()] : []), [job]);
+
+  if (!view.enabled) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <div data-testid="edit-disabled">
+          <EmptyState title="Edit isn't set up yet">It turns on once the Parley API key is added.</EmptyState>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6" {...(stage === "review" || stage === "delivery" ? { "data-wide": true } : {})}>
+      {header}
+      <ol className="flex flex-wrap gap-2 text-sm" aria-label="Steps">
+        {(
+          [
+            ["brief", "Brief"],
+            ["review", "Plan review"],
+            ["delivery", "Files"],
+          ] as const
+        ).map(([k, label], i) => {
+          const order = { brief: 0, working: 0, review: 1, delivery: 2 }[stage];
+          const done = i < order;
+          const current = i === order;
+          return (
+            <li key={k} aria-current={current ? "step" : undefined} className={`inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold ${current ? "bg-blue-soft text-blue-ink" : done ? "text-green" : "text-ink-3"}`}>
+              {done ? <Check aria-hidden size={14} /> : <span className="tabular-nums">{i + 1}</span>}
+              {label}
+            </li>
+          );
+        })}
+      </ol>
+
+      {error && (
+        <Notice tone="red" role="alert">
+          {error}
+        </Notice>
+      )}
+
+      {stage === "brief" && <BriefForm initial={briefState} onSubmit={start} remaining={remaining} />}
+
+      {stage === "working" && (
+        <section aria-live="polite" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="edit-working">
+          <ol className="flex flex-col gap-3">
+            {STEPS.map((st, i) => {
+              const at = STEPS.findIndex((x) => x.key === work.step);
+              const state = i < at ? "done" : i === at ? "active" : "todo";
+              return (
+                <li key={st.key} className={`grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3 ${state === "todo" ? "text-ink-3" : ""}`}>
+                  {state === "done" ? <Check aria-hidden size={18} className="mt-0.5 text-green" /> : state === "active" ? <LoaderCircle aria-hidden size={18} className="mt-0.5 animate-spin text-blue" /> : <span aria-hidden className="mt-1 size-3.5 rounded-full border-2 border-line-strong" />}
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className={state === "active" ? "font-semibold" : ""}>{st.label}</span>
+                    {state === "active" && work.detail && <span className="text-sm text-ink-2">{work.detail}</span>}
+                    {state === "active" && work.pct != null && (
+                      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={work.pct} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="h-full bg-blue transition-[width] duration-200" style={{ width: `${work.pct}%` }} />
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="text-xs text-ink-2">Keep this tab open. The footage is being read on this computer.</p>
+        </section>
+      )}
+
+      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} onSend={send} onApprove={approve} remaining={remaining} />}
+
+      {stage === "delivery" && delivery && job && (
+        <Delivery
+          slug={briefState.brief.slug}
+          version={delivery.version}
+          approvedAt={delivery.at}
+          cut={delivery.cut}
+          captions={delivery.captions}
+          warnings={delivery.warnings}
+          xml={delivery.xml}
+          srt={delivery.srt}
+          sources={sourceList}
+          files={job.files}
+        />
+      )}
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ A mobile-first web app for CBS Stations' multi-skilled journalists (MSJs) and so
 - **Piece pages:** best practices, how to film it, and a prompt with the script already pasted in. "Write my…" sends only that pasted text to the model and streams the draft back as it's written (`app/api/draft`).
 - **Posting rules:** `content/rules/posting-rules.json` decides the accounts (Facebook and YouTube Shorts for everything; hard news adds YouTube and X; light stories add Instagram, TikTok and the reporter's account; a long interview adds YouTube; on camera adds the reporter's accounts; strong visuals add an Instagram carousel). No AI decides this. Until a tone is picked, tone rules wait.
 - **Write:** paste an approved script, get a draft hook, script and caption per platform (Facebook, YouTube, YouTube Shorts, Instagram, TikTok, X). Drafts are labeled, never stored, and the journalist posts by hand.
+- **Edit:** turn a package or clips (plus an optional new voiceover or on-camera recap from the reporter) into a vertical reel. The browser reads the footage: Whisper small transcribes it on the computer (about 250 MB downloaded once and cached), and shots are found from tiny frames. Only the transcript and one small frame per shot go to the model, which picks lines and shots; code checks every line against the transcript, takes out long pauses and ums, and confirms names with the journalist. After approval the browser writes a Premiere XML (linked to the originals by name), an SRT and a preview MP4. Footage never reaches the server and nothing is stored. Every text box has a mic that transcribes on the computer.
 - **Guides + Ask:** the field card, platform specs, hooks, guardrails and how-tos, plus a "How do I…" assistant that answers only from the guides and cites the page.
 - **Learn:** six prompting lessons (role, context, format, constraints, iterate, fact-check). Static content, no AI.
 - **Tools (linked out):** Mimir Editor for reframing, WolfTech Scout for web articles, plus Chartbeat, iNews, EDIUS, Premiere, Prism and Slack. Anything CBS already owns is linked, not rebuilt.
@@ -58,6 +59,7 @@ Hosting plan and free-tier limits: [HOSTING.md](HOSTING.md).
 | `lib/view-models.ts` | **What each screen receives.** The contract between logic and UI |
 | `lib/llm.ts` | The one AI client: OpenAI-compatible calls to MIT's Parley API (Claude or Gemini, picked by `PARLEY_MODEL`) |
 | `lib/ai.ts` | Ask (answers only from the guide, cites a page) and Write (approved script → per-platform drafts, source-bound) |
+| `lib/edit/` | Edit: the planner prompt and checks (`plan.ts`), cut points, pause and um trimming (`cut.ts`), captions and SRT (`captions.ts`), Premiere XML (`xml.ts`); `browser/` holds the in-browser footage reader, Whisper worker and preview player |
 | `lib/tone-map.ts` | Light/serious from Chartbeat sections. No AI: Chartbeat's API terms bar sending its data to outside gen-AI |
 | `lib/lessons.ts` | Learn tab content |
 | `lib/sources/` | Chartbeat Top Pages adapter, fixture source |

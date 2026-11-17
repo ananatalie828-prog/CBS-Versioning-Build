@@ -5,7 +5,7 @@ import { LESSONS } from "../lessons";
 import { newStoryInput } from "../story-input";
 import { TOOL_LINKS } from "./reference";
 import { FIXTURE_STORIES } from "./stories";
-import type { ChartbeatStoryVM, ChatMessageVM, ChatView, GuideArticleView, GuideIndexView, HomeView, LearnView, PieceView, PlatformDraftVM, ToolsView, WriteView } from "../view-models";
+import type { ChartbeatStoryVM, ChatMessageVM, ChatView, EditView, GuideArticleView, GuideIndexView, HomeView, LearnView, PieceView, PlatformDraftVM, ToolsView, WriteView } from "../view-models";
 
 const NOW = "2026-10-07T14:00:00.000Z";
 const id = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
@@ -94,6 +94,9 @@ export const tools: ToolsView = { tools: TOOL_LINKS.map(({ name, description, we
 // Write (versioning skill) and Learn (prompting lessons)
 export const writeReady: WriteView = { enabled: true, limit: 30, usedToday: 4, maxChars: 6000, defaultPlatforms: ["facebook", "youtube_shorts", "instagram"] };
 export const writeDisabled: WriteView = { ...writeReady, enabled: false };
+
+export const editReady: EditView = { enabled: true, limit: 30, usedToday: 4 };
+export const editDisabled: EditView = { ...editReady, enabled: false };
 export const writeSampleDrafts: PlatformDraftVM[] = [
   {
     platform: "instagram",
