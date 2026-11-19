@@ -41,12 +41,16 @@ describe("fixture states render", () => {
     expect(html).toContain("Copy prompt");
     expect(html).toContain('href="/version"');
     expect(html).not.toContain("Mark this piece done");
+    // Edit is offered on the vertical video piece only.
+    expect(html).toContain('data-testid="edit-entry"');
+    expect(html).toContain('href="/edit"');
     // Tools and platforms in the guidance are links to where you do the step.
     expect(html).toMatch(/<a [^>]*href="\/tools#tool-mimir"[^>]*>Mimir Editor/);
     expect(html).toMatch(/<a [^>]*href="https:\/\/www\.tiktok\.com\/upload"/);
     const captions = render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, initialDraft: F.pieceSampleDraft }));
     expect(captions).toContain("[CHECK: street name not in script]");
     expect(captions).toContain("A Dorchester neighborhood group");
+    expect(captions).not.toContain('data-testid="edit-entry"');
   });
 
   it("renders the rest", () => {

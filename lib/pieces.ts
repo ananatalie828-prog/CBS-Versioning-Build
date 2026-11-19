@@ -222,6 +222,9 @@ const PLATFORM_CAPTION_RULES: Partial<Record<Platform, string>> = {
 
 export const pieceById = (id: string) => PIECES.find((p) => p.id === id);
 
+/** Pieces that can be cut from the aired package with Edit. Edit is offered on these pieces only, not in the nav. */
+export const EDIT_PIECES: ReadonlySet<string> = new Set<PieceId>(["vertical_video"]);
+
 export interface StoryPiece {
   def: PieceDef;
   /** The story's platforms this piece serves, in priority order. */
