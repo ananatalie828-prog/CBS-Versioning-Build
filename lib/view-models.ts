@@ -103,6 +103,13 @@ export interface WriteView {
   defaultPlatforms: Platform[];
 }
 
+/** Edit: footage is read in the browser; only the plan step uses AI. */
+export interface EditView {
+  enabled: boolean;
+  limit: number;
+  usedToday: number;
+}
+
 export interface LessonVM {
   slug: string;
   module: string;

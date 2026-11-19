@@ -1,0 +1,123 @@
+/**
+ * Talks to the Whisper worker. One worker (and one copy of the model) serves
+ * both the footage transcript and the microphone buttons.
+ */
+import { joinWordPieces, missedSpeech, speechSegments, speechThreshold, splitPoint, trimToSpeech, voicedSeconds } from "../segments";
+import type { EnvelopeData, Word } from "../types";
+import { SAMPLE_RATE } from "./media";
+
+export interface DownloadProgress {
+  loaded: number;
+  total: number;
+}
+
+type Reply =
+  | { id: number; type: "progress"; file: string; loaded: number; total: number }
+  | { id: number; type: "done"; words?: Word[]; text?: string; device?: string }
+  | { id: number; type: "error"; message: string };
+
+let worker: Worker | null = null;
+let nextId = 1;
+const pending = new Map<number, { resolve: (r: Extract<Reply, { type: "done" }>) => void; reject: (e: Error) => void; onProgress?: (p: DownloadProgress) => void }>();
+const files = new Map<string, { loaded: number; total: number }>();
+const listeners = new Set<(p: DownloadProgress) => void>();
+let ready = false;
+
+function getWorker(): Worker {
+  if (worker) return worker;
+  worker = new Worker(new URL("./whisper.worker.ts", import.meta.url), { type: "module" });
+  worker.onmessage = (e: MessageEvent<Reply>) => {
+    const msg = e.data;
+    const job = pending.get(msg.id);
+    if (msg.type === "progress") {
+      files.set(msg.file, { loaded: msg.loaded, total: msg.total });
+      const sum = [...files.values()].reduce((a, f) => ({ loaded: a.loaded + f.loaded, total: a.total + f.total }), { loaded: 0, total: 0 });
+      job?.onProgress?.(sum);
+      listeners.forEach((l) => l(sum));
+      return;
+    }
+    pending.delete(msg.id);
+    if (msg.type === "error") job?.reject(new Error(msg.message));
+    else {
+      ready = true;
+      job?.resolve(msg);
+    }
+  };
+  return worker;
+}
+
+function send(body: Record<string, unknown>, transfer: Transferable[] = [], onProgress?: (p: DownloadProgress) => void) {
+  const id = nextId++;
+  return new Promise<Extract<Reply, { type: "done" }>>((resolve, reject) => {
+    pending.set(id, { resolve, reject, onProgress });
+    getWorker().postMessage({ id, ...body }, transfer);
+  });
+}
+
+export const speechModelReady = () => ready;
+
+/** Downloads the model if needed (about 250-400 MB the first time; cached after). */
+export async function loadSpeechModel(onProgress?: (p: DownloadProgress) => void): Promise<void> {
+  await send({ type: "load" }, [], onProgress);
+}
+
+export function onModelProgress(fn: (p: DownloadProgress) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/**
+ * Word-timed transcript of 16 kHz mono audio. Whisper gives up on stretches with
+ * long pauses (it dropped a key soundbite from a test package when fed
+ * 25-second pieces), so the audio goes in pieces of at most 15 seconds, trimmed
+ * to the speech. A piece that comes back with far fewer words than it has speech
+ * is split at its longest pause and transcribed again.
+ */
+export const MIN_WORDS_PER_VOICED_SECOND = 1.2;
+const MAX_SPLITS = 3;
+
+export async function transcribeWords(audio: Float32Array, env: EnvelopeData, onPiece?: (done: number, total: number) => void): Promise<Word[]> {
+  const duration = audio.length / SAMPLE_RATE;
+  const thr = speechThreshold(env, duration);
+  const queue: { a: number; b: number; depth: number }[] = speechSegments(env, duration, 15).map(([a, b]) => ({ a, b, depth: 0 }));
+  const words: Word[] = [];
+  while (queue.length) {
+    const piece = queue.shift()!;
+    const span = trimToSpeech(env, piece.a, piece.b, thr);
+    if (span) {
+      const [a, b] = span;
+      const slice = audio.slice(Math.floor(a * SAMPLE_RATE), Math.ceil(b * SAMPLE_RATE));
+      const r = await send({ type: "transcribe", audio: slice, words: true }, [slice.buffer]);
+      const got = (r.words ?? []).filter((w) => w.t + a < b + 0.2).map((w) => ({ t: Math.round((w.t + a) * 100) / 100, w: w.w }));
+      const voiced = voicedSeconds(env, a, b, thr);
+      if (got.length < MIN_WORDS_PER_VOICED_SECOND * voiced && piece.depth < MAX_SPLITS && b - a > 2) {
+        const mid = splitPoint(env, a, b, thr);
+        queue.unshift({ a: piece.a, b: mid, depth: piece.depth + 1 }, { a: mid, b: piece.b, depth: piece.depth + 1 });
+        continue;
+      }
+      words.push(...got);
+    }
+    onPiece?.(piece.b, duration); // seconds of audio done so far
+  }
+  // Second pass: any stretch of speech still without words gets transcribed on its own.
+  for (const [ga, gb] of missedSpeech(env, words, thr, duration)) {
+    // Give Whisper a little context either side, but keep only words inside the gap.
+    const a = Math.max(0, ga - 0.6);
+    const b = Math.min(duration, gb + 0.6);
+    const slice = audio.slice(Math.floor(a * SAMPLE_RATE), Math.ceil(b * SAMPLE_RATE));
+    const r = await send({ type: "transcribe", audio: slice, words: true }, [slice.buffer]);
+    for (const w of r.words ?? []) {
+      const t = Math.round((w.t + a) * 100) / 100;
+      if (t >= ga - 0.25 && t < gb && !words.some((x) => Math.abs(x.t - t) < 0.2)) words.push({ t, w: w.w });
+    }
+  }
+  onPiece?.(duration, duration);
+  return joinWordPieces(words.sort((x, y) => x.t - y.t));
+}
+
+/** Plain text, for the microphone buttons. */
+export async function transcribeText(audio: Float32Array, onProgress?: (p: DownloadProgress) => void): Promise<string> {
+  const copy = audio.slice();
+  const r = await send({ type: "transcribe", audio: copy, words: false }, [copy.buffer], onProgress);
+  return r.text ?? "";
+}

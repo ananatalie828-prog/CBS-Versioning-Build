@@ -1,9 +1,9 @@
 "use client";
-import { ArrowLeft, Check, Clipboard, LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Clipboard, LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
-import { SCRIPT_PLACEHOLDER } from "@/lib/pieces";
+import { EDIT_PIECES, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
 import type { ActionError } from "@/lib/types";
 import { cleanDraft } from "@/lib/draft-text";
 import type { PieceView } from "@/lib/view-models";
@@ -114,6 +114,24 @@ export function PieceScreen({ view, initialDraft, draftUrl = "/api/draft" }: { v
               ))}
             </p>
           )}
+        </section>
+      )}
+
+      {EDIT_PIECES.has(piece.id) && (
+        <section aria-labelledby="edit-entry" className="flex flex-col gap-3 rounded-2xl bg-surface p-4" data-testid="edit-entry">
+          <div className="flex gap-3">
+            <Clapperboard aria-hidden size={20} className="mt-0.5 shrink-0 text-blue-ink" />
+            <div>
+              <h2 id="edit-entry" className="text-lg font-semibold tracking-tight">
+                Cut it from the package
+              </h2>
+              <p className="text-sm text-ink-2">Already have the aired package? Edit plans a 9:16 reel from its soundbites and shots, then gives you a Premiere timeline and captions. Works best on a computer.</p>
+            </div>
+          </div>
+          <Link href="/edit" className={`${btn.base} ${btn.secondary} self-start`}>
+            Open Edit
+            <ArrowRight aria-hidden size={16} />
+          </Link>
         </section>
       )}
 

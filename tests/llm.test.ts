@@ -81,6 +81,26 @@ describe("Parley client", () => {
     const fetchImpl = vi.fn(async () => new Response("nope", { status: 401 }));
     await expect(completeJson({ system: "s", messages: [], schema: z.object({}), fetchImpl })).rejects.toThrow(/401/);
   });
+
+  it("passes image parts through and lets Edit use its own model", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "secret");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    vi.stubEnv("PARLEY_MODEL", "claude-haiku-4-5");
+    vi.stubEnv("PARLEY_EDIT_MODEL", "claude-sonnet-test");
+    const { editModel } = await import("@/lib/llm");
+    expect(editModel()).toBe("claude-sonnet-test");
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] })));
+    const parts = [
+      { type: "text" as const, text: "Shot s1-V01" },
+      { type: "image_url" as const, image_url: { url: "data:image/jpeg;base64,AAAA" } },
+    ];
+    await completeJson({ system: "s", messages: [{ role: "user", content: parts }], schema: z.object({ ok: z.boolean() }), model: editModel(), fetchImpl });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.model).toBe("claude-sonnet-test");
+    expect(body.messages[1].content).toEqual(parts);
+    vi.stubEnv("PARLEY_EDIT_MODEL", "");
+    expect(editModel()).toBe("claude-haiku-4-5");
+  });
 });
 
 describe("tone map (no AI on Chartbeat data)", () => {

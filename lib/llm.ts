@@ -20,10 +20,15 @@ export const aiConfigured = () => Boolean(process.env.PARLEY_API_KEY?.trim() && 
 
 const DEFAULT_MODEL = "claude-haiku-4-5";
 export const aiModel = () => process.env.PARLEY_MODEL?.trim() || DEFAULT_MODEL;
+/** Edit's planner can run on a stronger model than Write and Ask (PARLEY_EDIT_MODEL); otherwise it uses PARLEY_MODEL. */
+export const editModel = () => process.env.PARLEY_EDIT_MODEL?.trim() || aiModel();
+
+/** OpenAI-style content parts, for messages that carry images (Edit sends one small frame per shot). */
+export type LlmPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 export interface LlmMessage {
   role: "user" | "assistant";
-  content: string;
+  content: string | LlmPart[];
 }
 
 export class LlmError extends Error {}
@@ -49,26 +54,28 @@ export async function completeJson<T extends z.ZodType>(opts: {
   messages: LlmMessage[];
   schema: T;
   maxTokens?: number;
+  model?: string;
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<z.infer<T>> {
   return opts.schema.parse(extractJson(await chat({ ...opts, json: true })));
 }
 
-async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; fetchImpl?: typeof fetch; json: boolean }): Promise<string> {
+async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; model?: string; timeoutMs?: number; fetchImpl?: typeof fetch; json: boolean }): Promise<string> {
   if (!aiConfigured()) throw new LlmError("Parley is not configured");
   const base = process.env.PARLEY_BASE_URL!.trim().replace(/\/+$/, "");
   const res = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env.PARLEY_API_KEY!.trim()}` },
     body: JSON.stringify({
-      model: aiModel(),
+      model: opts.model ?? aiModel(),
       max_tokens: opts.maxTokens ?? 1500,
       temperature: 0.3,
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: opts.system }, ...opts.messages],
     }),
-    // Long scripts with many hooks take up to ~35s; leave headroom.
-    signal: AbortSignal.timeout(90_000),
+    // Long scripts with many hooks take up to ~35s; leave headroom. Edit plans with frames take longer.
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 90_000),
   });
   if (!res.ok) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const body = (await res.json()) as ChatCompletion;

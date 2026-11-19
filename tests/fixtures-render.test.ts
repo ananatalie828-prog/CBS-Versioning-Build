@@ -13,6 +13,7 @@ import { WriteScreen } from "@/components/WriteScreen";
 import { LearnScreen } from "@/components/LearnScreen";
 import { MoreScreen } from "@/components/MoreScreen";
 import { PieceScreen } from "@/components/PieceScreen";
+import { EditScreen } from "@/components/edit/EditScreen";
 
 const ok = async () => ({ ok: true as const });
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
@@ -40,12 +41,16 @@ describe("fixture states render", () => {
     expect(html).toContain("Copy prompt");
     expect(html).toContain('href="/version"');
     expect(html).not.toContain("Mark this piece done");
+    // Edit is offered on the vertical video piece only.
+    expect(html).toContain('data-testid="edit-entry"');
+    expect(html).toContain('href="/edit"');
     // Tools and platforms in the guidance are links to where you do the step.
     expect(html).toMatch(/<a [^>]*href="\/tools#tool-mimir"[^>]*>Mimir Editor/);
     expect(html).toMatch(/<a [^>]*href="https:\/\/www\.tiktok\.com\/upload"/);
     const captions = render(createElement(PieceScreen, { view: F.pieceCaptionsNoAi, initialDraft: F.pieceSampleDraft }));
     expect(captions).toContain("[CHECK: street name not in script]");
     expect(captions).toContain("A Dorchester neighborhood group");
+    expect(captions).not.toContain('data-testid="edit-entry"');
   });
 
   it("renders the rest", () => {
@@ -64,5 +69,16 @@ describe("fixture states render", () => {
     ]) {
       expect(render(el).length).toBeGreaterThan(50);
     }
+  });
+
+  it("Edit opens on the brief, with a mic on every text box, and says when AI isn't set up", () => {
+    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never }));
+    expect(html).toContain("Did the reporter record anything new for this reel?");
+    expect(html).toContain("Nothing new");
+    expect(html).toContain("On-camera recap");
+    expect(html).toContain("Suitable for Instagram Reels, TikTok and YouTube Shorts");
+    expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
+    expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
+    expect(render(createElement(EditScreen, { view: F.editDisabled, onPlan: ok as never, onRevise: ok as never }))).toContain("Edit isn&#x27;t set up yet");
   });
 });

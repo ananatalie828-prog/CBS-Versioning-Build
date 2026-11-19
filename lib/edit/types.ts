@@ -1,0 +1,159 @@
+/**
+ * Edit: turn a package (or clips, or a reporter's recap) into a vertical reel.
+ * The footage never leaves the journalist's browser. Only the transcript, a
+ * shot list and one small frame per shot go to the model, and only for the
+ * plan. Everything here is plain data shared by the browser and the server.
+ *
+ * Times are seconds in the source file unless a name says otherwise
+ * (reel_in / reel_out are seconds in the finished reel).
+ */
+
+export type AudioKind = "SOT" | "VO" | "CAM";
+export type SourceRole = "package" | "clip" | "recap" | "voiceover";
+export type ReporterRecording = "none" | "voiceover" | "recap_video";
+
+/** One footage file the journalist added, plus what they told us about the original it stands in for. */
+export interface SourceInfo {
+  id: string; // "s1", "s2", ...
+  role: SourceRole;
+  /** File name of the full-quality original on the edit machine (the XML points Premiere at it). */
+  originalName: string;
+  /** Optional folder of the original, e.g. /Volumes/News/Harbor Ferry. Without it Premiere asks where the file is. */
+  originalFolder: string;
+  width: number; // original frame size
+  height: number;
+  fps: number; // original frame rate, e.g. 29.97
+  duration: number; // seconds
+  hasVideo: boolean;
+  audioRate: number;
+  audioChannels: number;
+}
+
+export interface Word {
+  t: number; // start time, source seconds
+  w: string;
+}
+
+/** 20 ms loudness trace in dB, for snapping cuts and captions to real pauses. */
+export interface EnvelopeData {
+  t0: number;
+  step: number;
+  db: number[];
+}
+
+export interface Shot {
+  id: string; // "s1-V12"
+  sourceId: string;
+  start: number;
+  end: number;
+}
+
+/** What the browser learned about one source. Thumbnails stay in the browser; frames sent to the model are separate. */
+export interface SourceAnalysis {
+  sourceId: string;
+  words: Word[];
+  env: EnvelopeData;
+  shots: Shot[];
+}
+
+export interface Brief {
+  slug: string;
+  lengthS: number;
+  source: "package" | "clips";
+  reporter: ReporterRecording;
+  reporterName: string;
+  reporterWords: string; // optional script of the reporter's recording, as recorded
+  mustInclude: string;
+  mustAvoid: string;
+  direction: string;
+}
+
+export interface Trim {
+  kind: "um" | "pause";
+  src_at: number;
+  dur: number;
+}
+
+export interface PlanShot {
+  shot: string; // shot id, e.g. "s1-V12"
+  source: string;
+  src_in: number;
+  src_out: number;
+  label: string;
+  framing: string;
+  cx: number; // subject's horizontal center, fraction of source width (0..1)
+  cx_end: number | null; // set for a slow pan
+  zoom: number; // 1 = fill height; 1.12 = punch-in
+}
+
+export interface PlanAudio {
+  kind: AudioKind;
+  speaker: string;
+  text: string; // exact words, from the transcript
+  source: string;
+  src_in: number;
+  src_out: number;
+  verified: boolean; // the words were found in the transcript at these times
+}
+
+export interface Alternate {
+  kind: AudioKind;
+  speaker: string;
+  text: string;
+  source: string;
+  src_in: number;
+  src_out: number;
+  why_not: string;
+}
+
+export interface PlanBeat {
+  n: number;
+  reel_in: number;
+  reel_out: number;
+  audio: PlanAudio;
+  video: PlanShot[];
+  keep_pauses: boolean;
+  trims: Trim[];
+  note: string;
+  alternates: Alternate[];
+}
+
+export interface PlanName {
+  name: string;
+  who: string;
+  source: string; // where the spelling came from
+  beats: number[];
+  /** What the transcript says, when Whisper misheard the name ("pea body" for Peabody). */
+  heard_as: string | null;
+}
+
+export interface PlanCheck {
+  level: "ok" | "warn" | "info";
+  text: string;
+}
+
+export interface Feedback {
+  overall: string;
+  beats: { n: number; comment: string }[];
+  names: { name: string; corrected: string }[];
+}
+
+export interface Plan {
+  version: number;
+  target_s: number;
+  duration_s: number;
+  changed: string | null;
+  feedback: Feedback | null;
+  why: string[];
+  beats: PlanBeat[];
+  checks: PlanCheck[];
+  names: PlanName[];
+}
+
+export interface Caption {
+  in: number; // reel seconds
+  out: number;
+  text: string;
+}
+
+export const SEQUENCE = { width: 1080, height: 1920 } as const;
