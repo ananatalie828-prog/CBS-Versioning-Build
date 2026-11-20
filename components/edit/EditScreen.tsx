@@ -64,9 +64,20 @@ function finalize(plan: Plan, job: Job): Plan {
  * footage is read on this computer; only the transcript and small frames go to
  * the server, and only to draft or revise the plan.
  */
-export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan: (input: PlanInput) => Promise<PlanResult>; onRevise: (input: PlanInput, previous: Plan, feedback: Feedback) => Promise<PlanResult> }) {
+export function EditScreen({
+  view,
+  onPlan,
+  onRevise,
+  initialBrief,
+}: {
+  view: EditView;
+  onPlan: (input: PlanInput) => Promise<PlanResult>;
+  onRevise: (input: PlanInput, previous: Plan, feedback: Feedback) => Promise<PlanResult>;
+  /** Answers the hub already has for this story (its title, whether the reporter is on camera), so they aren't asked twice. */
+  initialBrief?: Partial<BriefState["brief"]>;
+}) {
   const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">("brief");
-  const [briefState, setBriefState] = useState<BriefState>(EMPTY);
+  const [briefState, setBriefState] = useState<BriefState>(() => ({ ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief } }));
   const [work, setWork] = useState<Work>({ step: "read", detail: "", pct: null });
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));

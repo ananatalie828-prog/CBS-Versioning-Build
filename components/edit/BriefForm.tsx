@@ -264,6 +264,13 @@ export function BriefForm({ initial, onSubmit, remaining }: { initial: BriefStat
           </div>
           {b.reporter === "voiceover" && <p className="text-xs text-ink-2">The reporter&apos;s voice runs over pictures from the footage, with a soundbite or two cut in.</p>}
           {b.reporter === "recap_video" && (
+            <div data-testid="edit-mimir-note">
+              <Notice tone="blue">
+                <b>Bring your on-camera footage from Mimir.</b> Your stand-up or selfie video is stored there. Download its proxy from Mimir and add it below.
+              </Notice>
+            </div>
+          )}
+          {b.reporter === "recap_video" && (
             <p className="text-xs text-ink-2">
               The reel opens on the reporter on camera. Their voice continues over pictures from the other clips, with a soundbite or two cut in. They come back on camera at transition points, and at the end only if they have a closing remark. The whole recap is used, with long pauses and ums taken out.
             </p>

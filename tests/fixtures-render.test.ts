@@ -81,4 +81,13 @@ describe("fixture states render", () => {
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
     expect(render(createElement(EditScreen, { view: F.editDisabled, onPlan: ok as never, onRevise: ok as never }))).toContain("Edit isn&#x27;t set up yet");
   });
+
+  it("Edit starts from what the story already answered: title as the slug, on camera asks for the Mimir footage", () => {
+    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialBrief: { slug: "Pumpkin regatta", reporter: "recap_video" } }));
+    expect(html).toContain('value="Pumpkin regatta"');
+    expect(html).toContain('data-testid="edit-mimir-note"');
+    expect(html).toContain("Bring your on-camera footage from Mimir.");
+    const plain = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never }));
+    expect(plain).not.toContain('data-testid="edit-mimir-note"');
+  });
 });

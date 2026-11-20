@@ -1,0 +1,30 @@
+"use client";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import type { ComponentProps } from "react";
+import { Loading } from "../Loading";
+import { Kicker } from "../ui";
+import { useCurrentStory } from "../useCurrentStory";
+import { EditScreen } from "./EditScreen";
+
+/**
+ * Edit for the story open on this device. The story lives in the browser, so it's
+ * read here: its title becomes the slug, and if the reporter said they'd be on
+ * camera, Edit starts on "On-camera recap" and asks for that footage from Mimir.
+ */
+export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initialBrief">) {
+  const { story, ready } = useCurrentStory();
+  if (!ready) return <Loading />;
+  const title = story?.title.trim() ?? "";
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Edit isn't in the nav: it opens from the Vertical video piece, so it links back there. */}
+      <Link href="/version/make/vertical_video" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+        <ArrowLeft aria-hidden size={16} />
+        Back to Vertical video
+      </Link>
+      {title && <Kicker tone="blue">{title}</Kicker>}
+      <EditScreen {...props} initialBrief={{ slug: title.slice(0, 120), ...(story?.onCamera ? { reporter: "recap_video" as const } : {}) }} />
+    </div>
+  );
+}

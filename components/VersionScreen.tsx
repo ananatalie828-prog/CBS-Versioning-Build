@@ -124,6 +124,11 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
                       </Choice>
                     ))}
                   </div>
+                  {q.key === "onCamera" && story.onCamera === true && (
+                    <p data-testid="oncamera-mimir-note" className="rounded-xl bg-blue-soft px-3.5 py-2.5 text-sm text-blue-ink">
+                      Great! Once you&apos;ve shot it, your stand-up or selfie video lives in Mimir. When you cut the vertical video in Edit, bring that clip over from Mimir.
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
