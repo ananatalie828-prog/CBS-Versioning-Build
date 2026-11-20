@@ -7,6 +7,7 @@ import { PLATFORM_LABEL } from "@/lib/messages";
 import { DETAIL_QUESTIONS, MAX_STORY_SCRIPT, newStoryInput, planFor, TOPICS, type StoryInput, type TopicId } from "@/lib/story-input";
 import { DestinationLink } from "./LinkedText";
 import { useCurrentStory } from "./useCurrentStory";
+import { VideoToScript } from "./VideoToScript";
 import { Loading } from "./Loading";
 import { btn, field, Kicker, Pill } from "./ui";
 
@@ -77,7 +78,7 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
             </div>
           </Question>
 
-          <Question n={3} label="Paste the script, or describe the story" hint="The approved script works best. It's filled in for you on every piece, so you only paste it once." htmlFor="story-script">
+          <Question n={3} label="Paste the script, or describe the story" hint="The approved script works best, or drop the aired video and we'll transcribe it. It's filled in for you on every piece, so you only paste it once." htmlFor="story-script">
             <textarea
               id="story-script"
               data-testid="story-script"
@@ -88,6 +89,7 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
               placeholder="Anchor lead, package and tag, or a few lines on what happened, who said what, and what's next."
               className={`${field} py-2`}
             />
+            <VideoToScript storyId={story.id} onScript={(text) => set({ script: (story.script.trim() ? `${story.script.trim()}\n\n${text}` : text).slice(0, MAX_STORY_SCRIPT) })} />
             <p className="text-xs text-ink-3">Approved or aired material only. No unaired plans or source names.</p>
           </Question>
 
