@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/messages";
 import type { ActionResult } from "@/lib/types";
 import type { EditView } from "@/lib/view-models";
 import { EmptyState, Notice, PageHeader } from "../ui";
-import { BriefForm, type BriefState } from "./BriefForm";
+import { BriefForm, newRow, type BriefState } from "./BriefForm";
 import { Delivery } from "./Delivery";
 import { PlanReview } from "./PlanReview";
 
@@ -69,15 +69,18 @@ export function EditScreen({
   onPlan,
   onRevise,
   initialBrief,
+  initialFiles,
 }: {
   view: EditView;
   onPlan: (input: PlanInput) => Promise<PlanResult>;
   onRevise: (input: PlanInput, previous: Plan, feedback: Feedback) => Promise<PlanResult>;
   /** Answers the hub already has for this story (its title, whether the reporter is on camera), so they aren't asked twice. */
   initialBrief?: Partial<BriefState["brief"]>;
+  /** The aired video already dropped on the story page, added as the package. */
+  initialFiles?: File[];
 }) {
   const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">("brief");
-  const [briefState, setBriefState] = useState<BriefState>(() => ({ ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief } }));
+  const [briefState, setBriefState] = useState<BriefState>(() => ({ ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) }));
   const [work, setWork] = useState<Work>({ step: "read", detail: "", pct: null });
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
