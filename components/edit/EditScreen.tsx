@@ -3,7 +3,7 @@ import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
 import { buildCut, type Cut } from "@/lib/edit/cut";
-import { decodeAudio, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
+import { checkFileSize, decodeAudio, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
 import { loadSpeechModel, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Caption, Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
@@ -106,6 +106,16 @@ export function EditScreen({
         ...s.rows.map((r, i) => ({ id: `s${i + 1}`, file: r.file, role: (s.brief.source === "package" ? "package" : "clip") as SourceInfo["role"], row: r })),
         ...(s.reporterFile ? [{ id: `s${s.rows.length + 1}`, file: s.reporterFile, role: (s.brief.reporter === "recap_video" ? "recap" : "voiceover") as SourceInfo["role"], row: null }] : []),
       ];
+      entries.forEach((e) => checkFileSize(e.file)); // before any work, not after the first file is read
+
+      // Start the model download now, so it runs while the footage is read instead of after.
+      let modelPct: number | null = 0;
+      const model = loadSpeechModel((p: DownloadProgress) => {
+        modelPct = p.total ? Math.round((p.loaded / p.total) * 100) : null;
+        setWork((wk) => (wk.step === "model" ? { ...wk, pct: modelPct } : wk));
+      });
+      model.catch(() => {}); // a failure is reported where it's awaited below
+
       const sources: SourceInfo[] = [];
       const audio = new Map<string, Float32Array>();
       const analyses = new Map<string, SourceAnalysis>();
@@ -132,8 +142,8 @@ export function EditScreen({
         analyses.set(e.id, { sourceId: e.id, words: [], env: envelopeOf(samples), shots: [] });
       }
 
-      setWork({ step: "model", detail: "About 250 MB, kept by the browser after the first time", pct: 0 });
-      await loadSpeechModel((p: DownloadProgress) => setWork((wk) => ({ ...wk, pct: p.total ? Math.round((p.loaded / p.total) * 100) : null })));
+      setWork({ step: "model", detail: "About 250 MB, kept by the browser after the first time", pct: modelPct });
+      await model;
 
       const thumbs: Record<string, string> = {};
       const words: Record<string, Word[]> = {};

@@ -17,7 +17,13 @@ function videoFor(file: File): { video: HTMLVideoElement; done: () => void } {
   video.playsInline = true;
   video.preload = "auto";
   video.src = url;
-  return { video, done: () => URL.revokeObjectURL(url) };
+  // Detach the source so the browser frees the decoder now, not whenever it collects the element.
+  const done = () => {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  };
+  return { video, done };
 }
 
 const once = (el: HTMLMediaElement, ok: string, timeoutMs = 20000) =>
@@ -47,18 +53,53 @@ export async function probe(file: File): Promise<Probe> {
   }
 }
 
-/** Decodes the soundtrack to 16 kHz mono (what Whisper and the loudness trace use). */
+/**
+ * The browser has to read a file whole to get at its sound, so a file this big
+ * would take that much memory at once (a camera original can be several GB and
+ * freeze the computer). Proxies are well under it.
+ */
+export const MAX_FILE_BYTES = 1.5e9;
+
+export function checkFileSize(file: File) {
+  if (file.size > MAX_FILE_BYTES)
+    throw new MediaError(`${file.name} is ${(file.size / 1e9).toFixed(1)} GB, too big to read in the browser. Use the proxy from Mimir, or export a 720p H.264 MP4, and try again.`);
+}
+
+/** Averages the channels into one (the same as the browser's own mix for mono and stereo). */
+function downmix(buf: AudioBuffer): Float32Array {
+  if (buf.numberOfChannels === 1) return buf.getChannelData(0);
+  const out = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const ch = buf.getChannelData(c);
+    for (let i = 0; i < out.length; i++) out[i] += ch[i];
+  }
+  const k = 1 / buf.numberOfChannels;
+  for (let i = 0; i < out.length; i++) out[i] *= k;
+  return out;
+}
+
+/**
+ * Decodes the soundtrack to 16 kHz mono (what Whisper and the loudness trace use).
+ * The decoder resamples straight to 16 kHz, so the full-rate copy (three times
+ * bigger, per channel) is never made.
+ */
 export async function decodeAudio(file: File): Promise<{ samples: Float32Array; channels: number }> {
-  const buf = await file.arrayBuffer();
-  const ctx = new AudioContext();
+  checkFileSize(file);
+  let ctx: AudioContext;
+  try {
+    ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+  } catch {
+    ctx = new AudioContext(); // a browser that won't run at 16 kHz: resampled below instead
+  }
   let decoded: AudioBuffer;
   try {
-    decoded = await ctx.decodeAudioData(buf);
+    decoded = await ctx.decodeAudioData(await file.arrayBuffer());
   } catch {
     throw new MediaError(`Couldn't read the sound in ${file.name}. Export it as an H.264 MP4 with AAC audio.`);
   } finally {
     void ctx.close();
   }
+  if (decoded.sampleRate === SAMPLE_RATE) return { samples: downmix(decoded), channels: decoded.numberOfChannels };
   const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * SAMPLE_RATE), SAMPLE_RATE);
   const src = offline.createBufferSource();
   src.buffer = decoded;

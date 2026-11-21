@@ -1,7 +1,7 @@
 "use client";
 import { Film, LoaderCircle } from "lucide-react";
 import { useId, useState } from "react";
-import { decodeAudio, envelopeOf } from "@/lib/edit/browser/media";
+import { checkFileSize, decodeAudio, envelopeOf } from "@/lib/edit/browser/media";
 import { holdPackage } from "@/lib/edit/browser/handoff";
 import type { Word } from "@/lib/edit/types";
 
@@ -33,13 +33,19 @@ export function VideoToScript({ storyId, onScript }: { storyId: string; onScript
     if (!file) return setStatus({ kind: "error", text: "That isn't a video. Use an MP4 or MOV." });
     if (working) return;
     try {
+      checkFileSize(file);
       setStatus({ kind: "working", text: `Reading ${file.name}…` });
+      // Loaded only when a video is dropped, so the story page stays light. The
+      // model downloads while the video is read, not after.
+      const whisper = import("@/lib/edit/browser/whisper");
+      const model = whisper.then((w) =>
+        w.speechModelReady() ? undefined : w.loadSpeechModel((p) => p.total && setStatus({ kind: "working", text: `Loading the speech model, first time only (${Math.round((p.loaded / p.total) * 100)}%)…` })),
+      );
+      model.catch(() => {}); // a failure is reported where it's awaited below
       const { samples } = await decodeAudio(file);
       const env = envelopeOf(samples);
-      // Loaded only when a video is dropped, so the story page stays light.
-      const { loadSpeechModel, speechModelReady, transcribeWords } = await import("@/lib/edit/browser/whisper");
-      if (!speechModelReady())
-        await loadSpeechModel((p) => p.total && setStatus({ kind: "working", text: `Loading the speech model, first time only (${Math.round((p.loaded / p.total) * 100)}%)…` }));
+      const { transcribeWords } = await whisper;
+      await model;
       const words = await transcribeWords(samples, env, (done, total) =>
         setStatus({ kind: "working", text: `Transcribing… ${Math.min(100, Math.round((done / total) * 100))}%` }),
       );
