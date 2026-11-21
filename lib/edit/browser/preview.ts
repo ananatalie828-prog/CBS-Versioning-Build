@@ -59,7 +59,8 @@ export class PreviewPlayer {
         v.src = url;
         v.muted = muted;
         v.playsInline = true;
-        v.preload = "auto";
+        // Two elements per clip: buffering every file in full up front adds up fast. They load as they're cued.
+        v.preload = "metadata";
         v.crossOrigin = "anonymous";
         return v;
       };
