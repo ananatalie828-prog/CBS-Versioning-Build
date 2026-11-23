@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
+import { BookOpen, Clapperboard, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -14,6 +14,7 @@ interface NavItem {
 const HUB: NavItem[] = [
   { href: "/", label: "Home", icon: House, hint: "Version a story, or start from Chartbeat" },
   { href: "/write", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
+  { href: "/edit", label: "Editor", icon: Clapperboard, hint: "Cut the aired package into a vertical video" },
   { href: "/guide", label: "Guides", icon: BookOpen, hint: "Platform best practices and the field card" },
   { href: "/ask", label: "Ask", icon: MessageCircleQuestion, hint: "\"How do I…\" assistant" },
   { href: "/learn", label: "Learn", icon: GraduationCap, hint: "Prompting lessons" },
@@ -21,8 +22,9 @@ const HUB: NavItem[] = [
 const LINKED: NavItem[] = [{ href: "/tools", label: "Tools", icon: SquareArrowOutUpRight, hint: "Mimir, Scout, Premiere and more" }];
 
 // Phone: five tabs max; the rest live under More.
-const PHONE: NavItem[] = [HUB[0], HUB[1], HUB[2], HUB[3], { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
-const MORE_ROUTES = ["/more", "/learn", "/tools"];
+const hub = (href: string) => HUB.find((t) => t.href === href)!;
+const PHONE: NavItem[] = [hub("/"), hub("/write"), hub("/guide"), hub("/ask"), { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
+const MORE_ROUTES = ["/more", "/edit", "/learn", "/tools"];
 
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" || pathname.startsWith("/version") : pathname === href || pathname.startsWith(`${href}/`);
@@ -100,4 +102,4 @@ function BottomBar({ pathname }: { pathname: string }) {
   );
 }
 
-export const MORE_ITEMS = { hub: [HUB[4]], linked: LINKED };
+export const MORE_ITEMS = { hub: [hub("/edit"), hub("/learn")], linked: LINKED };

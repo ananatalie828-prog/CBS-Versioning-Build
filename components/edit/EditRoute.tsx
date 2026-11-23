@@ -21,11 +21,13 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   const pkg = heldPackage(story?.id);
   return (
     <div className="flex flex-col gap-4">
-      {/* Edit isn't in the nav: it opens from the Vertical video piece, so it links back there. */}
-      <Link href="/version/make/vertical_video" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
-        <ArrowLeft aria-hidden size={16} />
-        Back to Vertical video
-      </Link>
+      {/* Opened from a story's Vertical video piece, it links back there. From the nav with no story, there's nothing to go back to. */}
+      {story && (
+        <Link href="/version/make/vertical_video" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+          <ArrowLeft aria-hidden size={16} />
+          Back to Vertical video
+        </Link>
+      )}
       {title && <Kicker tone="blue">{title}</Kicker>}
       <EditScreen {...props} initialBrief={{ slug: title.slice(0, 120), ...(story?.onCamera ? { reporter: "recap_video" as const } : {}) }} initialFiles={pkg ? [pkg] : undefined} />
     </div>
