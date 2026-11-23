@@ -28,6 +28,7 @@ export function PlanReview({
   plans,
   thumbs,
   busy,
+  busyText = "",
   onSend,
   onApprove,
   remaining,
@@ -35,6 +36,8 @@ export function PlanReview({
   plans: Plan[];
   thumbs: Record<string, string>;
   busy: boolean;
+  /** Progress while a revision is drafted. */
+  busyText?: string;
   onSend: (fb: Feedback) => void;
   onApprove: () => void;
   remaining: number;
@@ -309,7 +312,7 @@ export function PlanReview({
                 className={`${btn.base} ${btn.primary} w-full`}
               >
                 {busy && <LoaderCircle aria-hidden size={18} className="animate-spin" />}
-                {changes ? "Send changes" : "Approve plan"}
+                {busy && busyText ? busyText : changes ? "Send changes" : "Approve plan"}
               </button>
               <p className="text-xs text-ink-2">
                 {changes

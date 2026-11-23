@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { completeJson, editModel, LlmError, type LlmPart } from "../llm";
+import { completeJson, editModel, extractJson, LlmError, streamText, type LlmPart } from "../llm";
 import { locate, VERIFIED_SCORE, wordEnd } from "./text";
 import type { Brief, Feedback, Plan, PlanBeat, PlanCheck, Shot, SourceInfo, Word } from "./types";
 
@@ -19,7 +19,7 @@ export interface PlanInput {
   brief: Brief;
   sources: SourceInfo[];
   words: Record<string, Word[]>;
-  shots: (Shot & { frame?: string })[];
+  shots: (Shot & { frame?: string; sameAs?: string })[];
 }
 
 export interface ReviseInput extends PlanInput {
@@ -160,6 +160,10 @@ function userContent(input: PlanInput, withFrames: boolean, extra: string): LlmP
   if (withFrames) {
     parts.push({ type: "text", text: "One frame from the middle of each shot follows." });
     for (const s of input.shots) {
+      if (s.sameAs) {
+        parts.push({ type: "text", text: `Frame of ${s.id}: same picture as ${s.sameAs}.` });
+        continue;
+      }
       if (!s.frame) continue;
       parts.push({ type: "text", text: `Frame of ${s.id}:` });
       parts.push({ type: "image_url", image_url: { url: s.frame } });
@@ -249,17 +253,30 @@ export function normalizePlan(raw: ModelPlan, input: PlanInput, version: number,
 
 const verifiedAll = (beats: PlanBeat[]) => beats.every((b) => b.audio.verified);
 
-async function ask(input: PlanInput, extra: string): Promise<{ raw: ModelPlan; framesSeen: boolean }> {
-  const call = (withFrames: boolean) =>
-    completeJson({
-      system: RULES,
-      messages: [{ role: "user", content: userContent(input, withFrames, extra) }],
-      schema: ModelPlan,
-      model: editModel(),
-      maxTokens: 24000, // the model thinks first, and thinking counts against this
-      timeoutMs: 240_000,
-    });
-  const anyFrames = input.shots.some((s) => s.frame);
+/** Called while the plan is written: how many beats have appeared so far. */
+export type PlanProgress = (beatsWritten: number) => void;
+
+async function ask(input: PlanInput, extra: string, onProgress?: PlanProgress): Promise<{ raw: ModelPlan; framesSeen: boolean }> {
+  const opts = (withFrames: boolean) => ({
+    system: RULES,
+    messages: [{ role: "user" as const, content: userContent(input, withFrames, extra) }],
+    model: editModel(),
+    maxTokens: 24000, // the model thinks first, and thinking counts against this
+    timeoutMs: 240_000,
+  });
+  const call = async (withFrames: boolean): Promise<ModelPlan> => {
+    if (!onProgress) return completeJson({ ...opts(withFrames), schema: ModelPlan });
+    // Streamed, so the page can say how far the plan has got.
+    let text = "";
+    let beats = 0;
+    for await (const chunk of streamText({ ...opts(withFrames), json: true })) {
+      text += chunk;
+      const n = text.match(/"alternates"\s*:/g)?.length ?? 0; // each beat ends with its alternates, so this counts finished beats
+      if (n !== beats) onProgress((beats = n));
+    }
+    return ModelPlan.parse(extractJson(text));
+  };
+  const anyFrames = input.shots.some((s) => s.frame || s.sameAs);
   try {
     return { raw: await call(anyFrames), framesSeen: anyFrames };
   } catch (err) {
@@ -269,12 +286,12 @@ async function ask(input: PlanInput, extra: string): Promise<{ raw: ModelPlan; f
   }
 }
 
-export async function draftPlan(input: PlanInput): Promise<Plan> {
-  const { raw, framesSeen } = await ask(input, "");
+export async function draftPlan(input: PlanInput, onProgress?: PlanProgress): Promise<Plan> {
+  const { raw, framesSeen } = await ask(input, "", onProgress);
   return normalizePlan(raw, input, 1, null, framesSeen);
 }
 
-export async function revisePlan(input: ReviseInput): Promise<Plan> {
+export async function revisePlan(input: ReviseInput, onProgress?: PlanProgress): Promise<Plan> {
   const prev = input.previous;
   const prevText = prev.beats
     .map((b) => `Beat ${b.n} (${b.audio.kind}, ${b.audio.speaker}, ${b.audio.source} ${fmt(b.audio.src_in)}-${fmt(b.audio.src_out)}${b.keep_pauses ? ", keep pauses" : ""}): "${b.audio.text}" | shots: ${b.video.map((v) => `${v.shot} ${fmt(v.src_in)}-${fmt(v.src_out)} cx ${v.cx}${v.cx_end != null ? `-${v.cx_end}` : ""} zoom ${v.zoom}`).join(", ")}`)
@@ -286,7 +303,7 @@ export async function revisePlan(input: ReviseInput): Promise<Plan> {
     fb.overall ? `Overall: ${fb.overall}` : "",
   ].filter(Boolean);
   const extra = `<previous_plan version="${prev.version}">\n${prevText}\n</previous_plan>\n<reviewer_notes>\n${notes.join("\n")}\n</reviewer_notes>\nRevise the plan to address every note. Keep what the notes don't mention. Return the full plan.`;
-  const { raw, framesSeen } = await ask(input, extra);
+  const { raw, framesSeen } = await ask(input, extra, onProgress);
   const plan = normalizePlan(raw, input, prev.version + 1, fb, framesSeen);
   // Spelling fixes apply to the captions and names list; the transcript words stay as heard.
   for (const n of fb.names) {

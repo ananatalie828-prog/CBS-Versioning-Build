@@ -5,11 +5,10 @@ import { CHAT_DAILY_LIMIT } from "@/lib/config";
 import { visitorId } from "@/lib/hub";
 import { aiConfigured } from "@/lib/llm";
 import { usedToday } from "@/lib/usage";
-import { planAction, reviseAction } from "./actions";
 
 async function Edit() {
   const used = usedToday(await visitorId());
-  return <EditRoute view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used }} onPlan={planAction} onRevise={reviseAction} />;
+  return <EditRoute view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used }} />;
 }
 
 export default function EditPage() {
@@ -20,5 +19,4 @@ export default function EditPage() {
   );
 }
 
-// Plans with frames can take a couple of minutes on a long package.
-export const maxDuration = 300;
+// The plan itself is drafted by /api/edit/plan, which streams its progress.

@@ -109,6 +109,24 @@ export async function decodeAudio(file: File): Promise<{ samples: Float32Array; 
   return { samples: mono.getChannelData(0), channels: decoded.numberOfChannels };
 }
 
+/**
+ * True when the soundtrack is silent (peak under -60 dB). A Mac screen
+ * recording of a broadcast has no sound unless "record audio" is turned on, and
+ * a silent file would otherwise run all the way to the plan and fail there.
+ */
+export function isSilent(samples: Float32Array): boolean {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += 4) {
+    const v = Math.abs(samples[i]);
+    if (v > peak) peak = v;
+    if (peak >= 0.001) return false;
+  }
+  return true;
+}
+
+export const silentMessage = (name: string) =>
+  `${name} has no sound. Screen recordings on a Mac don't record sound unless you turn it on, so download the video from Mimir (or wherever it aired) instead.`;
+
 export function envelopeOf(samples: Float32Array): EnvelopeData {
   return buildEnvelope(samples, SAMPLE_RATE);
 }
@@ -121,7 +139,7 @@ export const SHOT_FPS = 4;
  * comparing tiny grayscale frames. Tuned on a 3:46 test package against its
  * hand-checked shot list: 49 of 51 cuts found, 4 extra (F1 0.94).
  */
-export async function detectShots(file: File, sourceId: string, duration: number, onProgress: (f: number) => void): Promise<Shot[]> {
+export async function detectShots(file: File, sourceId: string, duration: number, onProgress: (f: number) => void, frameWidth = 256, quality = 0.6): Promise<FramedShot[]> {
   const { video, done } = videoFor(file);
   const W = 48;
   const H = 27;
@@ -129,9 +147,15 @@ export async function detectShots(file: File, sourceId: string, duration: number
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const samples: { t: number; g: Uint8Array }[] = [];
+  // The frames for the model and the thumbnails are taken on this same pass, so
+  // the video isn't stepped through a second time.
+  const big = document.createElement("canvas");
+  const bigCtx = big.getContext("2d")!;
+  const samples: { t: number; g: Uint8Array; jpeg: string }[] = [];
   try {
     await once(video, "loadeddata");
+    big.width = frameWidth;
+    big.height = Math.max(1, Math.round((frameWidth * video.videoHeight) / Math.max(1, video.videoWidth)));
     for (let t = 0.5 / SHOT_FPS; t < duration; t += 1 / SHOT_FPS) {
       video.currentTime = t;
       await once(video, "seeked");
@@ -139,13 +163,37 @@ export async function detectShots(file: File, sourceId: string, duration: number
       const px = ctx.getImageData(0, 0, W, H).data;
       const g = new Uint8Array(W * H);
       for (let i = 0; i < g.length; i++) g[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) | 0;
-      samples.push({ t, g });
+      bigCtx.drawImage(video, 0, 0, big.width, big.height);
+      samples.push({ t, g, jpeg: big.toDataURL("image/jpeg", quality) });
       onProgress(Math.min(1, t / duration));
     }
   } finally {
     done();
   }
-  return shotsFromSamples(samples, sourceId, duration);
+  return frameShots(shotsFromSamples(samples, sourceId, duration), samples);
+}
+
+export type FramedShot = Shot & { frame: string; sameAs?: string };
+
+/** Below this (mean absolute difference, 0-255) two frames are the same picture, e.g. the anchor shot coming back. */
+export const SAME_PICTURE = 6;
+
+/**
+ * Gives each shot the sampled frame nearest its middle. A shot that shows the
+ * same picture as an earlier one is marked sameAs, so the model isn't sent the
+ * same image twice.
+ */
+export function frameShots<S extends { t: number; g: Uint8Array; jpeg: string }>(shots: Shot[], samples: S[]): FramedShot[] {
+  const kept: { id: string; g: Uint8Array }[] = [];
+  return shots.flatMap((s) => {
+    const mid = (s.start + s.end) / 2;
+    let best: S | null = null;
+    for (const x of samples) if (!best || Math.abs(x.t - mid) < Math.abs(best.t - mid)) best = x;
+    if (!best) return [];
+    const twin = kept.find((k) => diff(k.g, best.g) < SAME_PICTURE);
+    if (!twin) kept.push({ id: s.id, g: best.g });
+    return [{ ...s, frame: best.jpeg, ...(twin ? { sameAs: twin.id } : {}) }];
+  });
 }
 
 const diff = (a: Uint8Array, b: Uint8Array) => {
