@@ -1,7 +1,7 @@
 "use client";
 import { Film, LoaderCircle } from "lucide-react";
 import { useId, useState } from "react";
-import { checkFileSize, decodeAudio, envelopeOf } from "@/lib/edit/browser/media";
+import { checkFileSize, decodeAudio, envelopeOf, isSilent, silentMessage } from "@/lib/edit/browser/media";
 import { holdPackage } from "@/lib/edit/browser/handoff";
 import type { Word } from "@/lib/edit/types";
 
@@ -32,6 +32,7 @@ export function VideoToScript({ storyId, onScript }: { storyId: string; onScript
     const file = Array.from(list ?? []).find(isVideo);
     if (!file) return setStatus({ kind: "error", text: "That isn't a video. Use an MP4 or MOV." });
     if (working) return;
+    let stopped = false; // once it stops (silent file, error), the download's progress mustn't overwrite the message
     try {
       checkFileSize(file);
       setStatus({ kind: "working", text: `Reading ${file.name}…` });
@@ -39,10 +40,11 @@ export function VideoToScript({ storyId, onScript }: { storyId: string; onScript
       // model downloads while the video is read, not after.
       const whisper = import("@/lib/edit/browser/whisper");
       const model = whisper.then((w) =>
-        w.speechModelReady() ? undefined : w.loadSpeechModel((p) => p.total && setStatus({ kind: "working", text: `Loading the speech model, first time only (${Math.round((p.loaded / p.total) * 100)}%)…` })),
+        w.speechModelReady() ? undefined : w.loadSpeechModel((p) => !stopped && p.total && setStatus({ kind: "working", text: `Loading the speech model, first time only (${Math.round((p.loaded / p.total) * 100)}%)…` })),
       );
       model.catch(() => {}); // a failure is reported where it's awaited below
       const { samples } = await decodeAudio(file);
+      if (isSilent(samples)) return ((stopped = true), setStatus({ kind: "error", text: silentMessage(file.name) }));
       const env = envelopeOf(samples);
       const { transcribeWords } = await whisper;
       await model;
@@ -51,10 +53,11 @@ export function VideoToScript({ storyId, onScript }: { storyId: string; onScript
       );
       const text = wordsToScript(words);
       if (!text) return setStatus({ kind: "error", text: "Couldn't hear any speech in that video." });
-      holdPackage(storyId, file);
+      holdPackage(storyId, file, words);
       onScript(text);
       setStatus({ kind: "done", text: `Transcribed ${file.name}. Check names and spellings, since the transcript is machine-made. Edit will start with this video as the package.` });
     } catch (err) {
+      stopped = true;
       setStatus({ kind: "error", text: err instanceof Error && err.message ? err.message : "Couldn't read that video. Export it as an H.264 MP4 and try again." });
     }
   }

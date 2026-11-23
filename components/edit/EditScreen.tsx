@@ -3,20 +3,20 @@ import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
 import { buildCut, type Cut } from "@/lib/edit/cut";
-import { checkFileSize, decodeAudio, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
-import { loadSpeechModel, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
+import { checkFileSize, decodeAudio, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
+import { heldWords } from "@/lib/edit/browser/handoff";
+import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browser/plan-client";
+import { loadSpeechModel, onModelProgress, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Caption, Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { errorMessage } from "@/lib/messages";
-import type { ActionResult } from "@/lib/types";
 import type { EditView } from "@/lib/view-models";
 import { EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
 import { Delivery } from "./Delivery";
 import { PlanReview } from "./PlanReview";
 
-type PlanResult = ActionResult<{ plan: Plan; remaining: number }>;
-type PlanInput = { brief: BriefState["brief"]; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string })[] };
+type PlanInput = { brief: BriefState["brief"]; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string; sameAs?: string })[] };
 
 const EMPTY: BriefState = {
   brief: { slug: "", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" },
@@ -66,14 +66,15 @@ function finalize(plan: Plan, job: Job): Plan {
  */
 export function EditScreen({
   view,
-  onPlan,
-  onRevise,
+  onPlan = requestPlan,
+  onRevise = requestRevision,
   initialBrief,
   initialFiles,
 }: {
   view: EditView;
-  onPlan: (input: PlanInput) => Promise<PlanResult>;
-  onRevise: (input: PlanInput, previous: Plan, feedback: Feedback) => Promise<PlanResult>;
+  /** Defaults to the streaming /api/edit/plan route; tests pass their own. */
+  onPlan?: (input: PlanInput, onBeats?: (n: number) => void) => Promise<PlanResult>;
+  onRevise?: (input: PlanInput, previous: Plan, feedback: Feedback, onBeats?: (n: number) => void) => Promise<PlanResult>;
   /** Answers the hub already has for this story (its title, whether the reporter is on camera), so they aren't asked twice. */
   initialBrief?: Partial<BriefState["brief"]>;
   /** The aired video already dropped on the story page, added as the package. */
@@ -86,8 +87,17 @@ export function EditScreen({
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [plans, setPlans] = useState<Plan[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyText, setBusyText] = useState("");
   const [delivery, setDelivery] = useState<{ version: number; at: Date; cut: Cut; captions: Caption[]; warnings: string[]; xml: string; srt: string } | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+
+  // Start fetching the speech model while the brief is filled in, so it's ready
+  // (or nearly) by the time the footage needs it. Skipped on data-saver connections.
+  useEffect(() => {
+    if (!view.enabled) return;
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!saveData) loadSpeechModel().catch(() => {}); // a failure resurfaces, with its message, when the job starts
+  }, [view.enabled]);
 
   // Footage and plans live only in this tab. Warn before closing it mid-job.
   useEffect(() => {
@@ -101,6 +111,7 @@ export function EditScreen({
     setBriefState(s);
     setError(null);
     setStage("working");
+    let stopProgress = () => {};
     try {
       const entries = [
         ...s.rows.map((r, i) => ({ id: `s${i + 1}`, file: r.file, role: (s.brief.source === "package" ? "package" : "clip") as SourceInfo["role"], row: r })),
@@ -108,12 +119,19 @@ export function EditScreen({
       ];
       entries.forEach((e) => checkFileSize(e.file)); // before any work, not after the first file is read
 
-      // Start the model download now, so it runs while the footage is read instead of after.
+      // The aired video dropped on the story page was already transcribed there.
+      const known = new Map(entries.map((e) => [e.id, heldWords(e.file)]));
+      const needModel = entries.some((e) => !known.get(e.id));
+
+      // Start (or join) the model download now, so it runs while the footage is read
+      // instead of after. Progress comes from whichever load started it (usually the
+      // one on page open).
       let modelPct: number | null = 0;
-      const model = loadSpeechModel((p: DownloadProgress) => {
+      stopProgress = onModelProgress((p: DownloadProgress) => {
         modelPct = p.total ? Math.round((p.loaded / p.total) * 100) : null;
         setWork((wk) => (wk.step === "model" ? { ...wk, pct: modelPct } : wk));
       });
+      const model = needModel ? loadSpeechModel() : Promise.resolve();
       model.catch(() => {}); // a failure is reported where it's awaited below
 
       const sources: SourceInfo[] = [];
@@ -124,6 +142,8 @@ export function EditScreen({
         const isVideo = e.role !== "voiceover";
         const pr = isVideo ? await probe(e.file) : null;
         const { samples, channels } = await decodeAudio(e.file);
+        // The package, a recap and a voiceover must have speech; B-roll clips may be silent.
+        if (e.role !== "clip" && isSilent(samples)) throw new MediaError(silentMessage(e.file.name));
         audio.set(e.id, samples);
         const [w, h] = (e.row?.res ?? `${pr?.width ?? 1920}x${pr?.height ?? 1080}`).split("x").map(Number);
         sources.push({
@@ -142,23 +162,31 @@ export function EditScreen({
         analyses.set(e.id, { sourceId: e.id, words: [], env: envelopeOf(samples), shots: [] });
       }
 
-      setWork({ step: "model", detail: "About 250 MB, kept by the browser after the first time", pct: modelPct });
-      await model;
+      if (entries.every((e) => isSilent(audio.get(e.id)!))) throw new MediaError(entries.length === 1 ? silentMessage(entries[0].file.name) : "None of these files has sound. Screen recordings on a Mac don't record sound unless you turn it on, so download the videos from Mimir instead.");
+
+      if (needModel) {
+        setWork({ step: "model", detail: "About 250 MB, kept by the browser after the first time", pct: modelPct });
+        await model;
+      }
+      stopProgress();
 
       const thumbs: Record<string, string> = {};
       const words: Record<string, Word[]> = {};
-      const shots: (Shot & { frame?: string })[] = [];
+      const shots: (Shot & { frame?: string; sameAs?: string })[] = [];
       for (const [k, e] of entries.entries()) {
         const src = sources[k];
-        let heard = 0;
+        const already = known.get(e.id);
+        let heard = already ? 1 : 0;
         let seen = src.hasVideo ? 0 : 1;
         const show = () => setWork({ step: "listen", detail: `${e.file.name} (${k + 1} of ${entries.length})`, pct: Math.round(((heard + seen) / 2) * 100) });
         show();
         const [w, found] = await Promise.all([
-          transcribeWords(audio.get(e.id)!, analyses.get(e.id)!.env, (d, t) => {
-            heard = t ? d / t : 1;
-            show();
-          }),
+          already
+            ? Promise.resolve(already)
+            : transcribeWords(audio.get(e.id)!, analyses.get(e.id)!.env, (d, t) => {
+                heard = t ? d / t : 1;
+                show();
+              }),
           src.hasVideo
             ? detectShots(e.file, e.id, src.duration, (f) => {
                 if (Math.round(f * 50) !== Math.round(seen * 50)) {
@@ -166,21 +194,24 @@ export function EditScreen({
                   show();
                 }
               })
-            : Promise.resolve([] as Shot[]),
+            : Promise.resolve([] as FramedShot[]),
         ]);
         words[e.id] = w;
-        const frames = found.length ? await grabFrames(e.file, found.map((x) => (x.start + x.end) / 2), 256, 0.6) : [];
-        found.forEach((x, i) => {
-          thumbs[x.id] = frames[i];
-          shots.push({ ...x, frame: frames[i] });
+        found.forEach(({ frame, sameAs, ...x }) => {
+          thumbs[x.id] = frame;
+          // A repeat of an earlier picture goes to the model as a pointer, not a second image.
+          shots.push(sameAs ? { ...x, sameAs } : { ...x, frame });
         });
         analyses.set(e.id, { ...analyses.get(e.id)!, words: w, shots: found });
       }
 
+      // Nothing to quote means nothing to plan: say so here instead of failing at the plan.
+      if (!Object.values(words).some((w) => w.length)) throw new MediaError("Couldn't hear any speech in the footage. Check that the video has its sound, then try again.");
+
       const input: PlanInput = { brief: s.brief, sources, words, shots };
       const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
-      setWork({ step: "plan", detail: "This can take a minute or two", pct: null });
-      const r = await onPlan(input);
+      setWork({ step: "plan", detail: "Claude thinks it through first, then writes the beats. Usually 1 to 3 minutes.", pct: null });
+      const r = await onPlan(input, (n) => setWork({ step: "plan", detail: `Writing the plan: ${n} beat${n === 1 ? "" : "s"} so far`, pct: null }));
       if (!r.ok) throw new Error(errorMessage(r));
       setRemaining(r.data.remaining);
       setWork({ step: "check", detail: "", pct: null });
@@ -191,6 +222,8 @@ export function EditScreen({
       console.error(err);
       setError(err instanceof MediaError ? err.message : err instanceof Error && err.message ? err.message : "Something went wrong. Try again.");
       setStage("brief");
+    } finally {
+      stopProgress();
     }
   }
 
@@ -198,8 +231,10 @@ export function EditScreen({
     if (!job) return;
     setBusy(true);
     setError(null);
-    const r = await onRevise(job.input, plans[plans.length - 1], feedback);
+    setBusyText("Claude is thinking it through…");
+    const r = await onRevise(job.input, plans[plans.length - 1], feedback, (n) => setBusyText(`Writing the new plan: ${n} beat${n === 1 ? "" : "s"} so far`));
     setBusy(false);
+    setBusyText("");
     if (!r.ok) return setError(errorMessage(r));
     setRemaining(r.data.remaining);
     setPlans((all) => [...all, finalize(r.data.plan, job)]);
@@ -294,7 +329,7 @@ export function EditScreen({
         </section>
       )}
 
-      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} onSend={send} onApprove={approve} remaining={remaining} />}
+      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={approve} remaining={remaining} />}
 
       {stage === "delivery" && delivery && job && (
         <Delivery

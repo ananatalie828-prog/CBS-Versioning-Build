@@ -90,20 +90,21 @@ async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: 
  * arrives for ~20s on a long draft), then the text comes in pieces. Throws
  * LlmTooLongError if it ran out of tokens before writing anything.
  */
-export async function* streamText(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; fetchImpl?: typeof fetch }): AsyncGenerator<string> {
+export async function* streamText(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; model?: string; timeoutMs?: number; json?: boolean; fetchImpl?: typeof fetch }): AsyncGenerator<string> {
   if (!aiConfigured()) throw new LlmError("Parley is not configured");
   const base = process.env.PARLEY_BASE_URL!.trim().replace(/\/+$/, "");
   const res = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env.PARLEY_API_KEY!.trim()}` },
     body: JSON.stringify({
-      model: aiModel(),
+      model: opts.model ?? aiModel(),
       max_tokens: opts.maxTokens ?? 1500,
       temperature: 0.3,
       stream: true,
+      ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: opts.system }, ...opts.messages],
     }),
-    signal: AbortSignal.timeout(110_000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 110_000),
   });
   if (!res.ok || !res.body) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const reader = res.body.getReader();
