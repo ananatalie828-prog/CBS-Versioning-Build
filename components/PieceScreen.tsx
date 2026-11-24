@@ -16,10 +16,25 @@ type Draft = { text: string; checks: string[] };
 type Phase = "idle" | "thinking" | "writing";
 
 /** One piece of media for one story: best practices, how to film it, and a prompt that drafts it. */
-export function PieceScreen({ view, initialDraft, draftUrl = "/api/draft" }: { view: PieceView; initialDraft?: Draft; draftUrl?: string }) {
+export function PieceScreen({
+  view,
+  initialDraft,
+  draftUrl = "/api/draft",
+  onSave,
+}: {
+  view: PieceView;
+  initialDraft?: Draft;
+  draftUrl?: string;
+  /** Called when the text in the box changes or a draft finishes, so the project can keep them. */
+  onSave?: (s: { input: string; draft: string }) => void;
+}) {
   const { piece } = view;
-  const [input, setInput] = useState(view.initialInput);
+  const [input, setInputState] = useState(view.initialInput);
   const [raw, setRaw] = useState(initialDraft?.text ?? "");
+  const setInput = (v: string) => {
+    setInputState(v);
+    onSave?.({ input: v, draft: raw });
+  };
   const [phase, setPhase] = useState<Phase>("idle");
   const draft: Draft | null = raw ? cleanDraft(raw) : null;
   const pending = phase !== "idle";
@@ -182,6 +197,7 @@ export function PieceScreen({ view, initialDraft, draftUrl = "/api/draft" }: { v
                     setPhase("writing");
                     setRaw(text);
                   }
+                  onSave?.({ input, draft: text });
                 } catch {
                   setError(errorMessage({ ok: false, error: "server_error" }));
                 } finally {

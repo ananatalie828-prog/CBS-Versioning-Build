@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { ChatScreen } from "@/components/ChatScreen";
+import { AskRoute } from "@/components/AskRoute";
 import { Loading } from "@/components/Loading";
 import { visitorId } from "@/lib/hub";
 import { usedToday } from "@/lib/usage";
@@ -11,7 +11,7 @@ const EXAMPLES = ["How long should a Reel be?", "How do I get vertical video fro
 
 async function Ask() {
   const used = usedToday(await visitorId());
-  return <ChatScreen view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used, examples: EXAMPLES }} onAsk={askAction} />;
+  return <AskRoute view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used, examples: EXAMPLES }} onAsk={askAction} />;
 }
 
 export default function AskPage() {

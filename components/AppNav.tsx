@@ -1,7 +1,8 @@
 "use client";
-import { BookOpen, Clapperboard, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Clapperboard, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useProjects } from "./ProjectProvider";
 
 interface NavItem {
   href: string;
@@ -12,7 +13,7 @@ interface NavItem {
 
 // Same tabs as the deck: green "built into the hub", blue "linked out".
 const HUB: NavItem[] = [
-  { href: "/", label: "Home", icon: House, hint: "Version a story, or start from Chartbeat" },
+  { href: "/home", label: "Home", icon: House, hint: "This project's story, or start from Chartbeat" },
   { href: "/write", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
   { href: "/edit", label: "Editor", icon: Clapperboard, hint: "Cut the aired package into a vertical video" },
   { href: "/guide", label: "Guides", icon: BookOpen, hint: "Platform best practices and the field card" },
@@ -23,14 +24,16 @@ const LINKED: NavItem[] = [{ href: "/tools", label: "Tools", icon: SquareArrowOu
 
 // Phone: five tabs max; the rest live under More.
 const hub = (href: string) => HUB.find((t) => t.href === href)!;
-const PHONE: NavItem[] = [hub("/"), hub("/write"), hub("/guide"), hub("/ask"), { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
+const PHONE: NavItem[] = [hub("/home"), hub("/write"), hub("/guide"), hub("/ask"), { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
 const MORE_ROUTES = ["/more", "/edit", "/learn", "/tools"];
 
 const isActive = (pathname: string, href: string) =>
-  href === "/" ? pathname === "/" || pathname.startsWith("/version") : pathname === href || pathname.startsWith(`${href}/`);
+  href === "/home" ? pathname === "/home" || pathname.startsWith("/version") : pathname === href || pathname.startsWith(`${href}/`);
 
 export function AppNav() {
   const pathname = usePathname();
+  // The project list is the front door: no project is open there yet, so no nav.
+  if (pathname === "/") return null;
   return (
     <>
       <Sidebar pathname={pathname} />
@@ -40,6 +43,7 @@ export function AppNav() {
 }
 
 function Sidebar({ pathname }: { pathname: string }) {
+  const { project } = useProjects();
   const item = (t: NavItem, tone: "green" | "blue") => {
     const active = isActive(pathname, t.href);
     const Icon = t.icon;
@@ -61,10 +65,13 @@ function Sidebar({ pathname }: { pathname: string }) {
   };
   return (
     <nav aria-label="Main" data-app-nav className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-bg px-4 py-6 lg:flex">
-      <Link href="/" className="px-3 text-xl font-bold tracking-tight">
-        MSJ Hub
+      <Link href="/home" className="px-3 text-xl font-bold tracking-tight break-words" data-testid="project-title">
+        MSJ Hub{project && <span className="font-semibold text-ink-2"> – {project.name}</span>}
       </Link>
-      <p className="px-3 text-xs text-ink-3">CBS Stations</p>
+      <Link href="/" className="mt-1 inline-flex min-h-9 items-center gap-1.5 self-start rounded-full px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft">
+        <ArrowLeftRight aria-hidden size={14} />
+        {project ? "Switch project" : "Pick a project"}
+      </Link>
 
       <p className="mt-8 px-3 text-[0.6875rem] font-bold tracking-[0.08em] text-green uppercase">In the hub</p>
       <ul className="mt-1 flex flex-col gap-0.5">{HUB.map((t) => item(t, "green"))}</ul>

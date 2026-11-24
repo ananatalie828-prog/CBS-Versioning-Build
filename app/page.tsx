@@ -1,17 +1,6 @@
-import { Suspense } from "react";
-import { HomeScreen } from "@/components/HomeScreen";
-import { Loading } from "@/components/Loading";
-import { buildHomeView } from "@/lib/feed";
-import { hubRepo } from "@/lib/hub";
+import { ProjectsScreen } from "@/components/ProjectsScreen";
 
-async function Home() {
-  return <HomeScreen view={await buildHomeView(await hubRepo())} />;
-}
-
-export default function HomePage() {
-  return (
-    <Suspense fallback={<Loading label="Loading today's stories…" />}>
-      <Home />
-    </Suspense>
-  );
+/** The front door: which project do you want to open? Projects live in the browser, so the list is drawn there. */
+export default function ProjectsPage() {
+  return <ProjectsScreen />;
 }

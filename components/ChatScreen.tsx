@@ -9,9 +9,15 @@ import { EmptyState, Notice, PageHeader } from "./ui";
 
 type Ask = (question: string, history: { role: "user" | "assistant"; text: string }[]) => Promise<ActionResult<{ message: ChatMessageVM; remaining: number }>>;
 
-/** The conversation lives only in this component; the server keeps none of it. */
-export function ChatScreen({ view, onAsk }: { view: ChatView; onAsk: Ask }) {
-  const [messages, setMessages] = useState<ChatMessageVM[]>([]);
+/** The server keeps none of the conversation; the open project keeps it on this device (`onMessages`). */
+export function ChatScreen({ view, onAsk, initialMessages = [], onMessages }: { view: ChatView; onAsk: Ask; initialMessages?: ChatMessageVM[]; onMessages?: (m: ChatMessageVM[]) => void }) {
+  const [messages, setMessagesState] = useState<ChatMessageVM[]>(initialMessages);
+  const setMessages = (f: (m: ChatMessageVM[]) => ChatMessageVM[]) =>
+    setMessagesState((m) => {
+      const next = f(m);
+      onMessages?.(next);
+      return next;
+    });
   const [draft, setDraft] = useState("");
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
