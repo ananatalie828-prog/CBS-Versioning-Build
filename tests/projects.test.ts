@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createProject,
   currentProject,
@@ -32,15 +32,22 @@ function memory(seed: Record<string, string> = {}) {
 }
 
 describe("projects on this device", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("creates, opens, renames and lists projects, most recent first", () => {
+    // Each step a moment apart, as in real use: in the same millisecond the rename ties with b's creation.
+    vi.useFakeTimers({ now: 1_700_000_000_000, toFake: ["Date"] });
+    const later = () => vi.advanceTimersByTime(1000);
     const s = memory();
     expect(listProjects(s)).toEqual([]);
     expect(currentProject(s)).toBeNull();
     const a = createProject(undefined, s);
+    later();
     expect(a.name).toBe(DEFAULT_PROJECT_NAME);
     expect(currentProject(s)?.id).toBe(a.id); // a new project is the open one
     const b = createProject("  News   article 5 ", s);
     expect(b.name).toBe("News article 5");
+    later();
     renameProject(a.id, "", s);
     expect(listProjects(s).find((p) => p.id === a.id)?.name).toBe(DEFAULT_PROJECT_NAME); // blank keeps a name
     renameProject(a.id, "Harbor ferry strike", s);
