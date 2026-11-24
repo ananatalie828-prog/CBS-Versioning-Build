@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { createElement } from "react";
 import * as F from "@/lib/fixtures/views";
-import { HomeScreen } from "@/components/HomeScreen";
+import { HomeScreen, ProjectHome } from "@/components/HomeScreen";
+import { ProjectList } from "@/components/ProjectsScreen";
+import { newStoryInput } from "@/lib/story-input";
+import type { ProjectProgress } from "@/lib/projects";
 import { VersionScreen } from "@/components/VersionScreen";
 import { ChatScreen } from "@/components/ChatScreen";
 import { GuideArticle, GuideIndex } from "@/components/Guide";
@@ -19,19 +22,45 @@ const ok = async () => ({ ok: true as const });
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
 
 describe("fixture states render", () => {
-  it("opens on 'What story are you versioning?' with Chartbeat's top stories below, no sign-in", () => {
-    const html = render(createElement(HomeScreen, { view: F.homeOk }));
+  const project = { id: "p1", name: "News article 5", createdAt: 0, updatedAt: Date.now() };
+  const progress = (patch: Partial<ProjectProgress> = {}): ProjectProgress => ({ story: newStoryInput({ id: "p1" }), started: false, piecesDrafted: 0, writeDrafts: 0, questions: 0, edit: null, ...patch });
+  const home = (view: typeof F.homeOk, p = progress(), fresh = false) => render(createElement(ProjectHome, { view, project, progress: p, fresh, onRename: () => {} }));
+
+  it("opens on the project list: pick a project or start a new one, no sign-in", () => {
+    const empty = render(createElement(ProjectList, { rows: [], onOpen: () => {}, onCreate: () => {}, onRemove: () => {} }));
+    expect(empty).toContain("Which project do you want to open?");
+    expect(empty).toContain('data-testid="new-project"');
+    expect(empty).toContain("No projects yet");
+    expect(empty).not.toMatch(/sign in|log in/i);
+    const story = newStoryInput({ id: "p1", title: "Neighbors push back on a cell tower", tone: "serious" });
+    const listed = render(createElement(ProjectList, { rows: [{ project, progress: progress({ story, started: true, piecesDrafted: 2, edit: { stage: "review", version: 2 } }) }], onOpen: () => {}, onCreate: () => {}, onRemove: () => {} }));
+    expect(listed).toContain("News article 5");
+    expect(listed).toContain("Neighbors push back on a cell tower");
+    expect(listed).toContain("2 piece drafts · Edit: plan v2");
+  });
+
+  it("a project's home asks 'What story are you versioning?' with Chartbeat's top stories below until the story starts", () => {
+    const html = home(F.homeOk);
+    expect(html).toContain("News article 5");
     expect(html).toContain("What story are you versioning?");
-    expect(html).toContain('href="/version?new=1"');
+    expect(html).toContain('href="/version"');
     expect(html).toContain(`href="/version?from=${F.homeOk.chartbeat[0].id}"`);
     expect(html.match(/data-testid="chartbeat-story"/g)).toHaveLength(F.homeOk.chartbeat.length);
-    expect(html).not.toMatch(/sign in|log in/i);
-    expect(render(createElement(HomeScreen, { view: F.homeStale }))).toContain("more than 30 minutes old");
-    expect(render(createElement(HomeScreen, { view: F.homeNoData }))).toContain("No Chartbeat data yet");
+    expect(home(F.homeStale)).toContain("more than 30 minutes old");
+    expect(home(F.homeNoData)).toContain("No Chartbeat data yet");
+    // Once started, it's the story to continue and the rest of the project's work.
+    const started = home(F.homeOk, progress({ story: newStoryInput({ id: "p1", title: "Pumpkin regatta" }), started: true, writeDrafts: 3 }));
+    expect(started).toContain("Continue the story");
+    expect(started).toContain("3 drafts saved");
+    expect(started).not.toContain('data-testid="chartbeat-story"');
+    // A new project starts by asking for its name.
+    expect(home(F.homeOk, progress(), true)).toContain("Name this project");
+    // Without a project open (or before the browser is read), it waits.
+    expect(render(createElement(HomeScreen, { view: F.homeOk }))).toContain('data-testid="loading"');
   });
 
   it("the story page waits for this device's saved answers before drawing (no flash of an empty form)", () => {
-    expect(render(createElement(VersionScreen, { seed: F.storyChartbeat, fresh: false }))).toContain('data-testid="loading"');
+    expect(render(createElement(VersionScreen, { seed: F.storyChartbeat }))).toContain('data-testid="loading"');
   });
 
   it("renders a piece with best practices, filming steps and the prompt, script pre-filled", () => {

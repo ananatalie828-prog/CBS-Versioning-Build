@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/Loading";
-import { WriteScreen } from "@/components/WriteScreen";
+import { WriteRoute } from "@/components/WriteRoute";
 import { MAX_SCRIPT_CHARS, aiConfigured } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
 import { usedToday } from "@/lib/usage";
@@ -10,7 +10,7 @@ import { versionAction } from "./actions";
 async function Write() {
   const used = usedToday(await visitorId());
   return (
-    <WriteScreen
+    <WriteRoute
       view={{ enabled: aiConfigured(), limit: CHAT_DAILY_LIMIT, usedToday: used, maxChars: MAX_SCRIPT_CHARS, defaultPlatforms: ["facebook", "youtube_shorts", "instagram"] }}
       onVersion={versionAction}
     />

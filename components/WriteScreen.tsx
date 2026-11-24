@@ -1,6 +1,6 @@
 "use client";
 import { Check, Copy, LoaderCircle, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
@@ -10,12 +10,47 @@ type Version = (script: string, platforms: Platform[], tone: Tone | null) => Pro
 
 const MONETIZED: Platform[] = ["facebook", "youtube"];
 
-/** Approved script in, per-platform drafts out. Nothing is stored; the journalist edits and posts. */
-export function WriteScreen({ view, onVersion, initialDrafts = [] }: { view: WriteView; onVersion: Version; initialDrafts?: PlatformDraftVM[] }) {
-  const [script, setScript] = useState("");
-  const [platforms, setPlatforms] = useState<Platform[]>(view.defaultPlatforms);
-  const [tone, setTone] = useState<Tone | null>(null);
-  const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initialDrafts);
+export interface WriteState {
+  script: string;
+  platforms: Platform[];
+  tone: Tone | null;
+  drafts: PlatformDraftVM[];
+}
+
+/**
+ * Approved script in, per-platform drafts out. The server stores nothing; the
+ * open project keeps the script and drafts on this device (`onSave`), and the
+ * journalist edits and posts.
+ */
+export function WriteScreen({
+  view,
+  onVersion,
+  initialDrafts = [],
+  initial,
+  onSave,
+}: {
+  view: WriteView;
+  onVersion: Version;
+  initialDrafts?: PlatformDraftVM[];
+  initial?: Partial<WriteState>;
+  onSave?: (s: WriteState) => void;
+}) {
+  const [script, setScript] = useState(initial?.script ?? "");
+  const [platforms, setPlatforms] = useState<Platform[]>(initial?.platforms ?? view.defaultPlatforms);
+  const [tone, setTone] = useState<Tone | null>(initial?.tone ?? null);
+  const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initial?.drafts ?? initialDrafts);
+  const save = useRef(onSave);
+  useEffect(() => {
+    save.current = onSave;
+  });
+  // Saved only once something changes, so just opening Write doesn't pin today's script to it.
+  const last = useRef(JSON.stringify({ script, platforms, tone, drafts }));
+  useEffect(() => {
+    const json = JSON.stringify({ script, platforms, tone, drafts });
+    if (json === last.current) return;
+    last.current = json;
+    save.current?.({ script, platforms, tone, drafts });
+  }, [script, platforms, tone, drafts]);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();

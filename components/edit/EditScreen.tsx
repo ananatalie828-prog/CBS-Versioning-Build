@@ -1,22 +1,21 @@
 "use client";
-import { Check, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Check, LoaderCircle, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
-import { buildCut, type Cut } from "@/lib/edit/cut";
+import { buildCut } from "@/lib/edit/cut";
 import { checkFileSize, decodeAudio, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
 import { heldWords } from "@/lib/edit/browser/handoff";
 import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browser/plan-client";
+import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/browser/session-store";
 import { loadSpeechModel, onModelProgress, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
-import type { Caption, Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import type { Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { errorMessage } from "@/lib/messages";
 import type { EditView } from "@/lib/view-models";
-import { EmptyState, Notice, PageHeader } from "../ui";
+import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
 import { Delivery } from "./Delivery";
 import { PlanReview } from "./PlanReview";
-
-type PlanInput = { brief: BriefState["brief"]; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string; sameAs?: string })[] };
 
 const EMPTY: BriefState = {
   brief: { slug: "", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" },
@@ -40,15 +39,6 @@ interface Work {
   pct: number | null;
 }
 
-/** Everything learned from the footage. Kept in this tab only. */
-interface Job {
-  input: PlanInput;
-  analyses: Map<string, SourceAnalysis>;
-  sources: Map<string, SourceInfo>;
-  files: Map<string, File>;
-  thumbs: Record<string, string>;
-}
-
 /** Lays a plan over the real audio: exact times, long pauses and ums taken out. */
 function finalize(plan: Plan, job: Job): Plan {
   const cut = buildCut(plan.beats, job.analyses, job.sources);
@@ -70,6 +60,8 @@ export function EditScreen({
   onRevise = requestRevision,
   initialBrief,
   initialFiles,
+  initialSession,
+  onSession,
 }: {
   view: EditView;
   /** Defaults to the streaming /api/edit/plan route; tests pass their own. */
@@ -79,17 +71,44 @@ export function EditScreen({
   initialBrief?: Partial<BriefState["brief"]>;
   /** The aired video already dropped on the story page, added as the package. */
   initialFiles?: File[];
+  /** Where this project's Edit got to last time. Takes the place of initialBrief and initialFiles. */
+  initialSession?: EditSession | null;
+  /** Called at each step (and as the brief is filled in), so the project can keep it. */
+  onSession?: (s: EditSession) => void;
 }) {
-  const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">("brief");
-  const [briefState, setBriefState] = useState<BriefState>(() => ({ ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) }));
+  const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">(initialSession?.stage ?? "brief");
+  const [briefState, setBriefState] = useState<BriefState>(() => initialSession?.brief ?? { ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) });
   const [work, setWork] = useState<Work>({ step: "read", detail: "", pct: null });
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<Plan[]>(initialSession?.plans ?? []);
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState("");
-  const [delivery, setDelivery] = useState<{ version: number; at: Date; cut: Cut; captions: Caption[]; warnings: string[]; xml: string; srt: string } | null>(null);
-  const [job, setJob] = useState<Job | null>(null);
+  const [delivery, setDelivery] = useState<EditDelivery | null>(initialSession?.delivery ?? null);
+  const [job, setJob] = useState<Job | null>(initialSession?.job ?? null);
+
+  const save = useRef(onSession);
+  useEffect(() => {
+    save.current = onSession;
+  });
+  const persist = (s: EditSession) => save.current?.(s);
+  // The brief is saved as it's typed, a moment after the last change (or straight away on leaving the page).
+  const briefTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingBrief = useRef<BriefState | null>(null);
+  const flushBrief = () => {
+    if (briefTimer.current) clearTimeout(briefTimer.current);
+    briefTimer.current = null;
+    const b = pendingBrief.current;
+    pendingBrief.current = null;
+    if (b) persist({ stage: "brief", brief: b, job: null, plans: [], delivery: null });
+  };
+  const briefChanged = (b: BriefState) => {
+    pendingBrief.current = b;
+    if (briefTimer.current) clearTimeout(briefTimer.current);
+    briefTimer.current = setTimeout(flushBrief, 400);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => flushBrief, []);
 
   // Start fetching the speech model while the brief is filled in, so it's ready
   // (or nearly) by the time the footage needs it. Skipped on data-saver connections.
@@ -99,15 +118,18 @@ export function EditScreen({
     if (!saveData) loadSpeechModel().catch(() => {}); // a failure resurfaces, with its message, when the job starts
   }, [view.enabled]);
 
-  // Footage and plans live only in this tab. Warn before closing it mid-job.
+  // Plans and files are kept with the project, but reading the footage isn't. Warn before closing the tab mid-read.
   useEffect(() => {
-    if (stage === "brief") return;
+    if (stage !== "working") return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [stage]);
 
   async function start(s: BriefState) {
+    pendingBrief.current = null;
+    flushBrief();
+    persist({ stage: "brief", brief: s, job: null, plans: [], delivery: null });
     setBriefState(s);
     setError(null);
     setStage("working");
@@ -215,9 +237,11 @@ export function EditScreen({
       if (!r.ok) throw new Error(errorMessage(r));
       setRemaining(r.data.remaining);
       setWork({ step: "check", detail: "", pct: null });
+      const first = [finalize(r.data.plan, next)];
       setJob(next);
-      setPlans([finalize(r.data.plan, next)]);
+      setPlans(first);
       setStage("review");
+      persist({ stage: "review", brief: s, job: next, plans: first, delivery: null });
     } catch (err) {
       console.error(err);
       setError(err instanceof MediaError ? err.message : err instanceof Error && err.message ? err.message : "Something went wrong. Try again.");
@@ -237,7 +261,9 @@ export function EditScreen({
     setBusyText("");
     if (!r.ok) return setError(errorMessage(r));
     setRemaining(r.data.remaining);
-    setPlans((all) => [...all, finalize(r.data.plan, job)]);
+    const all = [...plans, finalize(r.data.plan, job)];
+    setPlans(all);
+    persist({ stage: "review", brief: briefState, job, plans: all, delivery: null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -251,8 +277,22 @@ export function EditScreen({
     const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];
     const { captions, warnings } = buildCaptions(plan.beats, cut, c.analyses, fps, corrected);
     const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions });
-    setDelivery({ version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) });
+    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) };
+    setDelivery(d);
     setStage("delivery");
+    persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d });
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Back to the brief, footage kept, for a different cut. The plans and files for this one are cleared. */
+  function startOver() {
+    if (!window.confirm("Start a new cut? This plan and its files are cleared from the project. The footage stays in the brief.")) return;
+    setJob(null);
+    setPlans([]);
+    setDelivery(null);
+    setError(null);
+    setStage("brief");
+    persist({ stage: "brief", brief: briefState, job: null, plans: [], delivery: null });
     window.scrollTo({ top: 0 });
   }
 
@@ -275,6 +315,7 @@ export function EditScreen({
   return (
     <div className="flex flex-col gap-6" {...(stage === "review" || stage === "delivery" ? { "data-wide": true } : {})}>
       {header}
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <ol className="flex flex-wrap gap-2 text-sm" aria-label="Steps">
         {(
           [
@@ -294,6 +335,13 @@ export function EditScreen({
           );
         })}
       </ol>
+        {(stage === "review" || stage === "delivery") && (
+          <button type="button" onClick={startOver} disabled={busy} data-testid="edit-start-over" className={`${btn.base} ${btn.ghost} min-h-9 text-sm`}>
+            <RotateCcw aria-hidden size={14} />
+            Start a new cut
+          </button>
+        )}
+      </div>
 
       {error && (
         <Notice tone="red" role="alert">
@@ -301,7 +349,7 @@ export function EditScreen({
         </Notice>
       )}
 
-      {stage === "brief" && <BriefForm initial={briefState} onSubmit={start} remaining={remaining} />}
+      {stage === "brief" && <BriefForm initial={briefState} onSubmit={start} onChange={briefChanged} remaining={remaining} />}
 
       {stage === "working" && (
         <section aria-live="polite" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="edit-working">

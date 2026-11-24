@@ -1,6 +1,6 @@
 "use client";
 import { Check, FileVideo, Info, Upload, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Brief } from "@/lib/edit/types";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
@@ -47,11 +47,21 @@ export interface BriefState {
   originalFolder: string;
 }
 
-export function BriefForm({ initial, onSubmit, remaining }: { initial: BriefState; onSubmit: (s: BriefState) => void; remaining: number }) {
+export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial: BriefState; onSubmit: (s: BriefState) => void; onChange?: (s: BriefState) => void; remaining: number }) {
   const [b, setB] = useState<Brief>(initial.brief);
   const [rows, setRows] = useState<FileRow[]>(initial.rows);
   const [reporterFile, setReporterFile] = useState<File | null>(initial.reporterFile);
   const [folder, setFolder] = useState(initial.originalFolder);
+  // Reports every change after the first render, so the project keeps a half-filled brief.
+  const report = useRef(onChange);
+  useEffect(() => {
+    report.current = onChange;
+  });
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) return void (mounted.current = true);
+    report.current?.({ brief: b, rows, reporterFile, originalFolder: folder });
+  }, [b, rows, reporterFile, folder]);
   const [xmlNote, setXmlNote] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [over, setOver] = useState(false);

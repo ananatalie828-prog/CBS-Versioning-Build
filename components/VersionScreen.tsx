@@ -1,30 +1,28 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, ExternalLink, PenLine, Plus, Video } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ExternalLink, PenLine, Video } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { PLATFORM_LABEL } from "@/lib/messages";
-import { DETAIL_QUESTIONS, MAX_STORY_SCRIPT, newStoryInput, planFor, TOPICS, type StoryInput, type TopicId } from "@/lib/story-input";
+import { storyStarted } from "@/lib/projects";
+import { DETAIL_QUESTIONS, MAX_STORY_SCRIPT, planFor, TOPICS, type StoryInput, type TopicId } from "@/lib/story-input";
 import { DestinationLink } from "./LinkedText";
+import { NoProject } from "./ProjectProvider";
 import { useCurrentStory } from "./useCurrentStory";
 import { VideoToScript } from "./VideoToScript";
 import { Loading } from "./Loading";
-import { btn, field, Kicker, Pill } from "./ui";
+import { field, Kicker, Pill } from "./ui";
 
 /**
  * "What story are you versioning?" The MSJ answers a few questions and the plan
  * (where it posts, what to make) updates as they go. A Chartbeat story arrives
  * as `seed` with its headline, tone and topics already filled in.
  */
-export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput | null; fresh: boolean; openId?: string | null }) {
-  const { story, ready, update } = useCurrentStory((current, all) => {
-    // A Chartbeat pick reopens the story already started from it, if any.
-    if (seed) return all.find((s) => s.chartbeatId === seed.chartbeatId) ?? seed;
-    if (openId) return all.find((s) => s.id === openId) ?? current ?? newStoryInput();
-    if (fresh || !current) return newStoryInput();
-    return current;
-  });
+export function VersionScreen({ seed }: { seed: StoryInput | null }) {
+  // A Chartbeat pick fills the project's story if nothing's been entered yet; it never overwrites one.
+  const { story, ready, missing, update } = useCurrentStory((saved) => (seed && !storyStarted(saved) ? { ...seed, id: saved.id } : saved));
 
+  if (missing) return <NoProject />;
   if (!ready || !story) return <Loading />;
   const set = (patch: Partial<StoryInput>) => update({ ...story, ...patch });
   const plan = planFor(story);
@@ -32,7 +30,7 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
 
   return (
     <div data-wide className="flex flex-col gap-6">
-      <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+      <Link href="/home" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
         <ArrowLeft aria-hidden size={16} />
         Home
       </Link>
@@ -49,7 +47,7 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
               )}
             </div>
             <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">What story are you versioning?</h1>
-            <p className="text-ink-2">Your answers stay on this device. The plan updates as you go.</p>
+            <p className="text-ink-2">Your answers are saved to this project, on this device. The plan updates as you go.</p>
             <a href="#plan-h" className="text-sm font-semibold text-blue-ink lg:hidden">
               See your plan ↓
             </a>
@@ -136,11 +134,7 @@ export function VersionScreen({ seed, fresh, openId = null }: { seed: StoryInput
             </ul>
           </Question>
 
-          <button type="button" onClick={() => update(newStoryInput())} className={`${btn.base} ${btn.ghost} self-start`}>
-            <Plus aria-hidden size={16} />
-            Start another story
-          </button>
-          <p className="-mt-5 text-xs text-ink-3">This one is saved. Pick it up again from Home.</p>
+          <p className="text-xs text-ink-3">Saved to this project as you go. Switch projects any time and pick it up again.</p>
         </form>
 
         <aside aria-labelledby="plan-h" data-testid="plan" className={`flex scroll-mt-4 flex-col gap-6 rounded-3xl bg-surface p-5 lg:sticky lg:top-6 ${story.source === "chartbeat" ? "order-first lg:order-none" : ""}`}>
