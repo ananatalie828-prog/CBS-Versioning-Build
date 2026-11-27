@@ -1,12 +1,19 @@
 import { Envelope } from "./envelope";
-import { FILLER, locate, norm, wordEnd } from "./text";
-import type { PlanBeat, PlanShot, SourceAnalysis, SourceInfo, Trim } from "./types";
+import { paceOf, type Pace } from "../station-taste";
+import { FILLER, locate, norm, tokens, wordEnd } from "./text";
+import type { PlanBeat, PlanShot, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
 
 /**
  * Turns a plan into exact cuts. The model picks lines and shots; this code
  * decides the frames: it snaps each line to the pauses around it, takes out
  * long pauses and ums, and lays the pictures over the trimmed audio. A cut
  * inside a shot of someone talking gets a punch-in so it doesn't jump.
+ *
+ * Pace, cut timing and gaps follow b-roll-finder by Louise de Sadeleer (MIT):
+ * no shot under the readable minimum except in one quick montage, each shot
+ * lands just after its cue word, and a face that would flash briefly between
+ * two cutaways is covered by the first. The numbers come from the station's
+ * style profile (lib/station-taste.ts).
  */
 
 export const PAUSE_MAX = 0.5; // pauses longer than this are shortened...
@@ -32,6 +39,10 @@ export interface VideoClip {
   cx: number;
   cx_end: number | null;
   zoom: number;
+  /** The speaker's own picture under their own words (not b-roll). */
+  face: boolean;
+  /** The first picture of a soundbite or on-camera beat: always shows who is talking. */
+  opens: boolean;
 }
 
 export interface BeatCut {
@@ -148,9 +159,11 @@ const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
  * Builds the whole cut. Beats play end to end. Within a beat the planned shots
  * share the trimmed audio's length in proportion to their planned lengths.
  */
-export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>): Cut {
+export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>, pace: Pace = paceOf()): Cut {
   const out: Cut = { beats: [], audio: [], video: [], duration: 0 };
   let reel = 0;
+  // One quick montage per reel at most: the first beat that plans 3 or more shots under the minimum.
+  const montageBeat = pace.montage ? beats.find((b) => b.video.filter((v) => v.src_out - v.src_in < pace.minShot).length >= 3)?.n : undefined;
   for (const beat of beats) {
     const an = analyses.get(beat.audio.source);
     const [a, b] = snapLine(beat, an);
@@ -164,17 +177,16 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
       pos += e - s;
     }
 
-    const shots = beat.video.length ? beat.video : [];
-    const planned = shots.map((s) => Math.max(0.2, s.src_out - s.src_in));
-    const P = planned.reduce((x, y) => x + y, 0) || 1;
-    let tau = 0;
-    shots.forEach((shot, j) => {
-      const w = j === shots.length - 1 ? D - tau : (planned[j] / P) * D;
-      const r0 = tau;
-      const r1 = tau + w;
-      tau = r1;
+    const minShot = beat.n === montageBeat ? MONTAGE_MIN : pace.minShot;
+    const spans = shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot);
+    let first = true;
+    spans.forEach(({ shot, r0, r1 }) => {
+      const w = r1 - r0;
       const srcDur = sources.get(shot.source)?.duration ?? Infinity;
       const panAt = (f: number) => (shot.cx_end == null ? shot.cx : lerp(shot.cx, shot.cx_end, f));
+      const face = beat.audio.kind !== "VO" && isSync(shot, beat);
+      const opens = first && beat.audio.kind !== "VO";
+      first = false;
       if (isSync(shot, beat)) {
         // Follow the audio, and punch in or out at every cut so the face doesn't jump.
         let zoom = shot.zoom;
@@ -196,6 +208,8 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
             cx: panAt(f0),
             cx_end: shot.cx_end == null ? null : panAt(f1),
             zoom,
+            face,
+            opens: opens && x === r0,
           });
           if (y < r1 - 1e-6) zoom = zoom > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN);
           x = y;
@@ -203,12 +217,96 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
       } else {
         let srcIn = shot.src_in;
         if (srcIn + w > srcDur) srcIn = Math.max(0, srcDur - w);
-        out.video.push({ beat: beat.n, label: shot.label, source: shot.source, src_in: round3(srcIn), reel_in: round3(reel + r0), reel_out: round3(reel + r1), cx: shot.cx, cx_end: shot.cx_end, zoom: shot.zoom });
+        out.video.push({ beat: beat.n, label: shot.label, source: shot.source, src_in: round3(srcIn), reel_in: round3(reel + r0), reel_out: round3(reel + r1), cx: shot.cx, cx_end: shot.cx_end, zoom: shot.zoom, face, opens });
       }
     });
     out.beats.push({ n: beat.n, reel_in: round3(reel), reel_out: round3(reel + D), segs, trims });
     reel += D;
   }
+  out.video = bridgeGaps(out.video, analyses, sources, pace.bridgeGap);
   out.duration = round3(reel);
+  return out;
+}
+
+/** Shots inside a quick montage may run this short. */
+export const MONTAGE_MIN = 0.4;
+
+/** Where a cue word starts, searching the line's words after `lo`. Null if it isn't there. */
+export function cueTime(cue: string | undefined, words: Word[], lo: number, hi: number): number | null {
+  const want = tokens(cue ?? "").map(norm).filter(Boolean);
+  if (!want.length) return null;
+  let fallback: number | null = null;
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k];
+    if (w.t < lo - 0.05 || w.t > hi) continue;
+    if (norm(w.w) !== want[0]) continue;
+    if (want.every((t, i) => words[k + i] && norm(words[k + i].w) === t)) return w.t;
+    fallback ??= w.t;
+  }
+  return fallback;
+}
+
+/**
+ * Lays a beat's shots over its trimmed audio (D seconds). Each shot after the
+ * first starts just after its cue word, or in proportion to its planned length
+ * when it has none. No shot runs under minShot; one that would is merged into
+ * the shot before it.
+ */
+export function shotSpans(shots: PlanShot[], segs: [number, number][], D: number, words: Word[], cueLead: number, minShot: number): { shot: PlanShot; r0: number; r1: number }[] {
+  if (!shots.length) return [];
+  const planned = shots.map((s) => Math.max(0.2, s.src_out - s.src_in));
+  const P = planned.reduce((x, y) => x + y, 0) || 1;
+  const end = segs.length ? segs[segs.length - 1][1] : 0;
+  const bounds = [0];
+  let acc = 0;
+  for (let j = 1; j < shots.length; j++) {
+    acc += planned[j - 1];
+    const prop = (acc / P) * D;
+    const prev = bounds[j - 1];
+    const lo = prev + minShot;
+    const hi = D - minShot * (shots.length - j);
+    const t = cueTime(shots[j].cue, words, beatToSrc(segs, prev).t, end);
+    const want = t == null ? prop : srcToBeat(segs, t) + cueLead;
+    bounds.push(lo <= hi ? Math.min(hi, Math.max(lo, want)) : Math.max(prev, Math.min(D, prop)));
+  }
+  bounds.push(D);
+  const spans = shots.map((shot, j) => ({ shot, r0: bounds[j], r1: bounds[j + 1] }));
+  // Too little time for every shot at the minimum: fold the short ones into their neighbours.
+  for (;;) {
+    if (spans.length < 2) break;
+    const k = spans.findIndex((s) => s.r1 - s.r0 < minShot - 1e-6);
+    if (k < 0) break;
+    if (k === 0) spans[1].r0 = spans[0].r0;
+    else spans[k - 1].r1 = spans[k].r1;
+    spans.splice(k, 1);
+  }
+  return spans;
+}
+
+/**
+ * A face that would show for less than `gap` seconds between two cutaways
+ * reads as an error: the first cutaway keeps running to the second's start.
+ * Never over the start of a soundbite, and only while the first cutaway stays
+ * inside its own shot (running on would show a picture nobody chose).
+ */
+export function bridgeGaps(video: VideoClip[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>, gap: number): VideoClip[] {
+  if (gap <= 0) return video;
+  const out = [...video];
+  for (let i = 0; i < out.length; i++) {
+    const a = out[i];
+    if (a.face) continue;
+    let k = i + 1;
+    let dur = 0;
+    while (k < out.length && out[k].face) dur += out[k].reel_out - out[k++].reel_in;
+    if (k === i + 1 || k >= out.length || dur >= gap - 1e-6) continue;
+    if (out.slice(i + 1, k).some((c) => c.opens)) continue;
+    const len = out[k].reel_in - a.reel_in;
+    const shot = analyses.get(a.source)?.shots.find((s) => s.start <= a.src_in + 1e-3 && s.end > a.src_in);
+    const shotEnd = shot?.end ?? sources.get(a.source)?.duration ?? Infinity;
+    let srcIn = a.src_in;
+    if (srcIn + len > shotEnd) srcIn = shotEnd - len;
+    if (srcIn < (shot?.start ?? 0) - 1e-3) continue;
+    out.splice(i, k - i, { ...a, src_in: round3(srcIn), reel_out: out[k].reel_in });
+  }
   return out;
 }

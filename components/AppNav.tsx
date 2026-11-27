@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeftRight, BookOpen, Clapperboard, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Clapperboard, Ellipsis, GraduationCap, House, MessageCircleQuestion, PenLine, SlidersHorizontal, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProjects } from "./ProjectProvider";
@@ -26,6 +26,7 @@ const LINKED: NavItem[] = [{ href: "/tools", label: "Tools", icon: SquareArrowOu
 const hub = (href: string) => HUB.find((t) => t.href === href)!;
 const PHONE: NavItem[] = [hub("/home"), hub("/write"), hub("/guide"), hub("/ask"), { href: "/more", label: "More", icon: Ellipsis, hint: "" }];
 const MORE_ROUTES = ["/more", "/edit", "/learn", "/tools"];
+const STATION: NavItem = { href: "/login", label: "Station style", icon: SlidersHorizontal, hint: "Your station's TASTE.md: pace, cut timing, b-roll" };
 
 const isActive = (pathname: string, href: string) =>
   href === "/home" ? pathname === "/home" || pathname.startsWith("/version") : pathname === href || pathname.startsWith(`${href}/`);
@@ -33,7 +34,7 @@ const isActive = (pathname: string, href: string) =>
 export function AppNav() {
   const pathname = usePathname();
   // The project list is the front door: no project is open there yet, so no nav.
-  if (pathname === "/") return null;
+  if (pathname === "/" || pathname === "/login") return null;
   return (
     <>
       <Sidebar pathname={pathname} />
@@ -79,6 +80,8 @@ function Sidebar({ pathname }: { pathname: string }) {
       <p className="mt-6 px-3 text-[0.6875rem] font-bold tracking-[0.08em] text-blue-ink uppercase">Linked out</p>
       <ul className="mt-1 flex flex-col gap-0.5">{LINKED.map((t) => item(t, "blue"))}</ul>
 
+      <ul className="mt-auto flex flex-col gap-0.5 pt-6">{item(STATION, "green")}</ul>
+
     </nav>
   );
 }
@@ -109,4 +112,4 @@ function BottomBar({ pathname }: { pathname: string }) {
   );
 }
 
-export const MORE_ITEMS = { hub: [hub("/edit"), hub("/learn")], linked: LINKED };
+export const MORE_ITEMS = { hub: [hub("/edit"), hub("/learn"), STATION], linked: LINKED };

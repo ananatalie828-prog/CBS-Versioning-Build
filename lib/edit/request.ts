@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StationTaste } from "../station-taste";
 import { MAX_SHOTS, MAX_SOURCES, MAX_WORDS } from "./plan";
 
 /**
@@ -34,6 +35,7 @@ const Brief = z.object({
 });
 export const PlanRequest = z.object({
   brief: Brief,
+  station: StationTaste.optional(),
   sources: z.array(Source).min(1).max(MAX_SOURCES),
   words: z.record(z.string(), z.array(Word).max(MAX_WORDS)),
   shots: z.array(Shot).max(MAX_SHOTS),

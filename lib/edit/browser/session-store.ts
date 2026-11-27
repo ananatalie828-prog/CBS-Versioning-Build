@@ -11,8 +11,9 @@
 import type { BriefState, FileRow } from "@/components/edit/BriefForm";
 import type { Cut } from "../cut";
 import type { Caption, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "../types";
+import type { StationTaste } from "../../station-taste";
 
-export type PlanInput = { brief: BriefState["brief"]; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string; sameAs?: string })[] };
+export type PlanInput = { brief: BriefState["brief"]; station?: StationTaste; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string; sameAs?: string })[] };
 
 /** Everything learned from the footage. */
 export interface Job {

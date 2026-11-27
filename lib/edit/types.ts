@@ -84,6 +84,7 @@ export interface PlanShot {
   cx: number; // subject's horizontal center, fraction of source width (0..1)
   cx_end: number | null; // set for a slow pan
   zoom: number; // 1 = fill height; 1.12 = punch-in
+  cue?: string; // the word this shot lands just after (b-roll-finder's cut timing); empty for a beat's first shot
 }
 
 export interface PlanAudio {

@@ -5,10 +5,12 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { heldPackage } from "@/lib/edit/browser/handoff";
 import { loadEditSession, saveEditSession, type EditSession } from "@/lib/edit/browser/session-store";
 import { storyStarted, writeSlot } from "@/lib/projects";
+import { isConfirmed } from "@/lib/station-taste";
 import { Loading } from "../Loading";
 import { NoProject } from "../ProjectProvider";
-import { Kicker } from "../ui";
+import { Kicker, Notice } from "../ui";
 import { useCurrentStory } from "../useCurrentStory";
+import { useStationTaste } from "../useStationTaste";
 import { newRow } from "./BriefForm";
 import { EditScreen } from "./EditScreen";
 
@@ -23,6 +25,8 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   const { story, ready, missing } = useCurrentStory();
   const id = story?.id ?? null;
   const [loaded, setLoaded] = useState<{ id: string; session: EditSession | null } | null>(null);
+  const taste = useStationTaste();
+  const station = taste === undefined ? null : isConfirmed(taste) ? taste.station : "";
   useEffect(() => {
     if (!id) return;
     let live = true;
@@ -55,6 +59,14 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
         </Link>
       )}
       {title && <Kicker tone="blue">{title}</Kicker>}
+      {station === "" && (
+        <Notice tone="blue">
+          Cuts use the general pace and timing until your station sets its own.{" "}
+          <Link href="/login" className="font-semibold text-blue-ink underline">
+            Set up your station
+          </Link>
+        </Notice>
+      )}
       <EditScreen
         key={story.id}
         {...props}

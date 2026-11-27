@@ -11,6 +11,7 @@ import { loadSpeechModel, onModelProgress, transcribeWords, type DownloadProgres
 import type { Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { errorMessage } from "@/lib/messages";
+import { isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
@@ -41,7 +42,7 @@ interface Work {
 
 /** Lays a plan over the real audio: exact times, long pauses and ums taken out. */
 function finalize(plan: Plan, job: Job): Plan {
-  const cut = buildCut(plan.beats, job.analyses, job.sources);
+  const cut = buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station));
   const beats = plan.beats.map((b) => {
     const bc = cut.beats.find((x) => x.n === b.n);
     return bc ? { ...b, reel_in: bc.reel_in, reel_out: bc.reel_out, trims: bc.trims } : b;
@@ -230,7 +231,9 @@ export function EditScreen({
       // Nothing to quote means nothing to plan: say so here instead of failing at the plan.
       if (!Object.values(words).some((w) => w.length)) throw new MediaError("Couldn't hear any speech in the footage. Check that the video has its sound, then try again.");
 
-      const input: PlanInput = { brief: s.brief, sources, words, shots };
+      // The station's confirmed style profile (set on /login) sets the pace, cut timing and gaps.
+      const taste = loadTaste();
+      const input: PlanInput = { brief: s.brief, ...(isConfirmed(taste) ? { station: taste } : {}), sources, words, shots };
       const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
       setWork({ step: "plan", detail: "Claude thinks it through first, then writes the beats. Usually 1 to 3 minutes.", pct: null });
       const r = await onPlan(input, (n) => setWork({ step: "plan", detail: `Writing the plan: ${n} beat${n === 1 ? "" : "s"} so far`, pct: null }));
@@ -271,7 +274,7 @@ export function EditScreen({
     const c = job;
     if (!c) return;
     const plan = plans[plans.length - 1];
-    const cut = buildCut(plan.beats, c.analyses, c.sources);
+    const cut = buildCut(plan.beats, c.analyses, c.sources, paceOf(c.input.station));
     const sources = [...c.sources.values()];
     const { fps } = sequenceRate(sources);
     const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];

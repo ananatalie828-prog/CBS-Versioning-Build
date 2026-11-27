@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
-import { buildCut, findTrims, PUNCH_IN } from "@/lib/edit/cut";
+import { bridgeGaps, buildCut, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { normalizePlan } from "@/lib/edit/plan";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
@@ -255,5 +255,85 @@ describe("Premiere XML", () => {
     const opens = (xml.match(/<(?!\/|\?|!)[a-zA-Z]+(?: [^>]*)?(?<!\/)>/g) ?? []).length;
     const closes = (xml.match(/<\/[a-zA-Z]+>/g) ?? []).length;
     expect(opens).toBe(closes);
+  });
+});
+
+describe("two-shot reframing", () => {
+  // Interviewer then guest, both in one wide two-shot (s1-V1, 0-8 s).
+  const spoken = [...line(1, "So what happened that night"), ...line(4, "We waited at the dock until dawn")];
+  const { info, an } = fakeSource("s1", spoken);
+  const sources = new Map([["s1", info]]);
+  const analyses = new Map([["s1", an]]);
+  const text = "So what happened that night We waited at the dock until dawn";
+  const left = { shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.9, label: "Two-shot, interviewer", framing: "", cx: 0.25, cx_end: null, zoom: 1 };
+  const right = { shot: "s1-V1", source: "s1", src_in: 3.9, src_out: 6.6, label: "Two-shot, guest", framing: "", cx: 0.75, cx_end: null, zoom: 1 };
+
+  it("hard-cuts between faces when one shot is split into back-to-back entries", () => {
+    const cut = buildCut([beat(1, text, 0.9, 6.6, [left, right], { keep_pauses: true })], analyses, sources);
+    expect(cut.video.map((v) => v.cx)).toEqual([0.25, 0.75]);
+    expect(cut.video.every((v) => v.cx_end === null)).toBe(true);
+    expect(cut.video[1].reel_in).toBeCloseTo(cut.video[0].reel_out, 3);
+    // The picture stays in sync with the audio across the switch.
+    expect(cut.video[1].src_in).toBeCloseTo(cut.video[0].src_in + (cut.video[0].reel_out - cut.video[0].reel_in), 2);
+  });
+});
+
+describe("b-roll pace, cut timing and gaps", () => {
+  const spoken = line(1, "We waited at the dock all night long and the ferry came in at dawn"); // "ferry" at 4.5 s
+  const text = "We waited at the dock all night long and the ferry came in at dawn";
+  const { info, an } = fakeSource("s1", spoken);
+  const broll = fakeSource("s2", [], 30).info;
+  const sources = new Map([["s1", info], ["s2", broll]]);
+  const analyses = new Map([["s1", an]]);
+  const shot = (id: string, src_in: number, src_out: number, cue = "") => ({ shot: id, source: "s2", src_in, src_out, label: id, framing: "", cx: 0.5, cx_end: null, zoom: 1, cue });
+  const pace = { minShot: 1.2, cueLead: 0.2, bridgeGap: 2, montage: true };
+
+  it("lands a b-roll shot just after its cue word, never before", () => {
+    const cut = buildCut([beat(1, text, 0.9, 6.6, [shot("s2-V1", 0, 4), shot("s2-V2", 10, 13, "ferry")], { audio: { kind: "VO", speaker: "Reporter", text, source: "s1", src_in: 0.9, src_out: 6.6, verified: true }, keep_pauses: true })], analyses, sources, pace);
+    const start = cut.beats[0].segs[0][0];
+    expect(cut.video[1].reel_in).toBeCloseTo(4.5 - start + 0.2, 2);
+  });
+
+  it("follows the station's cue lead", () => {
+    const cut = buildCut([beat(1, text, 0.9, 6.6, [shot("s2-V1", 0, 4), shot("s2-V2", 10, 13, "ferry")], { keep_pauses: true })], analyses, sources, { ...pace, cueLead: 0.5 });
+    expect(cut.video[1].reel_in).toBeCloseTo(4.5 - cut.beats[0].segs[0][0] + 0.5, 2);
+  });
+
+  it("folds a shot shorter than the minimum into the one before", () => {
+    const spans = shotSpans([shot("a", 0, 3), shot("b", 5, 5.3), shot("c", 9, 12)], [[0, 4]], 4, [], 0.2, 1.2);
+    expect(spans.every((s) => s.r1 - s.r0 >= 1.2 - 1e-6)).toBe(true);
+    expect(spans[spans.length - 1].r1).toBe(4);
+  });
+
+  it("lets one quick montage run under the minimum, and only when the station allows it", () => {
+    const quick = [shot("m1", 0, 0.5), shot("m2", 2, 2.5), shot("m3", 4, 4.5), shot("m4", 6, 6.5)];
+    const b = beat(1, "We waited at the dock all night", 0.9, 3.2, quick, { keep_pauses: true });
+    expect(buildCut([b], analyses, sources, pace).video).toHaveLength(4);
+    expect(buildCut([b], analyses, sources, { ...pace, montage: false }).video.length).toBeLessThan(4);
+  });
+
+  const clip = (over: Partial<VideoClip>): VideoClip => ({ beat: 1, label: "", source: "s2", src_in: 0, reel_in: 0, reel_out: 1, cx: 0.5, cx_end: null, zoom: 1, face: false, opens: false, ...over });
+
+  it("covers a face that would flash between two cutaways", () => {
+    const v = [clip({ src_in: 2, reel_in: 0, reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 3 }), clip({ src_in: 12, reel_in: 3, reel_out: 5 })];
+    const out = bridgeGaps(v, new Map(), sources, 2);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ reel_in: 0, reel_out: 3, src_in: 2 });
+  });
+
+  it("keeps the face when it shows long enough, when the station says never, or when a soundbite starts", () => {
+    const long = [clip({ reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 4.5 }), clip({ reel_in: 4.5, reel_out: 6 })];
+    expect(bridgeGaps(long, new Map(), sources, 2)).toHaveLength(3);
+    const short = [clip({ reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 3 }), clip({ reel_in: 3, reel_out: 5 })];
+    expect(bridgeGaps(short, new Map(), sources, 0)).toHaveLength(3);
+    const opening = [clip({ reel_out: 2 }), clip({ source: "s1", face: true, opens: true, beat: 2, reel_in: 2, reel_out: 3 }), clip({ beat: 2, reel_in: 3, reel_out: 5 })];
+    expect(bridgeGaps(opening, new Map(), sources, 2)).toHaveLength(3);
+  });
+
+  it("never runs a cutaway past the end of its own shot", () => {
+    const shots = new Map([["s2", { sourceId: "s2", words: [], env: { t0: 0, step: 1, db: [] }, shots: [{ id: "s2-V1", sourceId: "s2", start: 0, end: 2.4 }] }]]);
+    const v = [clip({ src_in: 0.4, reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 3 }), clip({ src_in: 12, reel_in: 3, reel_out: 5 })];
+    // Bridging needs 3 s of picture from a 2.4 s shot: not possible, so the face stays.
+    expect(bridgeGaps(v, shots, sources, 2)).toHaveLength(3);
   });
 });
