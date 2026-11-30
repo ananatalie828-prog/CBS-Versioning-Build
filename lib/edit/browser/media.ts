@@ -3,6 +3,7 @@
  * from the journalist's disk, and only derived data (the transcript, a shot list
  * and small frames) ever leaves this module.
  */
+import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { buildEnvelope } from "../envelope";
 import type { EnvelopeData, Shot } from "../types";
 
@@ -44,6 +45,28 @@ export async function probe(file: File): Promise<Probe> {
     throw new MediaError(`This browser can't open ${file.name}. Export it as an H.264 MP4 and try again.`);
   } finally {
     done();
+  }
+}
+
+const STANDARD_FPS = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
+
+/**
+ * The file's real frame rate, read from its video track (an iPhone records 30,
+ * a package is usually 29.97). Null if it can't be read.
+ */
+export async function detectFps(file: File): Promise<number | null> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) return null;
+    const rate = (await track.computePacketStats(120)).averagePacketRate;
+    if (!rate || !isFinite(rate)) return null;
+    const nearest = STANDARD_FPS.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a));
+    return Math.abs(nearest - rate) < 0.3 ? nearest : Math.round(rate * 1000) / 1000;
+  } catch {
+    return null;
+  } finally {
+    input.dispose?.();
   }
 }
 

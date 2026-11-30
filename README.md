@@ -59,7 +59,7 @@ Hosting plan and free-tier limits: [HOSTING.md](HOSTING.md).
 | `lib/view-models.ts` | **What each screen receives.** The contract between logic and UI |
 | `lib/llm.ts` | The one AI client: OpenAI-compatible calls to MIT's Parley API (Claude or Gemini, picked by `PARLEY_MODEL`) |
 | `lib/ai.ts` | Ask (answers only from the guide, cites a page) and Write (approved script → per-platform drafts, source-bound) |
-| `lib/edit/` | Edit: the planner prompt and checks (`plan.ts`), cut points, pause and um trimming (`cut.ts`), captions and SRT (`captions.ts`), Premiere XML (`xml.ts`); `browser/` holds the in-browser footage reader, Whisper worker and preview player |
+| `lib/edit/` | Edit: the planner prompt and checks (`plan.ts`), cut points, pause and um trimming (`cut.ts`), captions and SRT (`captions.ts`), Premiere XML (`xml.ts`); `browser/` holds the in-browser footage reader, Whisper worker and the frame-by-frame preview renderer (Mediabunny) |
 | `lib/tone-map.ts` | Light/serious from Chartbeat sections. No AI: Chartbeat's API terms bar sending its data to outside gen-AI |
 | `lib/lessons.ts` | Learn tab content |
 | `lib/sources/` | Chartbeat Top Pages adapter, fixture source |

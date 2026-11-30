@@ -1,6 +1,7 @@
 "use client";
 import { Check, FileVideo, Info, Upload, X } from "lucide-react";
 import { useId, useState } from "react";
+import { detectFps } from "@/lib/edit/browser/media";
 import type { Brief } from "@/lib/edit/types";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
@@ -14,7 +15,7 @@ export interface FileRow {
 }
 
 export const RES = ["3840x2160", "1920x1080", "1280x720"];
-export const FPS = ["23.976", "24", "25", "29.97", "30", "50", "59.94"];
+export const FPS = ["23.976", "24", "25", "29.97", "30", "50", "59.94", "60"];
 const LENGTHS = [15, 30, 45, 60, 90];
 
 let seq = 0;
@@ -58,11 +59,14 @@ export function BriefForm({ initial, onSubmit, remaining }: { initial: BriefStat
   const ids = { slug: useId(), media: useId(), xml: useId(), rep: useId(), repName: useId(), folder: useId() };
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
 
+  const update = (key: string, patch: Partial<FileRow>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const addFiles = (list: FileList | File[]) => {
     const files = Array.from(list).filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|m4v|mxf)$/i.test(f.name));
-    setRows((r) => (b.source === "package" ? files.slice(0, 1).map(newRow) : [...r, ...files.map(newRow)]));
+    const added = (b.source === "package" ? files.slice(0, 1) : files).map(newRow);
+    setRows((r) => (b.source === "package" ? added : [...r, ...added]));
+    // A proxy has the same frame rate as its original, so read it from the file.
+    for (const row of added) void detectFps(row.file).then((fps) => fps && update(row.key, { fps: String(fps) }));
   };
-  const update = (key: string, patch: Partial<FileRow>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   function submit() {
     const e: string[] = [];

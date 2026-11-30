@@ -74,14 +74,26 @@ export interface Trim {
   dur: number;
 }
 
+/**
+ * How a shot sits in the 9:16 frame. "fill" crops it to fill the frame (one
+ * person, one subject). "fit" shows the whole frame smaller, with space above
+ * and below, for pictures a crop would ruin: a group photo, two people side by
+ * side, a wide shot, on-screen text.
+ */
+export type ShotFit = "fill" | "fit";
+
 export interface PlanShot {
   shot: string; // shot id, e.g. "s1-V12"
   source: string;
   src_in: number;
   src_out: number;
+  /** Where the shot itself starts and ends in the source, so a cut never runs into the next shot. */
+  shot_start: number;
+  shot_end: number;
   label: string;
   framing: string;
-  cx: number; // subject's horizontal center, fraction of source width (0..1)
+  fit: ShotFit;
+  cx: number; // subject's horizontal center, fraction of source width (0..1); ignored for "fit"
   cx_end: number | null; // set for a slow pan
   zoom: number; // 1 = fill height; 1.12 = punch-in
 }

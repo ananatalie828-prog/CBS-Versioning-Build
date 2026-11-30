@@ -1,9 +1,10 @@
 "use client";
-import { Download, LoaderCircle, Pause, Play, ShieldCheck, Video } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, LoaderCircle, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
-import { PreviewPlayer } from "@/lib/edit/browser/preview";
+import { RenderError, renderPreview } from "@/lib/edit/browser/render";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
+import { sequenceRate } from "@/lib/edit/xml";
 import { btn, Notice, Pill } from "../ui";
 
 const fmt = (t: number) => {
@@ -49,26 +50,34 @@ export function Delivery({
   sources: SourceInfo[];
   files: Map<string, File>;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const player = useRef<PreviewPlayer | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  const [recording, setRecording] = useState<number | null>(null);
-  const [recorded, setRecorded] = useState<{ blob: Blob; ext: string } | null>(null);
-  const [recError, setRecError] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
+  const [renderError, setRenderError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [ticks, setTicks] = useState<boolean[]>(CHECKS.map(() => false));
   const base = (slug.trim() || "reel").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + `_v${version}`;
   const srcMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
 
+  // Build the preview frame by frame as soon as the plan is approved.
   useEffect(() => {
-    if (!canvas.current) return;
-    const p = new PreviewPlayer(canvas.current, files, srcMap, cut, captions);
-    p.onTime = setTime;
-    p.onEnd = () => setPlaying(false);
-    player.current = p;
-    void p.seek(0);
-    return () => p.destroy();
-  }, [files, srcMap, cut, captions]);
+    const abort = new AbortController();
+    let url = "";
+    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps }, setProgress, abort.signal)
+      .then((blob) => {
+        if (abort.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setPreview({ blob, url });
+      })
+      .catch((err) => {
+        if (abort.signal.aborted) return;
+        console.error(err);
+        setRenderError(err instanceof RenderError ? err.message : "The preview couldn't be made in this browser. The XML and SRT are ready, and they have everything Premiere needs.");
+      });
+    return () => {
+      abort.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [files, srcMap, sources, cut, captions, attempt]);
 
   return (
     <div className="flex flex-col gap-8" data-wide>
@@ -93,38 +102,24 @@ export function Delivery({
 
       <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
         <figure className="flex flex-col gap-2">
-          <canvas ref={canvas} className="aspect-[9/16] w-full max-w-64 rounded-2xl bg-ink shadow-card" aria-label="Preview of the cut" />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={playing ? "Pause preview" : "Play preview"}
-              disabled={recording != null}
-              onClick={async () => {
-                if (!player.current) return;
-                if (playing) {
-                  player.current.pause();
-                  setPlaying(false);
-                } else {
-                  setPlaying(true);
-                  await player.current.play();
-                }
-              }}
-              className={`${btn.base} ${btn.secondary} size-11 px-0`}
-            >
-              {playing ? <Pause aria-hidden size={18} /> : <Play aria-hidden size={18} />}
-            </button>
-            <input
-              type="range"
-              aria-label="Position in the preview"
-              min={0}
-              max={cut.duration}
-              step={0.1}
-              value={time}
-              disabled={recording != null}
-              onChange={(e) => void player.current?.seek(Number(e.target.value))}
-              className="min-w-0 flex-1 accent-[var(--blue)]"
-            />
-            <span className="w-12 text-right text-xs text-ink-2 tabular-nums">{fmt(time)}</span>
+          <div className="relative aspect-[9/16] w-full max-w-64 overflow-hidden rounded-2xl bg-ink shadow-card">
+            {preview ? (
+              <video src={preview.url} controls playsInline className="size-full object-contain" aria-label="Preview of the cut" data-testid="edit-preview-video" />
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center text-sm text-bg">
+                {renderError ? (
+                  <span>No preview this time.</span>
+                ) : (
+                  <>
+                    <LoaderCircle aria-hidden size={22} className="animate-spin" />
+                    <span>Making the preview, frame by frame: {Math.round(progress * 100)}%</span>
+                    <span className="h-1.5 w-40 overflow-hidden rounded-full bg-bg/30" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+                      <span className="block h-full bg-bg transition-[width] duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <figcaption className="text-xs text-ink-2">Made from the proxy, so it looks softer than the final export.</figcaption>
         </figure>
@@ -137,49 +132,24 @@ export function Delivery({
             <ul className="overflow-hidden rounded-2xl bg-surface">
               <FileRow type="XML" name={`${base}.xml`} desc="The edit as a Premiere timeline, linked to your original footage. Captions as titles on V2, a marker at each beat." onClick={() => download(`${base}.xml`, new Blob([xml], { type: "application/xml" }))} />
               <FileRow type="SRT" name={`${base}.srt`} desc={`${captions.length} captions, timed to the audio. Import into Premiere as a caption track.`} onClick={() => download(`${base}.srt`, new Blob([srt], { type: "text/plain" }))} />
-              <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 border-t border-line px-4 py-3 sm:grid-cols-[3.25rem_minmax(0,1fr)_auto]">
-                <span className="rounded-lg bg-surface-2 py-2 text-center text-xs font-bold">MP4</span>
-                <div className="min-w-0">
-                  <p className="font-semibold break-all">
-                    {base}_preview.{recorded?.ext ?? "mp4"}
-                  </p>
-                  <p className="text-sm text-ink-2">Review copy with captions burned in, recorded from the preview in real time ({cut.duration.toFixed(0)} s). Post the version you export from Premiere.</p>
-                </div>
-                {recorded ? (
-                  <button type="button" className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`} onClick={() => download(`${base}_preview.${recorded.ext}`, recorded.blob)}>
-                    <Download aria-hidden size={16} /> Download
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={recording != null}
-                    className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`}
-                    onClick={async () => {
-                      if (!player.current) return;
-                      setRecError("");
-                      setPlaying(false);
-                      setRecording(0);
-                      try {
-                        setRecorded(await player.current.record((f) => setRecording(f)));
-                      } catch {
-                        setRecError("This browser couldn't record the preview. Try Chrome or Safari, or skip it: the XML has everything.");
-                      } finally {
-                        setRecording(null);
-                      }
-                    }}
-                  >
-                    {recording != null ? <LoaderCircle aria-hidden size={16} className="animate-spin" /> : <Video aria-hidden size={16} />}
-                    {recording != null ? `Recording ${Math.round(recording * 100)}%` : "Make preview"}
-                  </button>
-                )}
-              </li>
+              <FileRow
+                type="MP4"
+                name={`${base}_preview.mp4`}
+                desc={`Review copy with captions burned in, ${cut.duration.toFixed(1)} s. Post the version you export from Premiere.`}
+                disabled={!preview}
+                busyLabel={!preview && !renderError ? `${Math.round(progress * 100)}%` : undefined}
+                onClick={() => preview && download(`${base}_preview.mp4`, preview.blob)}
+              />
             </ul>
-            {recError && <Notice tone="red">{recError}</Notice>}
-            {warnings.length > 0 && (
-              <Notice tone="amber">
-                Check by ear: {warnings.join(" ")}
+            {renderError && (
+              <Notice tone="red">
+                {renderError}{" "}
+                <button type="button" className="font-semibold underline" onClick={() => (setRenderError(""), setProgress(0), setAttempt((a) => a + 1))}>
+                  Try again
+                </button>
               </Notice>
             )}
+            {warnings.length > 0 && <Notice tone="amber">Check by ear: {warnings.join(" ")}</Notice>}
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="caps-h">
@@ -220,7 +190,7 @@ export function Delivery({
               <li>Import the SRT too. Double-click it so it opens in the Source monitor.</li>
               <li>Open the sequence in the Timeline. Drag the picture from the Source monitor onto the timeline, at the very start, above the video tracks. A caption track appears.</li>
               <li>If you use the SRT captions, hide the V2 caption titles (eye icon) so they don&apos;t show twice.</li>
-              <li>Apply your template: caption track style, plate and headline.</li>
+              <li>Apply your template: caption track style, plate and headline. Shots shown as a whole frame have empty space above and below for the template to fill.</li>
             </ol>
           </section>
 
@@ -242,7 +212,7 @@ export function Delivery({
   );
 }
 
-function FileRow({ type, name, desc, onClick }: { type: string; name: string; desc: string; onClick: () => void }) {
+function FileRow({ type, name, desc, onClick, disabled, busyLabel }: { type: string; name: string; desc: string; onClick: () => void; disabled?: boolean; busyLabel?: string }) {
   return (
     <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 border-line px-4 py-3 sm:grid-cols-[3.25rem_minmax(0,1fr)_auto] [&+&]:border-t">
       <span className="rounded-lg bg-surface-2 py-2 text-center text-xs font-bold">{type}</span>
@@ -250,8 +220,9 @@ function FileRow({ type, name, desc, onClick }: { type: string; name: string; de
         <p className="font-semibold break-all">{name}</p>
         <p className="text-sm text-ink-2">{desc}</p>
       </div>
-      <button type="button" className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`} onClick={onClick}>
-        <Download aria-hidden size={16} /> Download
+      <button type="button" disabled={disabled} className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`} onClick={onClick}>
+        {busyLabel ? <LoaderCircle aria-hidden size={16} className="animate-spin" /> : <Download aria-hidden size={16} />}
+        {busyLabel ?? "Download"}
       </button>
     </li>
   );

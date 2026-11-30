@@ -3,9 +3,9 @@ import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
 import { buildCut, type Cut } from "@/lib/edit/cut";
-import { decodeAudio, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
+import { decodeAudio, detectFps, detectShots, envelopeOf, grabFrames, MediaError, probe } from "@/lib/edit/browser/media";
 import { loadSpeechModel, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
-import type { Caption, Feedback, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import type { Caption, Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { errorMessage } from "@/lib/messages";
 import type { ActionResult } from "@/lib/types";
@@ -102,6 +102,10 @@ export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan:
         const { samples, channels } = await decodeAudio(e.file);
         audio.set(e.id, samples);
         const [w, h] = (e.row?.res ?? `${pr?.width ?? 1920}x${pr?.height ?? 1080}`).split("x").map(Number);
+        // The brief's frame rate for package and clips (filled in from the file). For the reporter's
+        // recording, read it from the file (a phone records 30, not 29.97), even when only its sound
+        // is used; a sound-only file takes the package's rate.
+        const fps = e.row ? Number(e.row.fps) : ((await detectFps(e.file)) ?? sources[0]?.fps ?? 29.97);
         sources.push({
           id: e.id,
           role: e.role,
@@ -109,7 +113,7 @@ export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan:
           originalFolder: s.originalFolder,
           width: w,
           height: h,
-          fps: Number(e.row?.fps ?? 29.97),
+          fps,
           duration: pr?.duration ?? samples.length / 16000,
           hasVideo: Boolean(pr?.hasVideo),
           audioRate: 48000,
@@ -180,6 +184,15 @@ export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan:
     setRemaining(r.data.remaining);
     setPlans((all) => [...all, finalize(r.data.plan, job)]);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /** Crop to fill or show the whole frame: a framing choice, so it changes the current plan directly. */
+  function setFit(beatN: number, shotIndex: number, fit: ShotFit) {
+    setPlans((all) => {
+      const last = all[all.length - 1];
+      const beats = last.beats.map((b) => (b.n !== beatN ? b : { ...b, video: b.video.map((s, i) => (i === shotIndex ? { ...s, fit, cx_end: fit === "fit" ? null : s.cx_end } : s)) }));
+      return [...all.slice(0, -1), { ...last, beats }];
+    });
   }
 
   function approve() {
@@ -270,7 +283,7 @@ export function EditScreen({ view, onPlan, onRevise }: { view: EditView; onPlan:
         </section>
       )}
 
-      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} onSend={send} onApprove={approve} remaining={remaining} />}
+      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} onSend={send} onApprove={approve} remaining={remaining} onSetFit={setFit} />}
 
       {stage === "delivery" && delivery && job && (
         <Delivery

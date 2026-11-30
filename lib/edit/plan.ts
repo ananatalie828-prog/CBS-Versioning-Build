@@ -43,7 +43,8 @@ When the reporter recorded something new:
 - On-camera recap video: open on the reporter on camera (kind "CAM"). Use every sentence of the recap, in order, even if that runs past the target length. Their voice continues over B-roll from the other clips (kind "VO" with the recap as the audio source and other clips as the video). Cut in the strongest soundbite or two from the clips. Come back to the reporter on camera only at transition points, and at the end only if their last line is a closing remark.
 
 Shots: pick shots by id from the shot list. In each shot, give start and end inside the shot's times. The shots in a beat should together run about as long as the beat's audio.
-- cx is the main subject's horizontal center as a fraction of the frame width (0 left, 1 right), read from the frame. For a slow pan across a photo or wide shot, set cx and cx_end.
+- fit is "fill" or "fit". "fill" crops the shot to fill the 9:16 frame: right for one person or one subject. A 9:16 crop keeps only about a third of a 16:9 frame's width, so use "fit" (the whole frame, smaller, with space above and below) whenever a crop would cut off what matters: a group photo, two people side by side, a wide or establishing shot, on-screen text or a graphic. When unsure, use "fit".
+- cx is the main subject's horizontal center as a fraction of the frame width (0 left, 1 right), read from the frame; only used with "fill". For a slow pan across a photo or wide shot with "fill", set cx and cx_end.
 - zoom is 1, or 1.12 for a punch-in that hides a cut in one continuous take.
 
 Long pauses and ums are taken out automatically after you plan. Set keep_pauses to true only when the journalist asks to keep a pause in that beat.
@@ -57,7 +58,7 @@ Also return:
 Times are seconds in the source file. Speakers: "Reporter", "Anchor", the person's name if a lower third or the transcript gives it, otherwise a short description like "Interviewer".
 
 Reply with JSON only:
-{"why": [string], "changed": string, "beats": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "video": [{"shot": string, "start": number, "end": number, "label": string, "framing": string, "cx": number, "cx_end": number|null, "zoom": number}], "keep_pauses": boolean, "note": string, "alternates": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "why_not": string}]}], "names": [{"name": string, "who": string, "source": string, "beats": [number], "heard_as": string|null}], "checks": [{"level": "ok"|"warn"|"info", "text": string}]}
+{"why": [string], "changed": string, "beats": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "video": [{"shot": string, "start": number, "end": number, "label": string, "framing": string, "fit": "fill"|"fit", "cx": number, "cx_end": number|null, "zoom": number}], "keep_pauses": boolean, "note": string, "alternates": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "why_not": string}]}], "names": [{"name": string, "who": string, "source": string, "beats": [number], "heard_as": string|null}], "checks": [{"level": "ok"|"warn"|"info", "text": string}]}
 "changed" is "" for a first plan; for a revision, say in one or two plain sentences what changed and why.`;
 
 const Kind = z.enum(["SOT", "VO", "CAM"]).catch("VO");
@@ -81,6 +82,7 @@ const ModelPlan = z.object({
               end: z.number(),
               label: z.string().default(""),
               framing: z.string().default(""),
+              fit: z.enum(["fill", "fit"]).catch("fill").default("fill"),
               cx: z.number().catch(0.5),
               cx_end: z.number().nullable().catch(null).default(null),
               zoom: z.number().catch(1),
@@ -202,12 +204,25 @@ export function normalizePlan(raw: ModelPlan, input: PlanInput, version: number,
         const s = shotById.get(v.shot)!;
         const a = clamp(v.start, s.start, s.end - 0.1);
         const e = clamp(v.end, a + 0.2, s.end);
-        return { shot: v.shot, source: s.sourceId, src_in: a, src_out: e, label: v.label || v.shot, framing: v.framing, cx: clamp(v.cx, 0, 1), cx_end: v.cx_end == null ? null : clamp(v.cx_end, 0, 1), zoom: clamp(v.zoom, 1, 1.5) };
+        return {
+          shot: v.shot,
+          source: s.sourceId,
+          src_in: a,
+          src_out: e,
+          shot_start: s.start,
+          shot_end: s.end,
+          label: v.label || v.shot,
+          framing: v.framing,
+          fit: v.fit,
+          cx: clamp(v.cx, 0, 1),
+          cx_end: v.fit === "fit" || v.cx_end == null ? null : clamp(v.cx_end, 0, 1),
+          zoom: clamp(v.zoom, 1, 1.5),
+        };
       });
     if (!video.length) {
       // Fall back to the picture under the line itself.
       const s = input.shots.find((x) => x.sourceId === source && x.start <= srcIn && x.end > srcIn);
-      if (s) video.push({ shot: s.id, source: s.sourceId, src_in: srcIn, src_out: srcOut, label: s.id, framing: "", cx: 0.5, cx_end: null, zoom: 1 });
+      if (s) video.push({ shot: s.id, source: s.sourceId, src_in: srcIn, src_out: srcOut, shot_start: s.start, shot_end: s.end, label: s.id, framing: "", fit: "fill", cx: 0.5, cx_end: null, zoom: 1 });
     }
     const dur = Math.max(0.3, srcOut - srcIn);
     const beat: PlanBeat = {
@@ -277,7 +292,7 @@ export async function draftPlan(input: PlanInput): Promise<Plan> {
 export async function revisePlan(input: ReviseInput): Promise<Plan> {
   const prev = input.previous;
   const prevText = prev.beats
-    .map((b) => `Beat ${b.n} (${b.audio.kind}, ${b.audio.speaker}, ${b.audio.source} ${fmt(b.audio.src_in)}-${fmt(b.audio.src_out)}${b.keep_pauses ? ", keep pauses" : ""}): "${b.audio.text}" | shots: ${b.video.map((v) => `${v.shot} ${fmt(v.src_in)}-${fmt(v.src_out)} cx ${v.cx}${v.cx_end != null ? `-${v.cx_end}` : ""} zoom ${v.zoom}`).join(", ")}`)
+    .map((b) => `Beat ${b.n} (${b.audio.kind}, ${b.audio.speaker}, ${b.audio.source} ${fmt(b.audio.src_in)}-${fmt(b.audio.src_out)}${b.keep_pauses ? ", keep pauses" : ""}): "${b.audio.text}" | shots: ${b.video.map((v) => `${v.shot} ${fmt(v.src_in)}-${fmt(v.src_out)} ${v.fit}${v.fit === "fill" ? ` cx ${v.cx}${v.cx_end != null ? `-${v.cx_end}` : ""}` : ""} zoom ${v.zoom}`).join(", ")}`)
     .join("\n");
   const fb = input.feedback;
   const notes = [
