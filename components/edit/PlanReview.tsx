@@ -1,7 +1,7 @@
 "use client";
 import { Check, LoaderCircle, MessageSquarePlus, TriangleAlert, Info } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { Feedback, Plan, PlanBeat } from "@/lib/edit/types";
+import type { Feedback, Plan, PlanBeat, ShotFit } from "@/lib/edit/types";
 import { btn, Pill } from "../ui";
 import { DictationBox } from "./DictationField";
 
@@ -32,6 +32,7 @@ export function PlanReview({
   onSend,
   onApprove,
   remaining,
+  onSetFit,
 }: {
   plans: Plan[];
   thumbs: Record<string, string>;
@@ -41,6 +42,8 @@ export function PlanReview({
   onSend: (fb: Feedback) => void;
   onApprove: () => void;
   remaining: number;
+  /** Switches one shot between cropped and whole frame, right away and without an AI request. */
+  onSetFit?: (beat: number, shot: number, fit: ShotFit) => void;
 }) {
   const [viewing, setViewing] = useState(plans.length - 1);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -147,19 +150,30 @@ export function PlanReview({
                 <div className="flex flex-col gap-3 border-line px-4 py-4 sm:border-r sm:border-dashed">
                   {b.video.map((s, i) => (
                     <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
-                      <div className="h-[5.75rem] w-[3.25rem] overflow-hidden rounded-md bg-ink">
+                      <div className="flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
                         {/* eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file */}
-                        {thumbs[s.shot] && <img src={thumbs[s.shot]} alt={s.label} className="size-full object-cover" style={{ objectPosition: `${Math.round(s.cx * 100)}% 50%` }} />}
+                        {thumbs[s.shot] && <img src={thumbs[s.shot]} alt={s.label} className={s.fit === "fit" ? "w-full object-contain" : "size-full object-cover"} style={s.fit === "fit" ? undefined : { objectPosition: `${Math.round(s.cx * 100)}% 50%` }} />}
                       </div>
                       <div className="min-w-0 text-sm">
                         <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
                         <p className="font-semibold">{s.label}</p>
                         <p className="text-xs text-ink-3 tabular-nums">
                           {fmt(s.src_in)} to {fmt(s.src_out)}
-                          {s.zoom > 1.01 ? " · punch-in" : ""}
-                          {s.cx_end != null ? " · pan" : ""}
+                          {s.fit === "fit" ? " · whole frame" : ""}
+                          {s.fit !== "fit" && s.zoom > 1.01 ? " · punch-in" : ""}
+                          {s.fit !== "fit" && s.cx_end != null ? " · pan" : ""}
                         </p>
                         {s.framing && <p className="text-xs text-ink-2">{s.framing}</p>}
+                        {latest && onSetFit && s.source !== "" && (
+                          <button
+                            type="button"
+                            onClick={() => onSetFit(b.n, i, s.fit === "fit" ? "fill" : "fit")}
+                            className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+                            data-testid="shot-fit"
+                          >
+                            {s.fit === "fit" ? "Crop to fill" : "Show whole frame"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

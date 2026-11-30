@@ -22,11 +22,16 @@ export interface XmlInput {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const num = (x: number) => String(Math.round(x * 1e6) / 1e6);
 
-export function sequenceRate(sources: SourceInfo[]) {
-  const fps = sources.find((s) => s.hasVideo)?.fps ?? 29.97;
-  const timebase = Math.round(fps);
-  const ntsc = Math.abs(fps - (timebase * 1000) / 1001) < 0.01;
+/** FCP7 rate for a frame rate: 29.97 is timebase 30 with NTSC on; 30 is timebase 30 with it off. */
+export function rateOf(fpsIn: number) {
+  const timebase = Math.round(fpsIn);
+  const ntsc = Math.abs(fpsIn - (timebase * 1000) / 1001) < 0.01;
   return { fps: ntsc ? (timebase * 1000) / 1001 : timebase, timebase, ntsc };
+}
+
+/** The sequence runs at the first video source's rate (the package, usually 29.97). */
+export function sequenceRate(sources: SourceInfo[]) {
+  return rateOf(sources.find((s) => s.hasVideo)?.fps ?? 29.97);
 }
 
 export function pathUrl(s: SourceInfo): string {
@@ -38,6 +43,18 @@ export function pathUrl(s: SourceInfo): string {
 /** Scale (percent) that fills the 9:16 frame, times the shot's zoom. */
 export function fillScale(s: SourceInfo, zoom: number): number {
   return Math.max(SEQUENCE.width / s.width, SEQUENCE.height / s.height) * 100 * zoom;
+}
+
+/** Scale (percent) that shows the whole source frame inside 9:16 ("fit"): a 16:9 shot spans the width. */
+export function fitScale(s: SourceInfo): number {
+  return Math.min(SEQUENCE.width / s.width, SEQUENCE.height / s.height) * 100;
+}
+
+/** Scale and Center horiz for a clip, whichever way it's framed. */
+export function placement(c: { fit?: "fill" | "fit"; zoom: number; cx: number; cx_end: number | null }, s: SourceInfo) {
+  if (c.fit === "fit") return { scale: fitScale(s), h0: 0, h1: null as number | null };
+  const scale = fillScale(s, c.zoom);
+  return { scale, h0: horiz(c.cx, scale, s), h1: c.cx_end == null ? null : horiz(c.cx_end, scale, s) };
 }
 
 /** Premiere's Center horiz for a subject at cx (fraction of source width), kept inside the frame. */
@@ -79,20 +96,24 @@ class X {
 export function buildXml(input: XmlInput): string {
   const { cut, sources } = input;
   const style = input.captionStyle ?? { font: "Arial", size: 64, bold: true, vert: 0.18 };
-  const { fps, timebase, ntsc } = sequenceRate(sources);
+  const seq = sequenceRate(sources);
+  const { fps } = seq;
   const byId = new Map(sources.map((s) => [s.id, s]));
   const f = (t: number) => Math.round(t * fps);
   const total = f(cut.duration);
   const x = new X();
-  const rate = () => {
+  type Rate = { fps: number; timebase: number; ntsc: boolean };
+  // Each file keeps its own rate (an iPhone records 30 fps, a package is 29.97); the sequence uses its own.
+  const srcRate = (s: SourceInfo): Rate => rateOf(s.fps);
+  const rate = (r: Rate = seq) => {
     x.open("rate");
-    x.leaf("timebase", timebase);
-    x.leaf("ntsc", ntsc ? "TRUE" : "FALSE");
+    x.leaf("timebase", r.timebase);
+    x.leaf("ntsc", r.ntsc ? "TRUE" : "FALSE");
     x.close("rate");
   };
-  const timecode = () => {
+  const timecode = (r: Rate = seq) => {
     x.open("timecode");
-    rate();
+    rate(r);
     x.leaf("string", "00:00:00:00");
     x.leaf("frame", 0);
     x.leaf("displayformat", "NDF");
@@ -103,17 +124,18 @@ export function buildXml(input: XmlInput): string {
     const id = `file-${s.id}`;
     if (written.has(id)) return x.empty("file", { id });
     written.add(id);
+    const r = srcRate(s);
     x.open("file", { id });
     x.leaf("name", s.originalName);
     x.leaf("pathurl", pathUrl(s));
-    rate();
-    x.leaf("duration", f(s.duration));
-    timecode();
+    rate(r);
+    x.leaf("duration", Math.round(s.duration * r.fps));
+    timecode(r);
     x.open("media");
     if (s.hasVideo) {
       x.open("video");
       x.open("samplecharacteristics");
-      rate();
+      rate(r);
       x.leaf("width", s.width);
       x.leaf("height", s.height);
       x.leaf("anamorphic", "FALSE");
@@ -132,17 +154,22 @@ export function buildXml(input: XmlInput): string {
     x.close("media");
     x.close("file");
   };
-  const clipHead = (id: string, label: string, s: SourceInfo, start: number, end: number, srcIn: number) => {
+  /** start/end are sequence frames; in/out are frames of the file at its own rate. Returns the clip's length in file frames. */
+  const clipHead = (id: string, label: string, s: SourceInfo, start: number, end: number, srcInSec: number): number => {
+    const r = srcRate(s);
+    const inF = Math.round(srcInSec * r.fps);
+    const len = Math.max(1, Math.round(((end - start) / fps) * r.fps));
     x.open("clipitem", { id });
     x.leaf("name", label);
     x.leaf("enabled", "TRUE");
-    x.leaf("duration", f(s.duration));
-    rate();
+    x.leaf("duration", Math.round(s.duration * r.fps));
+    rate(r);
     x.leaf("start", start);
     x.leaf("end", end);
-    x.leaf("in", srcIn);
-    x.leaf("out", srcIn + (end - start));
+    x.leaf("in", inF);
+    x.leaf("out", inF + len);
     fileEl(s);
+    return len;
   };
 
   x.out.push('<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE xmeml>");
@@ -182,8 +209,8 @@ export function buildXml(input: XmlInput): string {
     const start = f(c.reel_in);
     const end = f(c.reel_out);
     if (end <= start) return;
-    clipHead(`clipitem-v${i + 1}`, c.label, s, start, end, Math.round(c.src_in * fps));
-    const scale = fillScale(s, c.zoom);
+    const len = clipHead(`clipitem-v${i + 1}`, c.label, s, start, end, c.src_in);
+    const { scale, h0, h1 } = placement(c, s);
     x.open("filter");
     x.open("effect");
     x.leaf("name", "Basic Motion");
@@ -201,20 +228,19 @@ export function buildXml(input: XmlInput): string {
     x.open("parameter", { authoringApp: "PremierePro" });
     x.leaf("parameterid", "center");
     x.leaf("name", "Center");
-    const h0 = horiz(c.cx, scale, s);
     x.open("value");
     x.leaf("horiz", num(h0));
     x.leaf("vert", 0);
     x.close("value");
-    if (c.cx_end != null) {
-      for (const [when, cx] of [
-        [0, c.cx],
-        [end - start, c.cx_end],
+    if (h1 != null) {
+      for (const [when, h] of [
+        [0, h0],
+        [len, h1],
       ] as const) {
         x.open("keyframe");
         x.leaf("when", when);
         x.open("value");
-        x.leaf("horiz", num(horiz(cx, scale, s)));
+        x.leaf("horiz", num(h));
         x.leaf("vert", 0);
         x.close("value");
         x.close("keyframe");
@@ -347,7 +373,7 @@ export function buildXml(input: XmlInput): string {
       const start = f(c.reel_in);
       const end = f(c.reel_out);
       if (end <= start) return;
-      clipHead(`clipitem-a${ch}-${i + 1}`, c.label, s, start, end, Math.round(c.src_in * fps));
+      clipHead(`clipitem-a${ch}-${i + 1}`, c.label, s, start, end, c.src_in);
       x.open("sourcetrack");
       x.leaf("mediatype", "audio");
       x.leaf("trackindex", ch);

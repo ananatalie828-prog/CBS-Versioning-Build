@@ -65,12 +65,13 @@ Check every shot's frame before you use it. Audio is not a visible event: a line
 - clearly a different event than the line describes
 Each frame is from the middle of its shot. For a long shot, add a check telling the reviewer what to confirm at the start and end.
 
-Reframing 16:9 to 9:16: the vertical frame shows only about a third of the source's width, so decide who is in it.
+Reframing 16:9 to 9:16: the vertical frame shows only about a third of the source's width, so decide who is in it, or whether to crop at all.
+- fit is "fill" or "fit". "fill" crops the shot to fill the 9:16 frame: right for one person or one subject, and for the talking faces below. Use "fit" (the whole frame, smaller, with space above and below) whenever a crop would cut off what matters and nobody in the shot is talking: a group photo, two people side by side in a photo or B-roll, a wide or establishing shot, on-screen text or a graphic. When unsure about B-roll, use "fit".
 - Single talker: center on their face.
 - Two faces in one shot (an interview two-shot, a reporter beside a guest): hard-cut pan that follows whoever is speaking, one face on screen at a time. Split the shot into back-to-back entries with the same shot id, each with the speaking face's cx, switching where the speaker changes. Short interjections under about 1 second stay on the prior speaker. Never a smooth pan between faces.
-- cx is the speaking face's horizontal center, mouth and chin, as a fraction of the frame width (0 left, 1 right), read from the frame. Aim at the face, not hands or a microphone.
+- cx is the speaking face's horizontal center, mouth and chin, as a fraction of the frame width (0 left, 1 right), read from the frame. Aim at the face, not hands or a microphone. For B-roll, the main subject's center. Only used with "fill".
 - Watch out for scene cuts: a cx read from one frame holds only for that shot. Every shot gets its own cx.
-- For a slow pan across a photo or wide shot, set cx and cx_end.
+- For a slow pan across a photo or wide shot with "fill", set cx and cx_end.
 - zoom is 1, or 1.12 for a punch-in that hides a cut in one continuous take.
 
 Pace: follow <station_style> when it's given; without it, b-roll shots run about 2 to 4 seconds. Anything under about 1.2 seconds is unreadable: no shot that short except inside one deliberate quick montage. At most one quick montage per reel (3 to 4 quick shots on a list), and at most one long hold over 5 seconds, only on a genuine explainer shot. When in doubt: fewer, real, obvious. The strongest edits use one clearly right shot per idea, not the most shots.
@@ -90,7 +91,7 @@ Also return:
 Times are seconds in the source file. Speakers: "Reporter", "Anchor", the person's name if a lower third or the transcript gives it, otherwise a short description like "Interviewer".
 
 Reply with JSON only:
-{"why": [string], "changed": string, "beats": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "video": [{"shot": string, "start": number, "end": number, "label": string, "framing": string, "cx": number, "cx_end": number|null, "zoom": number, "cue": string}], "keep_pauses": boolean, "note": string, "alternates": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "why_not": string}]}], "names": [{"name": string, "who": string, "source": string, "beats": [number], "heard_as": string|null}], "checks": [{"level": "ok"|"warn"|"info", "text": string}]}
+{"why": [string], "changed": string, "beats": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "video": [{"shot": string, "start": number, "end": number, "label": string, "framing": string, "fit": "fill"|"fit", "cx": number, "cx_end": number|null, "zoom": number, "cue": string}], "keep_pauses": boolean, "note": string, "alternates": [{"kind": "SOT"|"VO"|"CAM", "speaker": string, "text": string, "source": string, "start": number, "end": number, "why_not": string}]}], "names": [{"name": string, "who": string, "source": string, "beats": [number], "heard_as": string|null}], "checks": [{"level": "ok"|"warn"|"info", "text": string}]}
 "changed" is "" for a first plan; for a revision, say in one or two plain sentences what changed and why.`;
 
 const Kind = z.enum(["SOT", "VO", "CAM"]).catch("VO");
@@ -114,6 +115,7 @@ const ModelPlan = z.object({
               end: z.number(),
               label: z.string().default(""),
               framing: z.string().default(""),
+              fit: z.enum(["fill", "fit"]).catch("fill").default("fill"),
               cx: z.number().catch(0.5),
               cx_end: z.number().nullable().catch(null).default(null),
               zoom: z.number().catch(1),
@@ -241,12 +243,26 @@ export function normalizePlan(raw: ModelPlan, input: PlanInput, version: number,
         const s = shotById.get(v.shot)!;
         const a = clamp(v.start, s.start, s.end - 0.1);
         const e = clamp(v.end, a + 0.2, s.end);
-        return { shot: v.shot, source: s.sourceId, src_in: a, src_out: e, label: v.label || v.shot, framing: v.framing, cx: clamp(v.cx, 0, 1), cx_end: v.cx_end == null ? null : clamp(v.cx_end, 0, 1), zoom: clamp(v.zoom, 1, 1.5), cue: v.cue.trim().slice(0, 60) };
+        return {
+          shot: v.shot,
+          source: s.sourceId,
+          src_in: a,
+          src_out: e,
+          shot_start: s.start,
+          shot_end: s.end,
+          label: v.label || v.shot,
+          framing: v.framing,
+          fit: v.fit,
+          cx: clamp(v.cx, 0, 1),
+          cx_end: v.fit === "fit" || v.cx_end == null ? null : clamp(v.cx_end, 0, 1),
+          zoom: clamp(v.zoom, 1, 1.5),
+          cue: v.cue.trim().slice(0, 60),
+        };
       });
     if (!video.length) {
       // Fall back to the picture under the line itself.
       const s = input.shots.find((x) => x.sourceId === source && x.start <= srcIn && x.end > srcIn);
-      if (s) video.push({ shot: s.id, source: s.sourceId, src_in: srcIn, src_out: srcOut, label: s.id, framing: "", cx: 0.5, cx_end: null, zoom: 1, cue: "" });
+      if (s) video.push({ shot: s.id, source: s.sourceId, src_in: srcIn, src_out: srcOut, shot_start: s.start, shot_end: s.end, label: s.id, framing: "", fit: "fill", cx: 0.5, cx_end: null, zoom: 1, cue: "" });
     }
     const dur = Math.max(0.3, srcOut - srcIn);
     const beat: PlanBeat = {
@@ -329,7 +345,7 @@ export async function draftPlan(input: PlanInput, onProgress?: PlanProgress): Pr
 export async function revisePlan(input: ReviseInput, onProgress?: PlanProgress): Promise<Plan> {
   const prev = input.previous;
   const prevText = prev.beats
-    .map((b) => `Beat ${b.n} (${b.audio.kind}, ${b.audio.speaker}, ${b.audio.source} ${fmt(b.audio.src_in)}-${fmt(b.audio.src_out)}${b.keep_pauses ? ", keep pauses" : ""}): "${b.audio.text}" | shots: ${b.video.map((v) => `${v.shot} ${fmt(v.src_in)}-${fmt(v.src_out)} cx ${v.cx}${v.cx_end != null ? `-${v.cx_end}` : ""} zoom ${v.zoom}`).join(", ")}`)
+    .map((b) => `Beat ${b.n} (${b.audio.kind}, ${b.audio.speaker}, ${b.audio.source} ${fmt(b.audio.src_in)}-${fmt(b.audio.src_out)}${b.keep_pauses ? ", keep pauses" : ""}): "${b.audio.text}" | shots: ${b.video.map((v) => `${v.shot} ${fmt(v.src_in)}-${fmt(v.src_out)} ${v.fit}${v.fit === "fill" ? ` cx ${v.cx}${v.cx_end != null ? `-${v.cx_end}` : ""}` : ""} zoom ${v.zoom}`).join(", ")}`)
     .join("\n");
   const fb = input.feedback;
   const notes = [

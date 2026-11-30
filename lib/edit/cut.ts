@@ -1,7 +1,7 @@
 import { Envelope } from "./envelope";
 import { paceOf, type Pace } from "../station-taste";
 import { FILLER, locate, norm, tokens, wordEnd } from "./text";
-import type { PlanBeat, PlanShot, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
+import type { PlanBeat, PlanShot, ShotFit, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
 
 /**
  * Turns a plan into exact cuts. The model picks lines and shots; this code
@@ -19,6 +19,8 @@ import type { PlanBeat, PlanShot, SourceAnalysis, SourceInfo, Trim, Word } from 
 export const PAUSE_MAX = 0.5; // pauses longer than this are shortened...
 export const PAUSE_KEEP = 0.25; // ...to this
 export const PUNCH_IN = 1.12;
+/** A soundbite running past its shot by less than this (seconds) is covered; longer, it follows the package. */
+export const SPILL_COVER_MAX = 0.6;
 
 export interface AudioClip {
   beat: number;
@@ -43,6 +45,8 @@ export interface VideoClip {
   face: boolean;
   /** The first picture of a soundbite or on-camera beat: always shows who is talking. */
   opens: boolean;
+  /** Crop to fill the 9:16 frame, or show the whole frame smaller. */
+  fit: ShotFit;
 }
 
 export interface BeatCut {
@@ -156,6 +160,46 @@ const isSync = (shot: PlanShot, beat: PlanBeat) => {
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 
 /**
+ * B-roll never runs past the end of its own shot: running on would show the
+ * package's next shot, a picture nobody chose. A span longer than its shot is
+ * shortened, and the spare time goes first to the shots before it (their cuts
+ * land later, which the cue rule allows), then to the shots after. A shot of the
+ * speaker follows the audio, so it has no cap. If no shot has room, the span
+ * runs long (rare).
+ */
+export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(spans: T[], beat: PlanBeat): T[] {
+  const out = spans.map((x) => ({ ...x }));
+  const cap = (x: T) => (isSync(x.shot, beat) || x.shot.shot_end == null || x.shot.shot_start == null ? Infinity : Math.max(0.2, x.shot.shot_end - x.shot.shot_start));
+  const room = (k: number) => cap(out[k]) - (out[k].r1 - out[k].r0);
+  for (let j = 0; j < out.length; j++) {
+    let excess = -room(j);
+    for (let k = j - 1; k >= 0 && excess > 1e-6; k--) {
+      const give = Math.min(excess, Math.max(0, room(k)));
+      if (give <= 0) continue;
+      out[k].r1 += give;
+      for (let m = k + 1; m < j; m++) {
+        out[m].r0 += give;
+        out[m].r1 += give;
+      }
+      out[j].r0 += give;
+      excess -= give;
+    }
+    for (let k = j + 1; k < out.length && excess > 1e-6; k++) {
+      const give = Math.min(excess, Math.max(0, room(k)));
+      if (give <= 0) continue;
+      out[j].r1 -= give;
+      for (let m = j + 1; m < k; m++) {
+        out[m].r0 -= give;
+        out[m].r1 -= give;
+      }
+      out[k].r0 -= give;
+      excess -= give;
+    }
+  }
+  return out;
+}
+
+/**
  * Builds the whole cut. Beats play end to end. Within a beat the planned shots
  * share the trimmed audio's length in proportion to their planned lengths.
  */
@@ -178,17 +222,37 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     }
 
     const minShot = beat.n === montageBeat ? MONTAGE_MIN : pace.minShot;
-    const spans = shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot);
+    const spans = capSpans(shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot), beat);
     let first = true;
     spans.forEach(({ shot, r0, r1 }) => {
       const w = r1 - r0;
       const srcDur = sources.get(shot.source)?.duration ?? Infinity;
+      const shotStart = shot.shot_start ?? 0;
+      const shotEnd = Math.min(shot.shot_end ?? srcDur, srcDur);
       const panAt = (f: number) => (shot.cx_end == null ? shot.cx : lerp(shot.cx, shot.cx_end, f));
       const face = beat.audio.kind !== "VO" && isSync(shot, beat);
       const opens = first && beat.audio.kind !== "VO";
       first = false;
+      const push = (srcIn: number, x: number, y: number, zoom: number) => {
+        if (y - x < 1e-4) return;
+        out.video.push({
+          beat: beat.n,
+          label: shot.label,
+          source: shot.source,
+          src_in: round3(srcIn),
+          reel_in: round3(reel + x),
+          reel_out: round3(reel + y),
+          cx: panAt((x - r0) / (w || 1)),
+          cx_end: shot.cx_end == null ? null : panAt((y - r0) / (w || 1)),
+          zoom,
+          face,
+          opens: opens && x === r0,
+          fit: shot.fit ?? "fill",
+        });
+      };
       if (isSync(shot, beat)) {
         // Follow the audio, and punch in or out at every cut so the face doesn't jump.
+        const other = (z: number) => (z > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN));
         let zoom = shot.zoom;
         let x = r0;
         while (x < r1 - 1e-6) {
@@ -196,28 +260,27 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
           let segEndTau = 0;
           for (let k = 0; k <= seg; k++) segEndTau += segs[k][1] - segs[k][0];
           const y = Math.min(r1, segEndTau);
-          const f0 = (x - r0) / (w || 1);
-          const f1 = (y - r0) / (w || 1);
-          out.video.push({
-            beat: beat.n,
-            label: shot.label,
-            source: shot.source,
-            src_in: round3(beatToSrc(segs, x).t),
-            reel_in: round3(reel + x),
-            reel_out: round3(reel + y),
-            cx: panAt(f0),
-            cx_end: shot.cx_end == null ? null : panAt(f1),
-            zoom,
-            face,
-            opens: opens && x === r0,
-          });
-          if (y < r1 - 1e-6) zoom = zoom > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN);
+          const a = beatToSrc(segs, x).t;
+          const b = a + (y - x);
+          // If the line runs a moment past the speaker's shot, cover that moment with other
+          // frames of the same shot, punched in, so the package's next shot doesn't flash up.
+          // A longer run stays on the package's own picture: it aired with these words, so
+          // the lips match, and a detected "cut" inside a close-up is often just a name super
+          // going off.
+          const spill = (s: number) => (s > 0 && s < SPILL_COVER_MAX ? s : 0);
+          const head = spill(Math.min(y - x, shotStart - a));
+          const tail = spill(Math.min(y - x - head, b - shotEnd));
+          if (head > 0) push(Math.min(shotEnd - head, Math.max(shotStart, b + 0.04)), x, x + head, other(zoom));
+          push(a + head, x + head, y - tail, zoom);
+          if (tail > 0) push(Math.max(shotStart, Math.min(shotEnd - tail, a - tail - 0.04)), y - tail, y, other(zoom));
+          if (y < r1 - 1e-6) zoom = other(zoom);
           x = y;
         }
       } else {
-        let srcIn = shot.src_in;
-        if (srcIn + w > srcDur) srcIn = Math.max(0, srcDur - w);
-        out.video.push({ beat: beat.n, label: shot.label, source: shot.source, src_in: round3(srcIn), reel_in: round3(reel + r0), reel_out: round3(reel + r1), cx: shot.cx, cx_end: shot.cx_end, zoom: shot.zoom, face, opens });
+        // B-roll stays inside its own shot.
+        const room = shotEnd - shotStart;
+        const srcIn = w <= room ? Math.min(Math.max(shot.src_in, shotStart), shotEnd - w) : shotStart;
+        push(srcIn, r0, r1, shot.zoom);
       }
     });
     out.beats.push({ n: beat.n, reel_in: round3(reel), reel_out: round3(reel + D), segs, trims });
