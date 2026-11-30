@@ -17,7 +17,7 @@ const FUNCTION_WORDS = new Set(
 );
 const SIZE_COST: Record<number, number> = { 1: 2.5, 2: 0.6, 3: 0, 4: 0.3, 5: 0.7 };
 
-export const CAPTION_STYLE = { maxWords: 5, maxChars: 26, leadFrames: 1, holdFrames: 6, bridgeFrames: 15, minFrames: 12 } as const;
+export const CAPTION_STYLE = { maxWords: 5, maxChars: 26, leadFrames: 1, holdFrames: 6, bridgeFrames: 15, minFrames: 12, readFrames: 18 } as const;
 
 /** Gives each caption token a time from the matching Whisper word and interpolates the rest. */
 export function alignTimes(toks: string[], words: { t: number; w: string }[]): { times: number[]; unmatched: string[] } {
@@ -40,10 +40,23 @@ export function alignTimes(toks: string[], words: { t: number; w: string }[]): {
   return { times: filled, unmatched };
 }
 
+// A period after these isn't the end of a sentence ("Dr. Maya Ortiz" stays on one card).
+const ABBREVIATIONS = new Set("dr mr mrs ms st jr sr gov sen rep lt sgt capt col gen prof mt ft no vs inc co corp dept ave blvd rev".split(" "));
+
+/** True when a card may end after this word: punctuation that ends a phrase, but not "Dr." or an initial like "J.". */
+export function endsPhrase(tok: string): boolean {
+  if (!PUNCT_END.test(tok)) return false;
+  if (!tok.endsWith(".")) return true;
+  const bare = tok.replace(/[.]+$/, "");
+  if (ABBREVIATIONS.has(bare.toLowerCase())) return false;
+  if (/^[A-Z]$/.test(bare)) return false;
+  return true;
+}
+
 export function phrases(toks: string[], gaps: number[], hardGap = 0.6): number[][] {
   const out: number[][] = [[0]];
   for (let i = 1; i < toks.length; i++) {
-    if (PUNCT_END.test(toks[i - 1]) || gaps[i] >= hardGap) out.push([i]);
+    if (endsPhrase(toks[i - 1]) || gaps[i] >= hardGap) out.push([i]);
     else out[out.length - 1].push(i);
   }
   return out;
@@ -64,6 +77,7 @@ export function splitPhrase(idx: number[], toks: string[], times: number[], gaps
       if (e < n) {
         const last = chunk[chunk.length - 1];
         if (FUNCTION_WORDS.has(norm(toks[last]))) cost += 2;
+        if (/\.$/.test(toks[last]) && !endsPhrase(toks[last])) cost += 6; // never strand "Dr." at the end of a card
         cost -= 4 * gaps[last + 1];
       }
       if (best[s] + cost < best[e]) {
@@ -121,10 +135,8 @@ export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string,
           start = Math.max(a, t0 - 0.1);
           end = Math.min(next, t1 + 0.3);
         }
-        const text = ch
-          .map((k) => toks[k])
-          .join(" ")
-          .replace(/[,.;:]+$/, "");
+        const words = ch.map((k) => toks[k]).join(" ");
+        const text = endsPhrase(toks[ch[ch.length - 1]]) ? words.replace(/[,.;:]+$/, "") : words;
         cards.push({ in: toReel(start) - S.leadFrames / fps, out: toReel(end) + S.holdFrames / fps, text });
       }
     }
@@ -132,10 +144,36 @@ export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string,
   // Same tidy-up as the first test reel's captions: no overlaps, short gaps bridged, no flashes.
   const total = cut.duration;
   for (let i = 0; i < cards.length; i++) cards[i].in = Math.max(cards[i].in, 0, i ? cards[i - 1].in + 1 / fps : 0);
+  // When each card's own words (plus its hold) are done, before any bridging.
+  const wordsDone = cards.map((c) => c.out);
   for (let i = 0; i < cards.length; i++) {
     const next = i + 1 < cards.length ? cards[i + 1].in : total;
     if (next - cards[i].out < S.bridgeFrames / fps) cards[i].out = next;
     cards[i].out = Math.min(Math.max(cards[i].out, cards[i].in + S.minFrames / fps), next);
+  }
+  // A card squeezed by fast speech stays on screen long enough to read instead of flashing.
+  // First it comes up a little early, taking only time the card before no longer needs (after
+  // that card's words are done, and never leaving it less than its own read time). If that's
+  // not enough, it stays up a little into the next card's time, if that card can spare it.
+  const read = S.readFrames / fps;
+  for (let i = 0; i < cards.length; i++) {
+    let short = read - (cards[i].out - cards[i].in);
+    if (short <= 0) continue;
+    const free = i ? Math.max(wordsDone[i - 1], cards[i - 1].in + read) : 0;
+    const early = Math.max(0, Math.min(short, cards[i].in - free));
+    cards[i].in -= early;
+    short -= early;
+    if (i && cards[i].in - cards[i - 1].out < S.bridgeFrames / fps) cards[i - 1].out = cards[i].in;
+    if (short <= 0) continue;
+    const nextIn = i + 1 < cards.length ? cards[i + 1].in : total;
+    const intoGap = Math.max(0, Math.min(short, nextIn - cards[i].out));
+    cards[i].out += intoGap;
+    short -= intoGap;
+    if (short > 0 && i + 1 < cards.length && cards[i].out >= cards[i + 1].in - 1e-9) {
+      const take = Math.max(0, Math.min(short, cards[i + 1].out - cards[i + 1].in - read));
+      cards[i].out += take;
+      cards[i + 1].in += take;
+    }
   }
   const snap = (t: number) => Math.round(t * fps) / fps;
   return { captions: cards.map((c) => ({ in: snap(c.in), out: snap(c.out), text: c.text })), warnings };

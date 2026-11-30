@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildCaptions, toSrt } from "@/lib/edit/captions";
+import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { normalizePlan } from "@/lib/edit/plan";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
-import { buildXml, fillScale, horiz } from "@/lib/edit/xml";
+import { buildXml, fillScale, fitScale, horiz, placement } from "@/lib/edit/xml";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -103,7 +103,7 @@ describe("cutting", () => {
   const sources = new Map([["s1", info]]);
   const analyses = new Map([["s1", an]]);
   const text = "We waited at the dock all night long and the ferry came in at dawn";
-  const shot = { shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 7.5, label: "Close-up", framing: "", cx: 0.58, cx_end: null, zoom: 1 };
+  const shot = { shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 7.5, shot_start: 0, shot_end: 20, label: "Close-up", framing: "", fit: "fill" as const, cx: 0.58, cx_end: null, zoom: 1 };
 
   it("shortens long pauses and takes out ums", () => {
     const { trims } = findTrims(0.9, 7.4, an);
@@ -134,7 +134,7 @@ describe("cutting", () => {
   });
 
   it("lays B-roll over a line without following the audio", () => {
-    const broll = { ...shot, shot: "s1-V9", src_in: 8, src_out: 11, label: "Courtroom" };
+    const broll = { ...shot, shot: "s1-V9", src_in: 8, src_out: 11, shot_start: 8, shot_end: 20, label: "Courtroom" };
     const cut = buildCut([beat(1, text, 0.9, 7.4, [broll], { keep_pauses: true })], analyses, sources);
     expect(cut.video).toHaveLength(1);
     expect(cut.video[0].src_in).toBe(8);
@@ -235,7 +235,7 @@ describe("Premiere XML", () => {
 
   it("writes picture, captions, both audio channels and a marker per beat", () => {
     const { info, an } = fakeSource("s1", line(1, "We waited at the dock all night"));
-    const beats = [beat(1, "We waited at the dock all night", 0.9, 3.5, [{ shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.5, label: "Close-up", framing: "", cx: 0.4, cx_end: 0.6, zoom: 1 }])];
+    const beats = [beat(1, "We waited at the dock all night", 0.9, 3.5, [{ shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.5, shot_start: 0, shot_end: 10, label: "Close-up", framing: "", fit: "fill" as const, cx: 0.4, cx_end: 0.6, zoom: 1 }])];
     const sources = new Map([["s1", info]]);
     const analyses = new Map([["s1", an]]);
     const cut = buildCut(beats, analyses, sources);
@@ -246,6 +246,8 @@ describe("Premiere XML", () => {
     expect(xml.match(/<clipitem id="clipitem-a1-/g)).toHaveLength(cut.audio.length);
     expect(xml.match(/<clipitem id="clipitem-a2-/g)).toHaveLength(cut.audio.length);
     expect(xml.match(/<generatoritem /g)).toHaveLength(captions.length);
+    // Premiere draws Text generators 4x their Size, so the 64 px caption is written as 16.
+    expect([...xml.matchAll(/<parameterid>fontsize<\/parameterid>[\s\S]*?<value>([\d.]+)<\/value>/g)].map((m) => +m[1])).toEqual(captions.map(() => 16));
     expect(xml.match(/<marker>/g)).toHaveLength(1);
     expect(xml.match(/<keyframe>/g)).toHaveLength(2); // the pan
     expect(xml).toContain("<pathurl>file://localhost/Volumes/News/s1.mov</pathurl>");
@@ -312,7 +314,7 @@ describe("b-roll pace, cut timing and gaps", () => {
     expect(buildCut([b], analyses, sources, { ...pace, montage: false }).video.length).toBeLessThan(4);
   });
 
-  const clip = (over: Partial<VideoClip>): VideoClip => ({ beat: 1, label: "", source: "s2", src_in: 0, reel_in: 0, reel_out: 1, cx: 0.5, cx_end: null, zoom: 1, face: false, opens: false, ...over });
+  const clip = (over: Partial<VideoClip>): VideoClip => ({ beat: 1, label: "", source: "s2", src_in: 0, reel_in: 0, reel_out: 1, cx: 0.5, cx_end: null, zoom: 1, face: false, opens: false, fit: "fill", ...over });
 
   it("covers a face that would flash between two cutaways", () => {
     const v = [clip({ src_in: 2, reel_in: 0, reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 3 }), clip({ src_in: 12, reel_in: 3, reel_out: 5 })];
@@ -335,5 +337,151 @@ describe("b-roll pace, cut timing and gaps", () => {
     const v = [clip({ src_in: 0.4, reel_out: 2 }), clip({ source: "s1", face: true, reel_in: 2, reel_out: 3 }), clip({ src_in: 12, reel_in: 3, reel_out: 5 })];
     // Bridging needs 3 s of picture from a 2.4 s shot: not possible, so the face stays.
     expect(bridgeGaps(v, shots, sources, 2)).toHaveLength(3);
+  });
+});
+
+describe("no glitches in the edit", () => {
+  // Two-beat reel: a soundbite with a long pause, then voiceover over two B-roll shots.
+  const spoken = [...line(1, "We waited at the dock all night long"), ...line(5.4, "and the ferry came in at dawn"), ...line(30, "The crossing takes forty minutes on a calm day")];
+  const { info, an } = fakeSource("s1", spoken, 60);
+  const sources = new Map([["s1", info]]);
+  const analyses = new Map([["s1", an]]);
+  const mk = (over: Partial<PlanBeat["video"][number]>) => ({ shot: "s1-V1", source: "s1", src_in: 0, src_out: 1, shot_start: 0, shot_end: 60, label: "", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1, ...over });
+
+  /** Clip boundaries per track, in sequence frames, from the XML text. */
+  function tracks(xml: string): { start: number; end: number }[][] {
+    return xml
+      .split("<track>")
+      .slice(1)
+      .map((t) => [...t.split("</track>")[0].matchAll(/<(?:clipitem|generatoritem) id="[^"]+">[\s\S]*?<start>(\d+)<\/start>\s*<end>(\d+)<\/end>/g)].map((m) => ({ start: +m[1], end: +m[2] })));
+  }
+
+  it("B-roll never runs past the end of its own shot; the spare time goes to a shot with room", () => {
+    const b: PlanBeat = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, [
+      mk({ shot: "s1-V20", src_in: 40, src_out: 41.5, shot_start: 40, shot_end: 41.2, label: "Short shot" }), // only 1.2 s long
+      mk({ shot: "s1-V21", src_in: 44, src_out: 45.5, shot_start: 44, shot_end: 52, label: "Long shot" }),
+    ]);
+    const cut = buildCut([b], analyses, sources);
+    const [short, long] = cut.video;
+    expect(short.reel_out - short.reel_in).toBeLessThanOrEqual(1.2 + 1e-6);
+    expect(short.src_in + (short.reel_out - short.reel_in)).toBeLessThanOrEqual(41.2 + 1e-6);
+    expect(long.src_in + (long.reel_out - long.reel_in)).toBeLessThanOrEqual(52 + 1e-6);
+    expect(cut.video.reduce((s, c) => s + c.reel_out - c.reel_in, 0)).toBeCloseTo(cut.duration, 3);
+  });
+
+  it("a speaker's shot that ends before the line does is covered with the same shot, punched in", () => {
+    // The package cut away from the speaker at 3.4 s, but the line runs to about 3.85 s.
+    const b = beat(1, "We waited at the dock all night long", 0.9, 3.5, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 3.4, shot_start: 0.5, shot_end: 3.4, label: "Close-up" })], { keep_pauses: true });
+    const cut = buildCut([b], analyses, sources);
+    for (const c of cut.video) {
+      expect(c.src_in).toBeGreaterThanOrEqual(0.5 - 1e-6);
+      expect(c.src_in + (c.reel_out - c.reel_in)).toBeLessThanOrEqual(3.4 + 1e-6);
+    }
+    expect(cut.video.length).toBeGreaterThan(1);
+    expect(cut.video[cut.video.length - 1].zoom).toBe(PUNCH_IN);
+  });
+
+  it("a caption squeezed by fast speech comes up early instead of flashing", () => {
+    // "and then he died in my arms" is six words said in half a second: two cards, the first only about 0.37 s long.
+    const fast = [...line(1, "down next to him"), ...line(3, "and then he died in my arms", 0.08)];
+    const { info: i2, an: a2 } = fakeSource("s1", fast, 12);
+    const b = beat(1, "down next to him and then he died in my arms", 0.9, 4.5, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 4.5, shot_start: 0, shot_end: 12 })], { keep_pauses: true });
+    const an2 = new Map([["s1", a2]]);
+    const cut = buildCut([b], an2, new Map([["s1", i2]]));
+    const { captions } = buildCaptions([b], cut, an2, 30000 / 1001);
+    expect(captions.length).toBeGreaterThanOrEqual(3);
+    for (const c of captions) expect(c.out - c.in).toBeGreaterThanOrEqual(0.6 - 0.02);
+    for (let k = 1; k < captions.length; k++) expect(captions[k].in).toBeGreaterThanOrEqual(captions[k - 1].out - 1e-6);
+  });
+
+  it("a squeezed caption with no pause before it borrows a moment from the card after", () => {
+    // "in a hung jury, and she could be tried again": continuous speech, "and she could" said fast.
+    const fast = [...line(1, "in a hung jury,", 0.3), ...line(2.2, "and she could", 0.1), ...line(2.5, "be tried again", 0.45)];
+    const { info: i2, an: a2 } = fakeSource("s1", fast, 12);
+    const b = beat(1, "in a hung jury, and she could be tried again", 0.9, 4.0, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 4.0, shot_start: 0, shot_end: 12 })], { keep_pauses: true });
+    const an2 = new Map([["s1", a2]]);
+    const cut = buildCut([b], an2, new Map([["s1", i2]]));
+    const { captions } = buildCaptions([b], cut, an2, 30000 / 1001);
+    for (const c of captions) expect(c.out - c.in).toBeGreaterThanOrEqual(0.6 - 0.02);
+    for (let k = 1; k < captions.length; k++) expect(captions[k].in).toBeGreaterThanOrEqual(captions[k - 1].out - 1e-6);
+  });
+
+  it("a line that runs well past its detected shot stays on the package's picture, in sync", () => {
+    // Detected "cut" at 2.4 s (say, a name super going off), but the line runs to about 3.6 s.
+    const b = beat(1, "We waited at the dock all night long", 0.9, 3.5, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 2.4, shot_start: 0.5, shot_end: 2.4, label: "Close-up" })], { keep_pauses: true });
+    const cut = buildCut([b], analyses, sources);
+    expect(cut.video).toHaveLength(1);
+    const [v] = cut.video;
+    const [a] = cut.audio;
+    expect(v.src_in).toBeCloseTo(a.src_in, 3); // picture and sound from the same moment
+    expect(v.reel_out - v.reel_in).toBeCloseTo(cut.duration, 3);
+    expect(v.zoom).toBe(1);
+  });
+
+  it("the XML's picture and sound tracks run start to finish with no gaps, overlaps or empty clips", () => {
+    const beats = [
+      beat(1, "We waited at the dock all night long and the ferry came in at dawn", 0.9, 8, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 8, shot_start: 0, shot_end: 9 })]),
+      beat(2, "The crossing takes forty minutes on a calm day", 29.9, 33.4, [mk({ shot: "s1-V20", src_in: 40, src_out: 42, shot_start: 40, shot_end: 41.2, fit: "fit" }), mk({ shot: "s1-V21", src_in: 44, src_out: 46, shot_start: 44, shot_end: 52 })], { audio: { kind: "VO", speaker: "Reporter", text: "The crossing takes forty minutes on a calm day", source: "s1", src_in: 29.9, src_out: 33.4, verified: true } }),
+    ];
+    const cut = buildCut(beats, analyses, sources);
+    const { captions } = buildCaptions(beats, cut, analyses, 30000 / 1001);
+    const xml = buildXml({ name: "Reel", cut, beats, sources: [info], captions });
+    const total = Number(xml.match(/<sequence id="sequence-1">\s*<name>[^<]*<\/name>\s*<duration>(\d+)/)![1]);
+    const [v1, v2, a1, a2] = tracks(xml);
+    for (const t of [v1, a1, a2]) {
+      expect(t[0].start).toBe(0);
+      expect(t[t.length - 1].end).toBe(total);
+      t.forEach((c, i) => {
+        expect(c.end).toBeGreaterThan(c.start);
+        if (i) expect(c.start).toBe(t[i - 1].end);
+      });
+    }
+    // Captions on V2 never overlap and stay inside the reel.
+    v2.forEach((c, i) => {
+      expect(c.end).toBeGreaterThan(c.start);
+      expect(c.end).toBeLessThanOrEqual(total);
+      if (i) expect(c.start).toBeGreaterThanOrEqual(v2[i - 1].end);
+    });
+    // The SRT says the same thing in seconds.
+    const srt = toSrt(captions)
+      .trim()
+      .split("\n\n")
+      .map((b) => b.split("\n")[1].split(" --> ").map((t) => { const [h, m, rest] = t.split(":"); const [s, ms] = rest.split(","); return +h * 3600 + +m * 60 + +s + +ms / 1000; }));
+    srt.forEach(([a, b], i) => {
+      expect(b).toBeGreaterThan(a);
+      if (i) expect(a).toBeGreaterThanOrEqual(srt[i - 1][1] - 1e-9);
+    });
+    expect(srt[srt.length - 1][1]).toBeLessThanOrEqual(cut.duration + 1e-6);
+  });
+
+  it("shows a whole-frame shot at fit-to-width scale, centered, with no pan", () => {
+    expect(fitScale(info)).toBeCloseTo(84.375, 3); // a 1280x720 frame spans the 1080 width
+    expect(placement({ fit: "fit", zoom: 1.12, cx: 0.2, cx_end: 0.8 }, info)).toEqual({ scale: fitScale(info), h0: 0, h1: null });
+  });
+
+  it("keeps each file at its own frame rate: a 30 fps phone clip in a 29.97 sequence", () => {
+    const phone: SourceInfo = { ...info, id: "s2", role: "recap", originalName: "IMG_0001.MOV", width: 2160, height: 3840, fps: 30, duration: 20 };
+    const b = beat(1, "We waited at the dock all night long", 0.9, 3.5, [mk({ shot: "s2-V01", source: "s2", src_in: 0.9, src_out: 3.5, shot_start: 0, shot_end: 20 })], { audio: { kind: "CAM", speaker: "Reporter", text: "We waited at the dock all night long", source: "s2", src_in: 0.9, src_out: 3.5, verified: true } });
+    const ans = new Map([["s2", { ...an, sourceId: "s2" }]]);
+    const cut = buildCut([b], ans, new Map([["s2", phone]]));
+    const xml = buildXml({ name: "Reel", cut, beats: [b], sources: [info, phone], captions: [] });
+    const fileBlock = xml.split('<file id="file-s2">')[1].split("</file>")[0];
+    expect(fileBlock).toMatch(/<timebase>30<\/timebase>\s*<ntsc>FALSE<\/ntsc>/);
+    expect(xml.split("<sequence")[1]).toMatch(/<timebase>30<\/timebase>\s*<ntsc>TRUE<\/ntsc>/); // the sequence stays 29.97
+    expect(xml).toContain("<value>50</value>"); // a vertical 4K phone clip fills 1080x1920 at 50%
+  });
+
+  it("never ends a caption on \"Dr.\" or an initial", () => {
+    expect(endsPhrase("Dr.")).toBe(false);
+    expect(endsPhrase("J.")).toBe(false);
+    expect(endsPhrase("arms.")).toBe(true);
+    expect(endsPhrase("sister?")).toBe(true);
+    const words = line(1, "The ferry captain, Dr. Maya Ortiz, says the crossing is safe.").map(([t, w]) => ({ t, w }));
+    const { an: a2, info: i2 } = fakeSource("s1", words.map((w) => [w.t, w.w] as [number, string]));
+    const b = beat(1, "The ferry captain, Dr. Maya Ortiz, says the crossing is safe.", 0.9, 5.5, [mk({ src_in: 0.9, src_out: 5.5 })]);
+    const cut = buildCut([b], new Map([["s1", a2]]), new Map([["s1", i2]]));
+    const { captions } = buildCaptions([b], cut, new Map([["s1", a2]]), 30000 / 1001);
+    expect(captions.some((c) => /\bDr\.?$/.test(c.text))).toBe(false);
+    expect(captions.map((c) => c.text).join(" ")).toContain("Dr. Maya");
   });
 });
