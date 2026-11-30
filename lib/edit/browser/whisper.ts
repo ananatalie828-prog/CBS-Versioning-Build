@@ -93,18 +93,35 @@ export function onModelProgress(fn: (p: DownloadProgress) => void): () => void {
 
 /**
  * Word-timed transcript of 16 kHz mono audio. Whisper gives up on stretches with
- * long pauses (it dropped a key soundbite from a test package when fed
- * 25-second pieces), so the audio goes in pieces of at most 15 seconds, trimmed
- * to the speech. A piece that comes back with far fewer words than it has speech
- * is split at its longest pause and transcribed again.
+ * long pauses, so the audio goes in pieces cut in the pauses, trimmed to the
+ * speech. A piece that comes back with far fewer words than it has speech is
+ * split at its longest pause and transcribed again.
  */
+
+/**
+ * Longest piece, in seconds. Whisper's encoder always reads a 30-second window
+ * whatever it is given, so a 15-second piece costs a full window and spends
+ * half of it on padding: filling the window instead roughly halves the number
+ * of runs, and with them the time this takes.
+ *
+ * It sat at 15 because 25-second pieces once dropped a key soundbite from a
+ * test package. The net below (a piece with too few words for its speech is
+ * split at its longest pause and run again), the second pass over speech with
+ * no words, and suspectWords in segments.ts all post-date that, and each
+ * catches the way long pieces fail. 28 leaves a little room under the window.
+ *
+ * Worth re-checking against a real package if a soundbite ever goes missing:
+ * dropping this back to 15 is the first thing to try.
+ */
+export const MAX_PIECE_SECONDS = 28;
+
 export const MIN_WORDS_PER_VOICED_SECOND = 1.2;
 const MAX_SPLITS = 3;
 
 export async function transcribeWords(audio: Float32Array, env: EnvelopeData, onPiece?: (done: number, total: number) => void): Promise<Word[]> {
   const duration = audio.length / SAMPLE_RATE;
   const thr = speechThreshold(env, duration);
-  const queue: { a: number; b: number; depth: number }[] = speechSegments(env, duration, 15).map(([a, b]) => ({ a, b, depth: 0 }));
+  const queue: { a: number; b: number; depth: number }[] = speechSegments(env, duration, MAX_PIECE_SECONDS).map(([a, b]) => ({ a, b, depth: 0 }));
   const words: Word[] = [];
   while (queue.length) {
     const piece = queue.shift()!;

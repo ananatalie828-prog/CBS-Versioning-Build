@@ -88,7 +88,8 @@ self.onmessage = async (e: MessageEvent<In>) => {
       return;
     }
     if (msg.words) {
-      // Pieces arrive at most 25 s long (cut in pauses), so each fits one 30 s window: no chunk merging.
+      // Pieces arrive under 30 s long (cut in pauses: MAX_PIECE_SECONDS in whisper.ts), so each fits
+      // one window and no chunk merging happens here.
       const out = (await run(msg.id, (m) => m(msg.audio, { return_timestamps: "word" }))) as { chunks?: { text: string; timestamp: [number, number | null] }[] };
       const words = (out.chunks ?? []).map((c) => ({ t: Math.round(c.timestamp[0] * 100) / 100, w: c.text.trim() })).filter((w) => w.w);
       self.postMessage({ id: msg.id, type: "done", words, device });

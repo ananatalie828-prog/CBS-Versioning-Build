@@ -3,6 +3,7 @@ import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { normalizePlan } from "@/lib/edit/plan";
+import { MAX_PIECE_SECONDS } from "@/lib/edit/browser/whisper";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
@@ -168,6 +169,28 @@ describe("transcribing in pieces", () => {
     for (let i = 1; i < pieces.length; i++) expect(pieces[i][0]).toBe(pieces[i - 1][1]);
     for (const [a, b] of pieces) expect(b - a).toBeLessThanOrEqual(25.001);
     expect(pieces.some(([, b]) => b > 19.8 && b < 20.8)).toBe(true); // cut in the pause, not mid-word
+  });
+
+  it("fills Whisper's 30-second window instead of half-filling it", () => {
+    // Seven minutes of speech with a pause in every seventh second, like a package.
+    const spoken: [number, string][] = [];
+    for (let t = 0.5; t < 420; t += 0.35) if (Math.floor(t) % 7 !== 6) spoken.push([t, "word"]);
+    const { an } = fakeSource("s1", spoken, 420);
+
+    // Whisper's encoder reads a 30 s window whatever it is handed, so the number of
+    // pieces is the cost: at 15 s it paid for a full window to transcribe half of one.
+    const pieces = speechSegments(an.env, 420, MAX_PIECE_SECONDS);
+    expect(pieces.length).toBeLessThan(speechSegments(an.env, 420, 15).length * 0.65);
+
+    // Still cut in pauses, still covering every second of the soundtrack.
+    expect(pieces[0][0]).toBe(0);
+    expect(pieces[pieces.length - 1][1]).toBe(420);
+    for (let i = 1; i < pieces.length; i++) expect(pieces[i][0]).toBe(pieces[i - 1][1]);
+    for (const [a, b] of pieces) expect(b - a).toBeLessThanOrEqual(MAX_PIECE_SECONDS + 0.001);
+  });
+
+  it("keeps a piece inside that window, or Whisper starts merging chunks and drops words", () => {
+    expect(MAX_PIECE_SECONDS).toBeLessThan(30);
   });
 
   it("joins the browser Whisper's word pieces back together", () => {
