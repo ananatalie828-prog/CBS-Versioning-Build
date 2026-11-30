@@ -311,6 +311,19 @@ export function EditScreen({
     window.scrollTo({ top: 0 });
   }
 
+  /**
+   * Back to a step already reached, keeping everything: every plan version, the
+   * notes that produced each one, and the delivery. A journalist who has the
+   * files still wants to read what they asked for, and before this the only way
+   * off the Files step was "Start a new cut", which throws all of that away.
+   */
+  function goTo(to: EditSession["stage"]) {
+    setError(null);
+    setStage(to);
+    persist({ stage: to, brief: briefState, job, plans, delivery });
+    window.scrollTo({ top: 0 });
+  }
+
   /** Back to the brief, footage kept, for a different cut. The plans and files for this one are cleared. */
   function startOver() {
     if (!window.confirm("Start a new cut? This plan and its files are cleared from the project. The footage stays in the brief.")) return;
@@ -354,10 +367,27 @@ export function EditScreen({
           const order = { brief: 0, working: 0, review: 1, delivery: 2 }[stage];
           const done = i < order;
           const current = i === order;
-          return (
-            <li key={k} aria-current={current ? "step" : undefined} className={`inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold ${current ? "bg-blue-soft text-blue-ink" : done ? "text-green" : "text-ink-3"}`}>
+          // A step already reached can be clicked back to, so the plan and its notes stay
+          // readable after the files are made. The brief deliberately isn't one of them:
+          // planning again from there clears the plans, which belongs behind the warning
+          // on "Start a new cut" rather than a quiet click up here.
+          const canGo = !current && stage !== "working" && !busy && (k === "review" ? plans.length > 0 && Boolean(job) : k === "delivery" ? Boolean(delivery) : false);
+          const look = `inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold ${current ? "bg-blue-soft text-blue-ink" : done ? "text-green" : "text-ink-3"}`;
+          const face = (
+            <>
               {done ? <Check aria-hidden size={14} /> : <span className="tabular-nums">{i + 1}</span>}
               {label}
+            </>
+          );
+          return (
+            <li key={k} aria-current={current ? "step" : undefined}>
+              {canGo ? (
+                <button type="button" onClick={() => goTo(k)} data-testid={`edit-step-${k}`} title={k === "review" ? "Back to the plan and your notes" : "Back to the files"} className={`${look} transition-colors duration-200 hover:bg-surface-2`}>
+                  {face}
+                </button>
+              ) : (
+                <span className={look}>{face}</span>
+              )}
             </li>
           );
         })}

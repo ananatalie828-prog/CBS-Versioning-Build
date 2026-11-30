@@ -139,15 +139,73 @@ export async function* streamText(opts: { system: string; messages: LlmMessage[]
   if (!wrote) throw finish === "length" ? new LlmTooLongError("ran out of tokens before replying") : new LlmError("empty reply");
 }
 
-/** Pulls the first JSON object out of a reply, tolerating code fences or a stray sentence. */
+/**
+ * Pulls the first JSON value out of a reply, tolerating code fences, a stray
+ * sentence, and anything the model wrote after it.
+ *
+ * This used to take everything from the first "{" to the last "}", which is not
+ * the first value: a reply that held the plan and then a second object, or a
+ * closing sentence with a brace in it, swallowed both and failed to parse. That
+ * lost a journalist a 54-second revise mid-edit. Now the opening brace is
+ * matched to its own closing one, counting only braces outside strings, so a
+ * quoted "}" in a caption can't end a plan early either.
+ */
 export function extractJson(text: string): unknown {
-  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "");
+  const trimmed = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```$/, "")
+    .trim();
   try {
     return JSON.parse(trimmed);
   } catch {
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
+    for (const slice of jsonCandidates(trimmed)) {
+      try {
+        return JSON.parse(slice);
+      } catch {
+        // Not the value we want (a brace in a sentence, say): try the next opening brace.
+      }
+    }
     throw new LlmError("model reply was not JSON");
   }
+}
+
+/** How many opening braces to try before giving up, so a long reply can't spiral. */
+const MAX_JSON_STARTS = 20;
+
+/** Each balanced {...} or [...] in the text, starting at successive opening braces. */
+function* jsonCandidates(text: string): Generator<string> {
+  let from = 0;
+  for (let n = 0; n < MAX_JSON_STARTS; n++) {
+    const open = text.slice(from).search(/[{[]/);
+    if (open < 0) return;
+    const at = from + open;
+    const slice = balanced(text, at);
+    if (slice) yield slice;
+    from = at + 1;
+  }
+}
+
+/** The balanced value starting at `open`, or null if it never closes. */
+function balanced(text: string, open: number): string | null {
+  const close = text[open] === "{" ? "}" : "]";
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") {
+      depth--;
+      if (depth === 0) return ch === close ? text.slice(open, i + 1) : null;
+    }
+  }
+  return null;
 }
