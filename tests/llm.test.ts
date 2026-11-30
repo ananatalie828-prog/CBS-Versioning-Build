@@ -22,6 +22,29 @@ describe("Parley client", () => {
     expect(() => extractJson("no json")).toThrow();
   });
 
+  it("takes the first value when the model keeps writing after it", () => {
+    // What cost a journalist a 54-second revise: the plan, then a second object.
+    // Reading to the last "}" swallowed both and threw a SyntaxError.
+    expect(extractJson('{"beats":[{"n":1}]}\n\n{"note":"and here is an alternative"}')).toEqual({ beats: [{ n: 1 }] });
+    expect(extractJson('{"a":1}\nThat covers it. Let me know if {anything} needs changing.')).toEqual({ a: 1 });
+    expect(extractJson('```json\n{"a":1}\n```\nHappy to revise further.')).toEqual({ a: 1 });
+  });
+
+  it("ignores braces inside strings, so a caption can hold one", () => {
+    expect(extractJson('{"caption":"the brace } stays","n":2} trailing words')).toEqual({ caption: "the brace } stays", n: 2 });
+    expect(extractJson('{"caption":"escaped \\" quote then }","n":3}')).toEqual({ caption: 'escaped " quote then }', n: 3 });
+  });
+
+  it("skips an opening brace that starts no value at all", () => {
+    expect(extractJson('Sure {not json} here it is: {"a":9}')).toEqual({ a: 9 });
+  });
+
+  it("still reads a whole plan, nesting and all", () => {
+    const plan = { version: 4, beats: [{ n: 1, quote: "a", video: { source: "s1" } }], names: [] };
+    expect(extractJson(`Here: ${JSON.stringify(plan)} done`)).toEqual(plan);
+    expect(extractJson(`[${JSON.stringify(plan)}] and more text`)).toEqual([plan]);
+  });
+
   it("posts an OpenAI-style request with the bearer key and model", async () => {
     vi.stubEnv("PARLEY_API_KEY", "secret");
     vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1/");
