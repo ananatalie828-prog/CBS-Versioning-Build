@@ -5,6 +5,7 @@
  */
 import { buildEnvelope } from "../envelope";
 import type { EnvelopeData, Shot } from "../types";
+import { decodeInPieces } from "./decode";
 
 export const SAMPLE_RATE = 16000;
 
@@ -80,11 +81,22 @@ function downmix(buf: AudioBuffer): Float32Array {
 
 /**
  * Decodes the soundtrack to 16 kHz mono (what Whisper and the loudness trace use).
- * The decoder resamples straight to 16 kHz, so the full-rate copy (three times
- * bigger, per channel) is never made.
+ * Read a piece at a time where the browser can (decode.ts): that keeps neither
+ * the file nor its full-rate sound in memory, and resamples the way this code
+ * did before the memory fix (resample.ts says why that matters).
  */
 export async function decodeAudio(file: File): Promise<{ samples: Float32Array; channels: number }> {
   checkFileSize(file);
+  return (await decodeInPieces(file, SAMPLE_RATE)) ?? (await decodeWhole(file));
+}
+
+/**
+ * Fallback for a browser without WebCodecs audio: decodeAudioData, which needs
+ * the whole file. It resamples straight to 16 kHz, so the full-rate copy (three
+ * times bigger, per channel) is never made, but with the decoder's own
+ * filtered resampling, which made Whisper invent a sentence in a test package.
+ */
+async function decodeWhole(file: File): Promise<{ samples: Float32Array; channels: number }> {
   let ctx: AudioContext;
   try {
     ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
