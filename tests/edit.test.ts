@@ -246,6 +246,8 @@ describe("Premiere XML", () => {
     expect(xml.match(/<clipitem id="clipitem-a1-/g)).toHaveLength(cut.audio.length);
     expect(xml.match(/<clipitem id="clipitem-a2-/g)).toHaveLength(cut.audio.length);
     expect(xml.match(/<generatoritem /g)).toHaveLength(captions.length);
+    // Premiere draws Text generators 4x their Size, so the 64 px caption is written as 16.
+    expect([...xml.matchAll(/<parameterid>fontsize<\/parameterid>[\s\S]*?<value>([\d.]+)<\/value>/g)].map((m) => +m[1])).toEqual(captions.map(() => 16));
     expect(xml.match(/<marker>/g)).toHaveLength(1);
     expect(xml.match(/<keyframe>/g)).toHaveLength(2); // the pan
     expect(xml).toContain("<pathurl>file://localhost/Volumes/News/s1.mov</pathurl>");

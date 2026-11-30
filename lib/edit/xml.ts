@@ -16,8 +16,21 @@ export interface XmlInput {
   beats: PlanBeat[];
   sources: SourceInfo[];
   captions: Caption[];
+  /** size is the font size in sequence pixels, the same 64 the preview draws. */
   captionStyle?: { font: string; size: number; bold: boolean; vert: number };
 }
+
+/**
+ * Premiere draws an FCP7 Text generator about 4 times bigger than its Size in this
+ * 1080x1920 sequence. Measured from a Premiere screenshot on 20261129: Size 64 was drawn
+ * as a 254 px font and ran off both sides. So the XML writes Size as the caption's font
+ * size in sequence pixels divided by 4. A second import the same day confirmed the
+ * captions fit the frame.
+ */
+export const PREMIERE_TEXT_SCALE = 4;
+
+/** Text generator Size for a caption drawn at a `px` font size in sequence pixels (as in the preview). */
+export const titleSize = (px: number) => Math.round((px / PREMIERE_TEXT_SCALE) * 10) / 10;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const num = (x: number) => String(Math.round(x * 1e6) / 1e6);
@@ -300,7 +313,7 @@ export function buildXml(input: XmlInput): string {
       param("fontname", "Font", () => x.leaf("value", style.font));
       param("fontsize", "Size", () => {
         range(0, 1000);
-        x.leaf("value", style.size);
+        x.leaf("value", titleSize(style.size));
       });
       param("fontstyle", "Style", () => {
         range(1, 4);
