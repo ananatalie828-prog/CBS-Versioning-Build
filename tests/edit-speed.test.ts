@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { heldPackage, heldWords, holdPackage } from "@/lib/edit/browser/handoff";
-import { frameShots, isSilent, SAME_PICTURE } from "@/lib/edit/browser/media";
+import { isDeviceLost } from "@/lib/edit/browser/gpu";
+import { frameShots, isSilent, pickFrames, SAME_PICTURE } from "@/lib/edit/browser/media";
+import { speechError } from "@/lib/edit/browser/whisper";
 
 const gray = (v: number) => new Uint8Array(48 * 27).fill(v);
 
@@ -52,5 +54,40 @@ describe("handoff transcript", () => {
     const file = new File(["y"], "b.mp4");
     holdPackage("story-9", file);
     expect(heldWords(file)).toBeNull();
+  });
+});
+
+// The text Chrome gave a journalist when the graphics card died part-way through a 7-minute package.
+const LOST_DEVICE =
+  "failed to call OrtRun(). ERROR_CODE: 1, ERROR_MESSAGE: /onnxruntime/core/providers/webgpu/buffer_manager.cc:643 " +
+  "map_async_result.status == wgpu::MapAsyncStatus::Success was false. Failed to download data from buffer. " +
+  "wgpu::MapAsyncStatus value: 4, message: Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost.";
+
+describe("a lost graphics device", () => {
+  it("is told apart from an ordinary failure, so the model can be loaded again on the processor", () => {
+    expect(isDeviceLost(LOST_DEVICE)).toBe(true);
+    expect(isDeviceLost("Unexpected token < in JSON at position 0")).toBe(false);
+  });
+  it("reaches the journalist as a sentence, not as library text", () => {
+    expect(speechError(LOST_DEVICE)).toContain("graphics card");
+    expect(speechError(LOST_DEVICE)).not.toContain("OrtRun");
+  });
+  it("leaves a message that already reads properly alone", () => {
+    expect(speechError("Couldn't hear any speech in the footage.")).toBe("Couldn't hear any speech in the footage.");
+  });
+});
+
+describe("pickFrames", () => {
+  const shots = [
+    { id: "s1-V01", sourceId: "s1", start: 0, end: 2 },
+    { id: "s1-V02", sourceId: "s1", start: 2, end: 4 },
+  ];
+  const samples = [{ t: 1, g: gray(100) }, { t: 3, g: gray(200) }];
+
+  it("names the sample each shot's picture comes from, so only those are encoded", () => {
+    expect(pickFrames(shots, samples).map((p) => p.index)).toEqual([0, 1]);
+  });
+  it("picks nothing when the pass came back empty", () => {
+    expect(pickFrames(shots, [])).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import { checkFileSize, decodeAudio, detectFps, detectShots, envelopeOf, isSilen
 import { heldWords } from "@/lib/edit/browser/handoff";
 import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browser/plan-client";
 import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/browser/session-store";
-import { loadSpeechModel, onModelProgress, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
+import { deviceNote, loadSpeechModel, onModelProgress, speechDevice, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { suspectWordChecks } from "@/lib/edit/segments";
@@ -210,7 +210,12 @@ export function EditScreen({
         const already = known.get(e.id);
         let heard = already ? 1 : 0;
         let seen = src.hasVideo ? 0 : 1;
-        const show = () => setWork({ step: "listen", detail: `${e.file.name} (${k + 1} of ${entries.length})`, pct: Math.round(((heard + seen) / 2) * 100) });
+        // The device is worth saying: the processor path is several times slower than the graphics card,
+        // and until now there was no way to tell which one a long job was using.
+        const show = () => {
+          const on = deviceNote(speechDevice());
+          setWork({ step: "listen", detail: `${e.file.name} (${k + 1} of ${entries.length}${on ? `, ${on}` : ""})`, pct: Math.round(((heard + seen) / 2) * 100) });
+        };
         show();
         const [w, found] = await Promise.all([
           already
