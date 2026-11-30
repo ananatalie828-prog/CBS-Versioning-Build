@@ -98,6 +98,19 @@ export function EditScreen({
     save.current = onSession;
   });
   const persist = (s: EditSession) => save.current?.(s);
+
+  /**
+   * The cut this project already has. Saving the brief has to carry it along
+   * rather than write nulls over it: a plan and its files are minutes of work and
+   * a journalist's decisions, and nothing about typing in the brief means they
+   * should go. Kept in a ref because the save on leaving the page runs from an
+   * effect cleanup, which would otherwise see the first render's values.
+   */
+  const cut = useRef<{ job: Job | null; plans: Plan[]; delivery: EditDelivery | null }>({ job: null, plans: [], delivery: null });
+  useEffect(() => {
+    cut.current = { job, plans, delivery };
+  }, [job, plans, delivery]);
+
   // The brief is saved as it's typed, a moment after the last change (or straight away on leaving the page).
   const briefTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingBrief = useRef<BriefState | null>(null);
@@ -106,7 +119,7 @@ export function EditScreen({
     briefTimer.current = null;
     const b = pendingBrief.current;
     pendingBrief.current = null;
-    if (b) persist({ stage: "brief", brief: b, job: null, plans: [], delivery: null });
+    if (b) persist({ stage: "brief", brief: b, ...cut.current });
   };
   const briefChanged = (b: BriefState) => {
     pendingBrief.current = b;
@@ -135,7 +148,12 @@ export function EditScreen({
   async function start(s: BriefState) {
     pendingBrief.current = null;
     flushBrief();
-    persist({ stage: "brief", brief: s, job: null, plans: [], delivery: null });
+    // Save the new brief, and keep the cut this project already has. This used to write
+    // nulls here, before a single frame had been read, so a run that failed part-way
+    // (a graphics card dropping out, the tab closing mid-read) took the previous plan
+    // and files with it and left nothing in their place. The new plan replaces them
+    // where it lands, below, once there is something to replace them with.
+    persist({ stage: "brief", brief: s, ...cut.current });
     setBriefState(s);
     setError(null);
     setStage("working");
@@ -257,6 +275,10 @@ export function EditScreen({
       const first = [finalize(r.data.plan, next)];
       setJob(next);
       setPlans(first);
+      // A new plan is where the old cut goes, now that there is one to put in its place.
+      // The files belonged to the plan that was just replaced, so the Files step has
+      // nothing to show until this plan is approved.
+      setDelivery(null);
       setStage("review");
       persist({ stage: "review", brief: s, job: next, plans: first, delivery: null });
     } catch (err) {
