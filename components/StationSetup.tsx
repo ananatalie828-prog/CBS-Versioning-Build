@@ -82,7 +82,15 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         </summary>
         <div className="flex flex-col gap-2 pt-1 pb-1 pl-6 text-sm text-ink-2">
           <p>Think of it as the note you would hand a new editor on their first day: &ldquo;Here is how we cut reels at our station.&rdquo;</p>
-          <p>It is a short page in plain English. It says how long a shot usually stays on screen and what your station never shows. The answers on this page fill it in.</p>
+          <p>It is a short page in plain English with two parts, both filled in by your answers on this page:</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <li>
+              <b className="text-ink">Pace:</b> how long a shot usually stays on screen.
+            </li>
+            <li>
+              <b className="text-ink">Guardrails:</b> what your station never shows (off-limits) and how it wants to come across (on-brand). The Editor follows these in every reel, just like the pace.
+            </li>
+          </ul>
           <p>When the Editor drafts a reel, it reads this page first, the way a new hire would, so the draft looks like your station&apos;s work instead of a generic one.</p>
           <p>It only covers taste. CBS rules stay fixed, and a journalist still checks and approves every cut before anything posts. You can read the page below, download it, or change your answers any time.</p>
         </div>
