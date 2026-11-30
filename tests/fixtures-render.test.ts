@@ -122,7 +122,7 @@ describe("fixture states render", () => {
 
   it("Edit lets you step back to a plan you've already left, and only then", () => {
     const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
-    const plan = { version: 4, target_s: 30, duration_s: 24.6, changed: "Shortened beat 2.", feedback: { overall: "", beats: [{ n: 1, comment: "start on the anchor" }], names: [] }, why: [], beats: [], checks: [], names: [] };
+    const plan = { version: 4, target_s: 30, duration_s: 24.6, changed: "Shortened beat 2.", feedback: { overall: "", beats: [{ n: 1, comment: "start on the anchor" }], names: [] }, why: [], beats: [], checks: [], names: [{ name: "Weijia Jiang", who: "CBS News senior White House correspondent", source: "the transcript", beats: [1], heard_as: "Wade Jang" }] };
     const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
     const session = (delivery: unknown) => ({ stage: "review", brief, job, plans: [plan], delivery });
     const at = (delivery: unknown) => render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: session(delivery) as never }));
@@ -137,5 +137,38 @@ describe("fixture states render", () => {
 
     // The brief is never a click away, because planning again from there clears the plans.
     expect(made).not.toContain('data-testid="edit-step-brief"');
+  });
+
+  it("Edit keeps a cut reachable from the brief, so a failed run doesn't strand it", () => {
+    // What a project looks like after a run died part-way: back on the brief, with the
+    // plan and files it already had still saved. They used to be written over with nulls
+    // before the run started, so a crash left nothing behind.
+    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
+    const plan = { version: 4, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [] };
+    const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
+    const delivery = { version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>", srt: "" };
+    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "brief", brief, job, plans: [plan], delivery } as never }));
+
+    expect(html).toContain('data-testid="edit-step-review"');
+    expect(html).toContain('data-testid="edit-step-delivery"');
+
+    // With nothing saved, as after a genuine "Start a new cut", they stay plain text.
+    const cleared = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "brief", brief, job: null, plans: [], delivery: null } as never }));
+    expect(cleared).not.toContain('data-testid="edit-step-review"');
+    expect(cleared).not.toContain('data-testid="edit-step-delivery"');
+  });
+
+  it("Edit marks names and spellings as required, since approval is blocked until they're ticked", () => {
+    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
+    const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [{ name: "Weijia Jiang", who: "CBS News senior White House correspondent", source: "the transcript", beats: [1], heard_as: "Wade Jang" }] };
+    const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
+    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "review", brief, job, plans: [plan], delivery: null } as never }));
+
+    expect(html).toContain('data-testid="plan-names"');
+    expect(html).toContain("required before you can approve"); // read out to a screen reader
+    expect(html).toContain("Every one has to be ticked before you can approve.");
+    // The star sits in the heading, not in the optional note boxes below it.
+    expect(html).toMatch(/Names and spellings[\s\S]{0,200}?\*/);
+    expect(html).toContain("(optional)"); // the overall notes box, still clearly not required
   });
 });

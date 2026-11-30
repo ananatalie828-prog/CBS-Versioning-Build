@@ -279,10 +279,23 @@ export function PlanReview({
           )}
           {p.names.length > 0 && (
             <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4" data-testid="plan-names">
-              <h3 className="font-semibold">Names and spellings</h3>
+              {/* Approval is blocked until every name is ticked, so this section is marked required.
+                  Without the star it read like the optional note boxes around it. */}
+              <h3 className="font-semibold">
+                Names and spellings
+                {latest && (
+                  <>
+                    {" "}
+                    <span className="text-red" title="Needed before you can approve" aria-hidden>
+                      *
+                    </span>
+                    <span className="sr-only"> (required before you can approve)</span>
+                  </>
+                )}
+              </h3>
               {latest && (
                 <p className="text-xs text-ink-2">
-                  Fix any spelling, or tick it as correct. {p.names.length - left} of {p.names.length} ticked.
+                  Fix any spelling, or tick it as correct. Every one has to be ticked before you can approve. {p.names.length - left} of {p.names.length} ticked.
                 </p>
               )}
               {p.names.map((n, i) => {
