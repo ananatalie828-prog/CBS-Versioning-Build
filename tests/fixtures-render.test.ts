@@ -119,4 +119,23 @@ describe("fixture states render", () => {
     const plain = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never }));
     expect(plain).not.toContain('data-testid="edit-mimir-note"');
   });
+
+  it("Edit lets you step back to a plan you've already left, and only then", () => {
+    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
+    const plan = { version: 4, target_s: 30, duration_s: 24.6, changed: "Shortened beat 2.", feedback: { overall: "", beats: [{ n: 1, comment: "start on the anchor" }], names: [] }, why: [], beats: [], checks: [], names: [] };
+    const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
+    const session = (delivery: unknown) => ({ stage: "review", brief, job, plans: [plan], delivery });
+    const at = (delivery: unknown) => render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: session(delivery) as never }));
+
+    // Files already made: the step goes back to them, so reading the plan again costs nothing.
+    const made = at({ version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>", srt: "" });
+    expect(made).toContain('data-testid="edit-step-delivery"');
+    expect(made).toContain("Back to the files");
+
+    // No files yet: nothing to go forward to, so the step stays plain text.
+    expect(at(null)).not.toContain('data-testid="edit-step-delivery"');
+
+    // The brief is never a click away, because planning again from there clears the plans.
+    expect(made).not.toContain('data-testid="edit-step-brief"');
+  });
 });
