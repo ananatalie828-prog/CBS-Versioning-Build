@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
-import { bridgeGaps, buildCut, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
+import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { normalizePlan } from "@/lib/edit/plan";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
@@ -367,6 +367,28 @@ describe("no glitches in the edit", () => {
     expect(short.src_in + (short.reel_out - short.reel_in)).toBeLessThanOrEqual(41.2 + 1e-6);
     expect(long.src_in + (long.reel_out - long.reel_in)).toBeLessThanOrEqual(52 + 1e-6);
     expect(cut.video.reduce((s, c) => s + c.reel_out - c.reel_in, 0)).toBeCloseTo(cut.duration, 3);
+  });
+
+  it("capping B-roll keeps the station's minimum shot length", () => {
+    const b = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, []);
+    const spans = [
+      { shot: mk({ shot: "s1-V20", shot_start: 40, shot_end: 40.5 }), r0: 0, r1: 2 }, // a 0.5 s shot
+      { shot: mk({ shot: "s1-V21", shot_start: 44, shot_end: 52 }), r0: 2, r1: 4 },
+    ];
+    const [short] = capSpans(spans, b, 1.2);
+    expect(short.r1 - short.r0).toBeCloseTo(1.2, 6);
+  });
+
+  it("capping B-roll never moves a cued shot's cut earlier than its cue", () => {
+    const b = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, []);
+    const spans = [
+      { shot: mk({ shot: "s1-V20", shot_start: 40, shot_end: 41.5 }), r0: 0, r1: 3 }, // first shot: no room before it
+      { shot: mk({ shot: "s1-V21", shot_start: 44, shot_end: 52, cue: "minutes" }), r0: 3, r1: 4 },
+    ];
+    const cued = capSpans(spans, b, 1.2);
+    expect(cued[1].r0).toBe(3); // the cue's cut stays put; the first shot runs long instead
+    const uncued = capSpans([spans[0], { ...spans[1], shot: { ...spans[1].shot, cue: "" } }], b, 1.2);
+    expect(uncued[0].r1).toBeCloseTo(1.5, 6); // with no cue, the next shot takes the spare time
   });
 
   it("a speaker's shot that ends before the line does is covered with the same shot, punched in", () => {

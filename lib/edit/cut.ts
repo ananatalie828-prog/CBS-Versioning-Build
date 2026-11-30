@@ -163,13 +163,15 @@ const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
  * B-roll never runs past the end of its own shot: running on would show the
  * package's next shot, a picture nobody chose. A span longer than its shot is
  * shortened, and the spare time goes first to the shots before it (their cuts
- * land later, which the cue rule allows), then to the shots after. A shot of the
- * speaker follows the audio, so it has no cap. If no shot has room, the span
- * runs long (rare).
+ * land later, which the cue rule allows), then to the shots after, but only
+ * across shots with no cue word: moving a cued shot's cut earlier would land it
+ * before its word. The station's pace still holds: no shot is capped below
+ * `minShot`, the same floor shotSpans keeps. A shot of the speaker follows the
+ * audio, so it has no cap. If no shot has room, the span runs long (rare).
  */
-export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(spans: T[], beat: PlanBeat): T[] {
+export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(spans: T[], beat: PlanBeat, minShot = 0.2): T[] {
   const out = spans.map((x) => ({ ...x }));
-  const cap = (x: T) => (isSync(x.shot, beat) || x.shot.shot_end == null || x.shot.shot_start == null ? Infinity : Math.max(0.2, x.shot.shot_end - x.shot.shot_start));
+  const cap = (x: T) => (isSync(x.shot, beat) || x.shot.shot_end == null || x.shot.shot_start == null ? Infinity : Math.max(minShot, x.shot.shot_end - x.shot.shot_start));
   const room = (k: number) => cap(out[k]) - (out[k].r1 - out[k].r0);
   for (let j = 0; j < out.length; j++) {
     let excess = -room(j);
@@ -185,6 +187,7 @@ export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(s
       excess -= give;
     }
     for (let k = j + 1; k < out.length && excess > 1e-6; k++) {
+      if (out[k].shot.cue?.trim()) break; // its cut would land before its cue word
       const give = Math.min(excess, Math.max(0, room(k)));
       if (give <= 0) continue;
       out[j].r1 -= give;
@@ -222,7 +225,7 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     }
 
     const minShot = beat.n === montageBeat ? MONTAGE_MIN : pace.minShot;
-    const spans = capSpans(shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot), beat);
+    const spans = capSpans(shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, minShot);
     let first = true;
     spans.forEach(({ shot, r0, r1 }) => {
       const w = r1 - r0;
