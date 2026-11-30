@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, Download, Lock } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Download, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
@@ -74,6 +74,19 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         title={returning ? "Your station's style" : "Set up your station"}
         subtitle="Every station cuts differently. Your answers become your station's TASTE.md: the pace and guardrails the Editor follows. Cut timing and look and sound are chosen reel by reel in the Editor. You can change these any time. Saved on this device for now."
       />
+
+      <details className="group -mt-6 rounded-2xl bg-surface px-4 py-3" data-testid="taste-explainer">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-2 transition-transform duration-200 group-open:rotate-90" />
+          What is TASTE.md?
+        </summary>
+        <div className="flex flex-col gap-2 pt-1 pb-1 pl-6 text-sm text-ink-2">
+          <p>Think of it as the note you would hand a new editor on their first day: &ldquo;Here is how we cut reels at our station.&rdquo;</p>
+          <p>It is a short page in plain English. It says how long a shot usually stays on screen and what your station never shows. The answers on this page fill it in.</p>
+          <p>When the Editor drafts a reel, it reads this page first, the way a new hire would, so the draft looks like your station&apos;s work instead of a generic one.</p>
+          <p>It only covers taste. CBS rules stay fixed, and a journalist still checks and approves every cut before anything posts. You can read the page below, download it, or change your answers any time.</p>
+        </div>
+      </details>
 
       <Section title="Your station" n={1}>
         <Text id={ids.station} label="Station" value={t.station} onChange={(v) => set("station", v)} placeholder="e.g. WBZ-TV" error={tried && !t.station.trim() ? "Enter your station." : ""} testId="taste-station" />
