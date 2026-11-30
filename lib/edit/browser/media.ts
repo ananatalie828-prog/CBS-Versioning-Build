@@ -3,7 +3,7 @@
  * from the journalist's disk, and only derived data (the transcript, a shot list
  * and small frames) ever leaves this module.
  */
-import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
+import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
 import { buildEnvelope } from "../envelope";
 import type { EnvelopeData, Shot } from "../types";
 import { decodeInPieces } from "./decode";
@@ -166,46 +166,139 @@ export function envelopeOf(samples: Float32Array): EnvelopeData {
   return buildEnvelope(samples, SAMPLE_RATE);
 }
 
-/** Frames per second sampled for shot changes. Seeking costs about 33 ms a frame, so a 4-minute package takes about 30 s. */
+/**
+ * Frames per second sampled for shot changes. The frames are decoded in order
+ * where the browser can, so the old cost of one seek per frame (about 33 ms, a
+ * minute on a 7-minute package) only applies to the fallback below.
+ */
 export const SHOT_FPS = 4;
+
+/** The times sampled across a file of this length. */
+function sampleTimes(duration: number): number[] {
+  const out: number[] = [];
+  for (let t = 0.5 / SHOT_FPS; t < duration; t += 1 / SHOT_FPS) out.push(t);
+  return out;
+}
+
+/** The size the frames are compared at. Small on purpose: this is about where the cuts are, not what's in shot. */
+const GRAY_W = 48;
+const GRAY_H = 27;
+
+function grayCanvas(): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  canvas.width = GRAY_W;
+  canvas.height = GRAY_H;
+  return canvas.getContext("2d", { willReadFrequently: true })!;
+}
+
+/** A tiny grayscale copy of what's on the context, for comparing one frame with the next. */
+function grayOf(ctx: CanvasRenderingContext2D): Uint8Array {
+  const px = ctx.getImageData(0, 0, GRAY_W, GRAY_H).data;
+  const g = new Uint8Array(GRAY_W * GRAY_H);
+  for (let i = 0; i < g.length; i++) g[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) | 0;
+  return g;
+}
 
 /**
  * Finds shot changes by stepping through the file four frames a second and
  * comparing tiny grayscale frames. Tuned on a 3:46 test package against its
  * hand-checked shot list: 49 of 51 cuts found, 4 extra (F1 0.94).
+ *
+ * The frames are decoded in order where the browser can (WebCodecs, through
+ * Mediabunny), which is much quicker than seeking to each one; a browser that
+ * can't falls back to seeking, as this did throughout before. Either way only
+ * the frames the plan uses, about one per shot, become JPEGs: the pass itself
+ * keeps nothing bigger than a 48x27 grayscale thumbnail per sample.
  */
 export async function detectShots(file: File, sourceId: string, duration: number, onProgress: (f: number) => void, frameWidth = 256, quality = 0.6): Promise<FramedShot[]> {
+  const samples = (await grayByDecoding(file, duration, onProgress)) ?? (await grayBySeeking(file, duration, onProgress));
+  const picks = pickFrames(shotsFromSamples(samples, sourceId, duration), samples);
+  const frames = await stills(
+    file,
+    picks.map((p) => samples[p.index].t),
+    frameWidth,
+    quality,
+  );
+  return picks.map((p, i) => ({ ...p.shot, frame: frames[i] ?? "", ...(p.sameAs ? { sameAs: p.sameAs } : {}) }));
+}
+
+/** Samples decoded in order. Null if this browser can't decode the file's picture this way. */
+async function grayByDecoding(file: File, duration: number, onProgress: (f: number) => void): Promise<{ t: number; g: Uint8Array }[] | null> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const ctx = grayCanvas();
+    const sink = new CanvasSink(track, { width: GRAY_W, height: GRAY_H, fit: "fill" });
+    const times = sampleTimes(duration);
+    const out: { t: number; g: Uint8Array }[] = [];
+    let i = 0;
+    for await (const wc of sink.canvasesAtTimestamps(times)) {
+      const t = times[i++];
+      if (wc) {
+        ctx.drawImage(wc.canvas, 0, 0, GRAY_W, GRAY_H);
+        out.push({ t, g: grayOf(ctx) });
+      }
+      onProgress(Math.min(1, t / duration));
+    }
+    return out.length ? out : null;
+  } catch {
+    return null;
+  } finally {
+    input.dispose?.();
+  }
+}
+
+/** The same samples, a seek at a time, for a browser without WebCodecs video. */
+async function grayBySeeking(file: File, duration: number, onProgress: (f: number) => void): Promise<{ t: number; g: Uint8Array }[]> {
   const { video, done } = videoFor(file);
-  const W = 48;
-  const H = 27;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  // The frames for the model and the thumbnails are taken on this same pass, so
-  // the video isn't stepped through a second time.
-  const big = document.createElement("canvas");
-  const bigCtx = big.getContext("2d")!;
-  const samples: { t: number; g: Uint8Array; jpeg: string }[] = [];
+  const ctx = grayCanvas();
+  const out: { t: number; g: Uint8Array }[] = [];
   try {
     await once(video, "loadeddata");
-    big.width = frameWidth;
-    big.height = Math.max(1, Math.round((frameWidth * video.videoHeight) / Math.max(1, video.videoWidth)));
-    for (let t = 0.5 / SHOT_FPS; t < duration; t += 1 / SHOT_FPS) {
+    for (const t of sampleTimes(duration)) {
       video.currentTime = t;
       await once(video, "seeked");
-      ctx.drawImage(video, 0, 0, W, H);
-      const px = ctx.getImageData(0, 0, W, H).data;
-      const g = new Uint8Array(W * H);
-      for (let i = 0; i < g.length; i++) g[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) | 0;
-      bigCtx.drawImage(video, 0, 0, big.width, big.height);
-      samples.push({ t, g, jpeg: big.toDataURL("image/jpeg", quality) });
+      ctx.drawImage(video, 0, 0, GRAY_W, GRAY_H);
+      out.push({ t, g: grayOf(ctx) });
       onProgress(Math.min(1, t / duration));
     }
   } finally {
     done();
   }
-  return frameShots(shotsFromSamples(samples, sourceId, duration), samples);
+  return out;
+}
+
+/** Small JPEGs at the given times, decoded in order where the browser can, seeked where it can't. */
+async function stills(file: File, times: number[], width: number, quality: number): Promise<string[]> {
+  if (!times.length) return [];
+  return (await stillsByDecoding(file, times, width, quality)) ?? (await grabFrames(file, times, width, quality));
+}
+
+async function stillsByDecoding(file: File, times: number[], width: number, quality: number): Promise<string[] | null> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const h = Math.max(1, Math.round((width * track.displayHeight) / Math.max(1, track.displayWidth)));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    const sink = new CanvasSink(track, { width, height: h, fit: "fill" });
+    const out: string[] = [];
+    let last: CanvasImageSource | null = null;
+    for await (const wc of sink.canvasesAtTimestamps(times)) {
+      if (wc) last = wc.canvas;
+      if (last) ctx.drawImage(last, 0, 0, width, h);
+      out.push(canvas.toDataURL("image/jpeg", quality));
+    }
+    return out.length === times.length ? out : null;
+  } catch {
+    return null;
+  } finally {
+    input.dispose?.();
+  }
 }
 
 export type FramedShot = Shot & { frame: string; sameAs?: string };
@@ -214,21 +307,29 @@ export type FramedShot = Shot & { frame: string; sameAs?: string };
 export const SAME_PICTURE = 6;
 
 /**
- * Gives each shot the sampled frame nearest its middle. A shot that shows the
- * same picture as an earlier one is marked sameAs, so the model isn't sent the
- * same image twice.
+ * Picks each shot's frame from the pass, the sample nearest its middle, and
+ * marks a shot whose picture an earlier shot already showed so the model isn't
+ * sent the same image twice. Only these samples are worth encoding: a 7-minute
+ * package takes about 1,700 and keeps about 50.
  */
-export function frameShots<S extends { t: number; g: Uint8Array; jpeg: string }>(shots: Shot[], samples: S[]): FramedShot[] {
+export function pickFrames(shots: Shot[], samples: { t: number; g: Uint8Array }[]): { shot: Shot; index: number; sameAs?: string }[] {
   const kept: { id: string; g: Uint8Array }[] = [];
-  return shots.flatMap((s) => {
+  const out: { shot: Shot; index: number; sameAs?: string }[] = [];
+  for (const s of shots) {
     const mid = (s.start + s.end) / 2;
-    let best: S | null = null;
-    for (const x of samples) if (!best || Math.abs(x.t - mid) < Math.abs(best.t - mid)) best = x;
-    if (!best) return [];
-    const twin = kept.find((k) => diff(k.g, best.g) < SAME_PICTURE);
-    if (!twin) kept.push({ id: s.id, g: best.g });
-    return [{ ...s, frame: best.jpeg, ...(twin ? { sameAs: twin.id } : {}) }];
-  });
+    let best = -1;
+    for (let i = 0; i < samples.length; i++) if (best < 0 || Math.abs(samples[i].t - mid) < Math.abs(samples[best].t - mid)) best = i;
+    if (best < 0) continue;
+    const twin = kept.find((k) => diff(k.g, samples[best].g) < SAME_PICTURE);
+    if (!twin) kept.push({ id: s.id, g: samples[best].g });
+    out.push({ shot: s, index: best, ...(twin ? { sameAs: twin.id } : {}) });
+  }
+  return out;
+}
+
+/** The same choice where the pictures are already to hand, one per sample. */
+export function frameShots<S extends { t: number; g: Uint8Array; jpeg: string }>(shots: Shot[], samples: S[]): FramedShot[] {
+  return pickFrames(shots, samples).map((p) => ({ ...p.shot, frame: samples[p.index].jpeg, ...(p.sameAs ? { sameAs: p.sameAs } : {}) }));
 }
 
 const diff = (a: Uint8Array, b: Uint8Array) => {

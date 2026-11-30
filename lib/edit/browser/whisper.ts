@@ -4,6 +4,7 @@
  */
 import { joinWordPieces, missedSpeech, speechSegments, speechThreshold, splitPoint, trimToSpeech, voicedSeconds } from "../segments";
 import type { EnvelopeData, Word } from "../types";
+import { isDeviceLost } from "./gpu";
 import { SAMPLE_RATE } from "./media";
 
 export interface DownloadProgress {
@@ -22,6 +23,7 @@ const pending = new Map<number, { resolve: (r: Extract<Reply, { type: "done" }>)
 const files = new Map<string, { loaded: number; total: number }>();
 const listeners = new Set<(p: DownloadProgress) => void>();
 let ready = false;
+let runningOn: "webgpu" | "wasm" | null = null;
 
 function getWorker(): Worker {
   if (worker) return worker;
@@ -37,9 +39,10 @@ function getWorker(): Worker {
       return;
     }
     pending.delete(msg.id);
-    if (msg.type === "error") job?.reject(new Error(msg.message));
+    if (msg.type === "error") job?.reject(new Error(speechError(msg.message)));
     else {
       ready = true;
+      if (msg.device === "webgpu" || msg.device === "wasm") runningOn = msg.device;
       job?.resolve(msg);
     }
   };
@@ -55,6 +58,28 @@ function send(body: Record<string, unknown>, transfer: Transferable[] = [], onPr
 }
 
 export const speechModelReady = () => ready;
+
+/**
+ * What the speech model is running on, once it has run: "webgpu" is the
+ * graphics card, "wasm" the processor, which is several times slower. Null
+ * until the first reply comes back.
+ */
+export const speechDevice = () => runningOn;
+
+/** Short, for the step the journalist is watching. */
+export const deviceNote = (d: "webgpu" | "wasm" | null) => (d === "wasm" ? "on the processor, slower" : d === "webgpu" ? "on the graphics card" : null);
+
+/**
+ * The speech model's failures arrive as library text (an ONNX run, a lost
+ * graphics device). Say what happened instead, and what to do about it.
+ */
+export function speechError(message: string): string {
+  if (isDeviceLost(message))
+    return "The graphics card dropped the speech model part-way through. Reload the page and start the job again; it will finish on the processor if the card keeps failing.";
+  if (/network|fetch|load model|failed to load|status 4\d\d|status 5\d\d/i.test(message)) return "Couldn't download the speech model. Check the connection and try again.";
+  if (/out of memory|allocation failed|RangeError/i.test(message)) return "The browser ran out of memory for the speech model. Close other tabs and try again.";
+  return message;
+}
 
 /** Downloads the model if needed (about 250-400 MB the first time; cached after). */
 export async function loadSpeechModel(onProgress?: (p: DownloadProgress) => void): Promise<void> {
