@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { completeJson, editModel, extractJson, LlmError, streamText, type LlmPart } from "../llm";
 import { locate, VERIFIED_SCORE, wordEnd } from "./text";
-import { tastePromptBlock, type StationTaste } from "../station-taste";
+import { reelStyleLines, tastePromptBlock, type StationTaste } from "../station-taste";
 import type { Brief, Feedback, Plan, PlanBeat, PlanCheck, Shot, SourceInfo, Word } from "./types";
 
 /**
@@ -78,7 +78,7 @@ Pace: follow <station_style> when it's given; without it, b-roll shots run about
 
 Cut timing: a shot lands on or just after the word it illustrates, never before. For every shot after the first in a beat, set cue to that word, copied from the beat's line; the cut is placed just after it is spoken. Bias later when unsure: late reads as intentional, early reads as a mistake. For a punchline, land on the beat after the punchline. Leave cue empty for the first shot of a beat.
 
-Gaps between cutaways: if two cutaways sit closer than about half a sentence apart, extend the first to the second's start; a flash of the speaker's face under about 2 seconds (or the station's setting) between them reads as an error. Extend the earlier shot; never start the next one before its word. This never applies to the start of a soundbite, which always shows who is talking.
+Gaps between cutaways: if two cutaways sit closer than about half a sentence apart, extend the first to the second's start; a flash of the speaker's face under about 2 seconds (or the brief's setting) between them reads as an error. Extend the earlier shot; never start the next one before its word. This never applies to the start of a soundbite, which always shows who is talking.
 
 Long pauses and ums are taken out automatically after you plan. Set keep_pauses to true only when the journalist asks to keep a pause in that beat, or when the pause is the moment (above).
 
@@ -175,6 +175,7 @@ function briefText(b: Brief, sources: SourceInfo[]): string {
     b.mustInclude ? `Must include: ${b.mustInclude}` : "",
     b.mustAvoid ? `Must leave out: ${b.mustAvoid}` : "",
     b.direction ? `Editing direction: ${b.direction}` : "",
+    ...reelStyleLines(b.style),
     `Sources:\n${src}`,
   ]
     .filter(Boolean)

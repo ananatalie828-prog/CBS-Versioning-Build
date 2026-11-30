@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { StationTaste } from "../station-taste";
+import { ReelStyle, StationTaste } from "../station-taste";
 import { MAX_SHOTS, MAX_SOURCES, MAX_WORDS } from "./plan";
 
 /**
@@ -32,6 +32,7 @@ const Brief = z.object({
   mustInclude: z.string().max(2000),
   mustAvoid: z.string().max(2000),
   direction: z.string().max(2000),
+  style: ReelStyle.optional(),
 });
 export const PlanRequest = z.object({
   brief: Brief,

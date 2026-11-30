@@ -46,7 +46,7 @@ interface Work {
  * Also warns about lines that quote words the speech model may have invented.
  */
 function finalize(plan: Plan, job: Job): Plan {
-  const cut = buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station));
+  const cut = buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station, job.input.brief.style));
   const beats = plan.beats.map((b) => {
     const bc = cut.beats.find((x) => x.n === b.n);
     return bc ? { ...b, reel_in: bc.reel_in, reel_out: bc.reel_out, trims: bc.trims } : b;
@@ -240,7 +240,7 @@ export function EditScreen({
       // Nothing to quote means nothing to plan: say so here instead of failing at the plan.
       if (!Object.values(words).some((w) => w.length)) throw new MediaError("Couldn't hear any speech in the footage. Check that the video has its sound, then try again.");
 
-      // The station's confirmed style profile (set on /login) sets the pace, cut timing and gaps.
+      // The station's confirmed style profile (set on /login) sets the pace; the brief sets this reel's cut timing and gaps.
       const taste = loadTaste();
       const input: PlanInput = { brief: s.brief, ...(isConfirmed(taste) ? { station: taste } : {}), sources, words, shots };
       const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
@@ -293,7 +293,7 @@ export function EditScreen({
     const c = job;
     if (!c) return;
     const plan = plans[plans.length - 1];
-    const cut = buildCut(plan.beats, c.analyses, c.sources, paceOf(c.input.station));
+    const cut = buildCut(plan.beats, c.analyses, c.sources, paceOf(c.input.station, c.input.brief.style));
     const sources = [...c.sources.values()];
     const { fps } = sequenceRate(sources);
     const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];

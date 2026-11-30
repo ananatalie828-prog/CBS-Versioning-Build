@@ -3,22 +3,7 @@ import { ArrowLeft, Check, Download, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
-import {
-  BRIDGE_GAPS,
-  BROLL_TYPES,
-  COVERAGE,
-  CUE_LEADS,
-  DEFAULT_TASTE,
-  FIXED_RULES,
-  isConfirmed,
-  NAT_SOUND,
-  PACES,
-  saveTaste,
-  STILLS,
-  tasteMarkdown,
-  type BrollType,
-  type StationTaste,
-} from "@/lib/station-taste";
+import { DEFAULT_TASTE, FIXED_RULES, isConfirmed, PACES, saveTaste, tasteMarkdown, type StationTaste } from "@/lib/station-taste";
 import { Loading } from "./Loading";
 import { btn, field, Notice, PageHeader } from "./ui";
 import { useStationTaste } from "./useStationTaste";
@@ -55,7 +40,6 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
   const [tried, setTried] = useState(false);
   const ids = { station: useId(), market: useId(), name: useId(), role: useId(), off: useId(), brand: useId() };
   const set = <K extends keyof StationTaste>(k: K, v: StationTaste[K]) => setT((x) => ({ ...x, [k]: v }));
-  const toggleType = (b: BrollType) => set("brollTypes", t.brollTypes.includes(b) ? t.brollTypes.filter((x) => x !== b) : [...t.brollTypes, b]);
   const returning = isConfirmed(initial);
   const missing = [!t.station.trim() && "your station", !t.confirmedBy.trim() && "your name"].filter(Boolean) as string[];
 
@@ -88,7 +72,7 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
       <PageHeader
         eyebrow="MSJ Hub"
         title={returning ? "Your station's style" : "Set up your station"}
-        subtitle="Every station cuts differently. Your answers become your station's TASTE.md: the pace, cut timing and b-roll choices the Editor follows. You can change them any time. Saved on this device for now."
+        subtitle="Every station cuts differently. Your answers become your station's TASTE.md: the pace and guardrails the Editor follows. Cut timing and look and sound are chosen reel by reel in the Editor. You can change these any time. Saved on this device for now."
       />
 
       <Section title="Your station" n={1}>
@@ -98,19 +82,7 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         <Text id={ids.role} label="Your role" optional value={t.role} onChange={(v) => set("role", v)} placeholder="e.g. Social media lead" />
       </Section>
 
-      <Section title="The b-roll you use" n={2} hint="Think of your best-performing reels, not what you'd like to do. What you post is the truest guide.">
-        <Choices legend="Kinds of b-roll in your reels" hint="Pick all that apply.">
-          {(Object.keys(BROLL_TYPES) as BrollType[]).map((b) => (
-            <button key={b} type="button" role="checkbox" aria-checked={t.brollTypes.includes(b)} onClick={() => toggleType(b)} className={segBtn(t.brollTypes.includes(b))}>
-              {t.brollTypes.includes(b) && <Check aria-hidden size={16} />}
-              {BROLL_TYPES[b]}
-            </button>
-          ))}
-        </Choices>
-        <Radio legend="How much of a reel is b-roll?" options={(Object.keys(COVERAGE) as (keyof typeof COVERAGE)[]).map((k) => ({ value: k, label: `${COVERAGE[k].label} (${COVERAGE[k].range})`, hint: COVERAGE[k].hint }))} value={t.coverage} onChange={(v) => set("coverage", v)} />
-      </Section>
-
-      <Section title="Pace" n={3}>
+      <Section title="Pace" n={2}>
         <Radio legend="How long does a b-roll shot usually run?" options={(Object.keys(PACES) as (keyof typeof PACES)[]).map((k) => ({ value: k, label: PACES[k].label, hint: PACES[k].hint }))} value={t.pace} onChange={(v) => set("pace", v)} testId="taste-pace" />
         <Radio
           legend="Quick montages (3 to 4 fast shots on a list)"
@@ -133,33 +105,7 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         <p className="text-sm text-ink-2">No shot runs under 1.2 seconds outside a montage. Shorter can&apos;t be read on a phone.</p>
       </Section>
 
-      <Section title="Cut timing" n={4}>
-        <Radio legend="When should b-roll come in?" hint="Relative to the word it illustrates. B-roll never comes in before the word." options={CUE_LEADS.map((c) => ({ value: c.value, label: c.label, hint: c.hint }))} value={t.cueLead} onChange={(v) => set("cueLead", v)} testId="taste-cue" />
-        <Radio
-          legend="Gaps between cutaways"
-          hint="When the speaker's face would flash on screen between two cutaways for less than this, the first cutaway keeps running instead. A soundbite still always opens on the person talking."
-          options={BRIDGE_GAPS.map((g) => ({ value: g.value, label: g.label, hint: "hint" in g ? g.hint : undefined }))}
-          value={t.bridgeGap}
-          onChange={(v) => set("bridgeGap", v)}
-          testId="taste-gap"
-        />
-      </Section>
-
-      <Section title="Look and sound" n={5} hint="Saved in your TASTE.md now; the Editor will use these in a later version.">
-        <Radio legend="Natural sound under b-roll" options={(Object.keys(NAT_SOUND) as (keyof typeof NAT_SOUND)[]).map((k) => ({ value: k, label: NAT_SOUND[k] }))} value={t.natSound} onChange={(v) => set("natSound", v)} />
-        <Radio legend="Photos and stills" options={(Object.keys(STILLS) as (keyof typeof STILLS)[]).map((k) => ({ value: k, label: STILLS[k] }))} value={t.stills} onChange={(v) => set("stills", v)} />
-        <Radio
-          legend={'Courtesy credits ("Courtesy: family")'}
-          options={[
-            { value: true, label: "On" },
-            { value: false, label: "Off" },
-          ]}
-          value={t.credits}
-          onChange={(v) => set("credits", v)}
-        />
-      </Section>
-
-      <Section title="Guardrails" n={6}>
+      <Section title="Guardrails" n={3}>
         <Area id={ids.off} label="Off-limits" value={t.offLimits} onChange={(v) => set("offLimits", v)} placeholder="e.g. No faces of minors without a parent's OK. No crash or crime-scene victims." />
         <Area id={ids.brand} label="On-brand" value={t.onBrand} onChange={(v) => set("onBrand", v)} placeholder="e.g. Neighborly, local first. Lead with Boston places people recognize." />
         <div className="flex flex-col gap-2 rounded-2xl bg-surface p-4">
@@ -239,17 +185,7 @@ function Area({ id, label, value, onChange, placeholder }: { id: string; label: 
   );
 }
 
-function Choices({ legend, hint, children }: { legend: string; hint?: string; children: ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-semibold">{legend}</legend>
-      {hint && <p className="-mt-1 text-xs text-ink-2">{hint}</p>}
-      <div className="flex flex-wrap gap-2">{children}</div>
-    </fieldset>
-  );
-}
-
-function Radio<V extends string | number | boolean>({ legend, hint, options, value, onChange, testId }: { legend: string; hint?: string; options: { value: V; label: string; hint?: string }[]; value: V; onChange: (v: V) => void; testId?: string }) {
+export function Radio<V extends string | number | boolean>({ legend, hint, options, value, onChange, testId }: { legend: string; hint?: string; options: { value: V; label: string; hint?: string }[]; value: V; onChange: (v: V) => void; testId?: string }) {
   const chosen = options.find((o) => o.value === value);
   return (
     <fieldset className="flex flex-col gap-2">

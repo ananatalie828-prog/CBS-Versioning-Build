@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TASTE, isConfirmed, MIN_SHOT, paceOf, parseTaste, StationTaste, tasteMarkdown, tastePromptBlock } from "@/lib/station-taste";
+import { DEFAULT_TASTE, isConfirmed, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, tasteMarkdown, tastePromptBlock } from "@/lib/station-taste";
 
-const wbz = StationTaste.parse({ station: "WBZ-TV", market: "Boston", confirmedBy: "Sam Lee", role: "Social lead", confirmedAt: "2026-11-27", brollTypes: ["nat", "establishing"], pace: "quick", cueLead: 0.5, bridgeGap: 3, offLimits: "No minors' faces." });
+const wbz = StationTaste.parse({ station: "WBZ-TV", market: "Boston", confirmedBy: "Sam Lee", role: "Social lead", confirmedAt: "2026-11-27", pace: "quick", offLimits: "No minors' faces." });
 
 describe("station taste", () => {
   it("defaults to b-roll-finder's general rules and isn't confirmed", () => {
@@ -17,12 +17,12 @@ describe("station taste", () => {
     expect(isConfirmed({ ...wbz, confirmedAt: "" })).toBe(false);
   });
 
-  it("writes a TASTE.md with the confirmation line, pace, timing and the fixed CBS rules", () => {
+  it("writes a TASTE.md with the confirmation line, pace and the fixed CBS rules, and no per-reel choices", () => {
     const md = tasteMarkdown(wbz);
     expect(md).toContain("Confirmed-by: Sam Lee, Social lead (2026-11-27)");
     expect(md).toContain("Quick, 1.5 to 2.5 seconds");
-    expect(md).toContain("after the phrase (0.5 s after the word it illustrates starts)");
-    expect(md).toContain("under 3 s between two cutaways");
+    expect(md).toContain("chosen per reel in the Editor");
+    expect(md).not.toMatch(/B-roll we use|Natural sound|unaired/);
     expect(md).toContain("No minors' faces.");
     expect(md).toContain("No AI-generated footage.");
   });
@@ -31,13 +31,22 @@ describe("station taste", () => {
     const block = tastePromptBlock(wbz);
     expect(block).toContain("b-roll shots about 1.5 to 2.5 seconds");
     expect(block).toContain("Off-limits: No minors' faces.");
-    expect(paceOf(wbz)).toEqual({ minShot: MIN_SHOT, cueLead: 0.5, bridgeGap: 3, montage: true });
+    expect(paceOf(wbz)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2, montage: true });
     expect(paceOf({ ...wbz, montage: "never" }).montage).toBe(false);
+  });
+
+  it("takes cut timing and gaps from the reel, defaults for anything unset", () => {
+    expect(paceOf(wbz, { cueLead: 0.5, bridgeGap: 3 })).toEqual({ minShot: MIN_SHOT, cueLead: 0.5, bridgeGap: 3, montage: true });
+    expect(paceOf(wbz, { bridgeGap: 0 })).toMatchObject({ cueLead: 0.2, bridgeGap: 0 });
+    expect(reelStyleLines({})).toEqual([]);
+    expect(reelStyleLines({ cueLead: 0.5 })).toEqual(["Cut timing for this reel: after the phrase (0.5 s after the cue word starts)"]);
   });
 
   it("reads back what it saved and shrugs off junk", () => {
     expect(parseTaste(JSON.stringify(wbz))).toEqual(wbz);
     expect(parseTaste("{not json")).toBeNull();
-    expect(parseTaste(JSON.stringify({ pace: "warp", bridgeGap: 99, station: "KPIX" }))).toMatchObject({ pace: "standard", bridgeGap: 2, station: "KPIX" });
+    expect(parseTaste(JSON.stringify({ pace: "warp", station: "KPIX" }))).toMatchObject({ pace: "standard", station: "KPIX" });
+    // A profile saved before cut timing moved to the Editor still loads; the old fields are dropped.
+    expect(parseTaste(JSON.stringify({ station: "KPIX", cueLead: 0.5, brollTypes: ["nat"] }))).not.toHaveProperty("cueLead");
   });
 });

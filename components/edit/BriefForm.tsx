@@ -3,6 +3,8 @@ import { Check, FileVideo, Info, Upload, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { detectFps } from "@/lib/edit/browser/media";
 import type { Brief } from "@/lib/edit/types";
+import { BRIDGE_GAPS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
+import { Radio } from "../StationSetup";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
 
@@ -68,6 +70,10 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
   const [over, setOver] = useState(false);
   const ids = { slug: useId(), media: useId(), xml: useId(), rep: useId(), repName: useId(), folder: useId() };
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
+  const style = b.style ?? {};
+  const setStyle = <K extends keyof ReelStyle>(k: K, v: ReelStyle[K]) => setB((x) => ({ ...x, style: { ...x.style, [k]: v } }));
+  const pick = <K extends keyof ReelStyle>(k: K) => (style[k] ?? DEFAULT_REEL_STYLE[k]) as NonNullable<ReelStyle[K]>;
+  const styled = Object.values(style).some((v) => v !== undefined);
 
   const update = (key: string, patch: Partial<FileRow>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const addFiles = (list: FileList | File[]) => {
@@ -337,6 +343,41 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
         <DictationField label="Must leave out" optional value={b.mustAvoid} onChange={(v) => set("mustAvoid", v)} placeholder="Shots, soundbites or topics to keep out." />
         <DictationField label="Editing direction" optional value={b.direction} onChange={(v) => set("direction", v)} rows={2} placeholder="A line or two: how it should open, pacing, what to lean on." />
       </section>
+
+      <details className="group flex flex-col rounded-2xl bg-surface p-4" open={styled || undefined} data-testid="edit-style">
+        <summary className="cursor-pointer list-none">
+          <span className="text-lg font-semibold tracking-tight">Style for this reel</span> <span className="text-sm text-ink-3">(optional)</span>
+          <p className="text-sm text-ink-2">Leave these alone to use the defaults. Change them for this reel only.</p>
+        </summary>
+        <div className="mt-5 flex flex-col gap-6">
+          <Radio legend="When should b-roll come in?" hint="Relative to the word it illustrates. B-roll never comes in before the word." options={CUE_LEADS.map((c) => ({ value: c.value, label: c.label, hint: c.hint }))} value={pick("cueLead")} onChange={(v) => setStyle("cueLead", v)} testId="edit-cue" />
+          <Radio
+            legend="Gaps between cutaways"
+            hint="When the speaker's face would flash on screen between two cutaways for less than this, the first cutaway keeps running instead. A soundbite still always opens on the person talking."
+            options={BRIDGE_GAPS.map((g) => ({ value: g.value, label: g.label, hint: "hint" in g ? g.hint : undefined }))}
+            value={pick("bridgeGap")}
+            onChange={(v) => setStyle("bridgeGap", v)}
+            testId="edit-gap"
+          />
+          <p className="-mb-2 text-sm font-semibold text-ink-2">Look and sound: kept with the reel; the Editor will use these in a later version.</p>
+          <Radio legend="Natural sound under b-roll" options={(Object.keys(NAT_SOUND) as (keyof typeof NAT_SOUND)[]).map((k) => ({ value: k, label: NAT_SOUND[k] }))} value={pick("natSound")} onChange={(v) => setStyle("natSound", v)} />
+          <Radio legend="Photos and stills" options={(Object.keys(STILLS) as (keyof typeof STILLS)[]).map((k) => ({ value: k, label: STILLS[k] }))} value={pick("stills")} onChange={(v) => setStyle("stills", v)} />
+          <Radio
+            legend={'Courtesy credits ("Courtesy: family")'}
+            options={[
+              { value: true, label: "On" },
+              { value: false, label: "Off" },
+            ]}
+            value={pick("credits")}
+            onChange={(v) => setStyle("credits", v)}
+          />
+          {styled && (
+            <button type="button" onClick={() => set("style", {})} className="self-start text-sm font-semibold text-blue-ink">
+              Back to the defaults
+            </button>
+          )}
+        </div>
+      </details>
 
       {errors.length > 0 && (
         <div role="alert" className="rounded-xl bg-red-soft px-4 py-3 text-sm text-red">

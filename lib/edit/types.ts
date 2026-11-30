@@ -1,3 +1,4 @@
+import type { ReelStyle } from "../station-taste";
 /**
  * Edit: turn a package (or clips, or a reporter's recap) into a vertical reel.
  * The footage never leaves the journalist's browser. Only the transcript, a
@@ -66,6 +67,8 @@ export interface Brief {
   mustInclude: string;
   mustAvoid: string;
   direction: string;
+  /** Optional cut timing and look and sound for this reel; unset choices use the defaults. Missing in briefs saved before this existed. */
+  style?: ReelStyle;
 }
 
 export interface Trim {
