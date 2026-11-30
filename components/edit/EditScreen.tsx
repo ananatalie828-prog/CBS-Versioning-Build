@@ -10,6 +10,7 @@ import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/brows
 import { loadSpeechModel, onModelProgress, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
+import { suspectWordChecks } from "@/lib/edit/segments";
 import { errorMessage } from "@/lib/messages";
 import { isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
@@ -40,14 +41,18 @@ interface Work {
   pct: number | null;
 }
 
-/** Lays a plan over the real audio: exact times, long pauses and ums taken out. */
+/**
+ * Lays a plan over the real audio: exact times, long pauses and ums taken out.
+ * Also warns about lines that quote words the speech model may have invented.
+ */
 function finalize(plan: Plan, job: Job): Plan {
   const cut = buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station));
   const beats = plan.beats.map((b) => {
     const bc = cut.beats.find((x) => x.n === b.n);
     return bc ? { ...b, reel_in: bc.reel_in, reel_out: bc.reel_out, trims: bc.trims } : b;
   });
-  return { ...plan, beats, duration_s: cut.duration };
+  const suspect = suspectWordChecks(beats, job.analyses).filter((c) => !plan.checks.some((x) => x.text === c.text));
+  return { ...plan, beats, duration_s: cut.duration, checks: [...plan.checks, ...suspect] };
 }
 
 /**
