@@ -118,10 +118,16 @@ export const MAX_PIECE_SECONDS = 28;
 export const MIN_WORDS_PER_VOICED_SECOND = 1.2;
 const MAX_SPLITS = 3;
 
-export async function transcribeWords(audio: Float32Array, env: EnvelopeData, onPiece?: (done: number, total: number) => void): Promise<Word[]> {
+/**
+ * `maxPiece` is here so the piece length can be checked against real footage:
+ * transcribe the same file at two lengths and compare the transcripts, which is
+ * the only way to tell whether Whisper is dropping speech. The app never passes
+ * it; leave it alone outside that test.
+ */
+export async function transcribeWords(audio: Float32Array, env: EnvelopeData, onPiece?: (done: number, total: number) => void, maxPiece = MAX_PIECE_SECONDS): Promise<Word[]> {
   const duration = audio.length / SAMPLE_RATE;
   const thr = speechThreshold(env, duration);
-  const queue: { a: number; b: number; depth: number }[] = speechSegments(env, duration, MAX_PIECE_SECONDS).map(([a, b]) => ({ a, b, depth: 0 }));
+  const queue: { a: number; b: number; depth: number }[] = speechSegments(env, duration, maxPiece).map(([a, b]) => ({ a, b, depth: 0 }));
   const words: Word[] = [];
   while (queue.length) {
     const piece = queue.shift()!;
