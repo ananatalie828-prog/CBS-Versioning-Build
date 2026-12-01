@@ -78,7 +78,9 @@ export function ProjectList({
           What the Hub is
         </h2>
         <p className="text-sm text-ink-2 text-pretty">
-          The MSJ Hub helps you turn a story into short video versions for social: hooks, scripts and captions for each platform, and a vertical cut of your aired package.
+          The MSJ Hub has social versioning best practices and your station&apos;s style preferences built in, so it suggests what to post, how to
+          open it and what to shoot. Follow the workflow to version a story from start to finish, or go straight to a tool for one
+          piece: a vertical video, hooks, scripts or captions.
         </p>
         <h3 className="pt-1 text-sm font-semibold">How to work with it</h3>
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-ink-2 marker:font-semibold marker:text-blue">
