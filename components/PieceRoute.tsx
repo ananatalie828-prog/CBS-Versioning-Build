@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { buildPiecePrompt, pieceById, practicesFor } from "@/lib/pieces";
 import { frameworksFor } from "@/lib/hooks";
 import { parsePieceSlot, pieceSlot, readSlot, writeSlot } from "@/lib/projects";
-import { planFor } from "@/lib/story-input";
+import { storyPieces } from "@/lib/story-input";
 import type { PieceView } from "@/lib/view-models";
 import { Loading } from "./Loading";
 import { PieceScreen } from "./PieceScreen";
@@ -24,12 +24,12 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars }: { pieceId: string; 
   if (missing) return <NoProject />;
   if (!ready || !story) return <Loading />;
   const def = pieceById(pieceId);
-  const piece = def ? planFor(story).pieces.find((p) => p.def.id === def.id) : undefined;
+  const piece = def ? storyPieces(story).find((p) => p.def.id === def.id) : undefined;
   if (!def || !piece) {
     return (
       <div className="flex flex-col gap-4">
         <Notice>This piece isn&apos;t part of the plan for your story. Check your answers.</Notice>
-        <Link href="/version" className={`${btn.base} ${btn.primary} self-start`}>
+        <Link href="/start" className={`${btn.base} ${btn.primary} self-start`}>
           Back to your story
         </Link>
       </div>
@@ -37,7 +37,7 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars }: { pieceId: string; 
   }
   const view: PieceView = {
     storyTitle: story.title.trim() || "Your story",
-    backHref: "/version",
+    backHref: "/start",
     // Until it's edited here, the box follows the story's script.
     initialInput: saved?.input ?? story.script,
     tone: story.tone,

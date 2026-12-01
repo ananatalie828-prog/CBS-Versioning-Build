@@ -2,18 +2,19 @@
 import { Check, Copy, LoaderCircle, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
+import { MAX_DIRECTIONS } from "@/lib/story-input";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader, Pill } from "./ui";
 
-type Version = (script: string, platforms: Platform[], tone: Tone | null) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
-
-const MONETIZED: Platform[] = ["facebook", "youtube"];
+type Version = (script: string, platforms: Platform[], tone: Tone | null, directions?: string) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
 
 export interface WriteState {
   script: string;
   platforms: Platform[];
+  /** Not asked here any more; kept for stories that already have one (a Chartbeat pick). No tone = the careful, serious hook rules. */
   tone: Tone | null;
+  directions: string;
   drafts: PlatformDraftVM[];
 }
 
@@ -28,29 +29,33 @@ export function WriteScreen({
   initialDrafts = [],
   initial,
   onSave,
+  storyNotes = "",
 }: {
   view: WriteView;
   onVersion: Version;
   initialDrafts?: PlatformDraftVM[];
   initial?: Partial<WriteState>;
   onSave?: (s: WriteState) => void;
+  /** Length, must include and must leave out from the guided flow; sent along with the directions. */
+  storyNotes?: string;
 }) {
   const [script, setScript] = useState(initial?.script ?? "");
   const [platforms, setPlatforms] = useState<Platform[]>(initial?.platforms ?? view.defaultPlatforms);
-  const [tone, setTone] = useState<Tone | null>(initial?.tone ?? null);
+  const tone = initial?.tone ?? null;
+  const [directions, setDirections] = useState(initial?.directions ?? "");
   const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initial?.drafts ?? initialDrafts);
   const save = useRef(onSave);
   useEffect(() => {
     save.current = onSave;
   });
   // Saved only once something changes, so just opening Write doesn't pin today's script to it.
-  const last = useRef(JSON.stringify({ script, platforms, tone, drafts }));
+  const last = useRef(JSON.stringify({ script, platforms, directions, drafts }));
   useEffect(() => {
-    const json = JSON.stringify({ script, platforms, tone, drafts });
+    const json = JSON.stringify({ script, platforms, directions, drafts });
     if (json === last.current) return;
     last.current = json;
-    save.current?.({ script, platforms, tone, drafts });
-  }, [script, platforms, tone, drafts]);
+    save.current?.({ script, platforms, tone, directions, drafts });
+  }, [script, platforms, tone, directions, drafts]);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -88,7 +93,7 @@ export function WriteScreen({
           if (tooShort || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(script, platforms, tone);
+            const r = await onVersion(script, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"));
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -123,29 +128,6 @@ export function WriteScreen({
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold">Is it serious or light?</legend>
-          <div role="radiogroup" aria-label="Tone" className="flex flex-wrap gap-2">
-            {(["serious", "light"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={tone === t}
-                data-testid={`write-tone-${t}`}
-                onClick={() => setTone(t)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 ${
-                  tone === t ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong text-ink hover:bg-surface"
-                }`}
-              >
-                {tone === t && <Check aria-hidden size={16} />}
-                {t === "serious" ? "Serious" : "Light"}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-ink-2">Serious stories get plain, fact-first hooks only. Light stories can also use curiosity, contrarian and playful openings.</p>
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Platforms</legend>
           <div className="flex flex-wrap gap-2">
             {PLATFORMS.map((p) => {
@@ -160,15 +142,34 @@ export function WriteScreen({
                   <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(p)} data-testid={`platform-${p}`} />
                   {on && <Check aria-hidden size={16} />}
                   {PLATFORM_LABEL[p]}
-                  {MONETIZED.includes(p) && <span className="text-[0.6875rem] font-bold text-green">$</span>}
                 </label>
               );
             })}
           </div>
-          <p className="text-xs text-ink-2">
-            <span className="font-bold text-green">$</span> = pays on every video. Start there.
-          </p>
         </fieldset>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="write-directions" className="text-sm font-semibold">
+            Editorial directions <span className="font-normal text-ink-2">(optional)</span>
+          </label>
+          <textarea
+            id="write-directions"
+            data-testid="write-directions"
+            value={directions}
+            maxLength={MAX_DIRECTIONS}
+            rows={2}
+            onChange={(e) => setDirections(e.target.value)}
+            placeholder="e.g. Keep it measured, lead with the neighbors' concerns, don't name the street."
+            className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
+          />
+          <p className="text-xs text-ink-2">Tone, emphasis, what to lead with or leave out. It never adds facts.</p>
+          {storyNotes && (
+            <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-xs text-ink-2" data-testid="write-story-notes">
+              <span className="font-semibold text-ink">Also from your story: </span>
+              {storyNotes}
+            </p>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" data-testid="write-go" disabled={tooShort || platforms.length === 0 || pending || remaining === 0} className={`${btn.base} ${btn.primary}`}>

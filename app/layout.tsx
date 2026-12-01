@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Suspense fallback={null}>
               <ProjectBar />
             </Suspense>
-            <main id="main" className="mx-auto w-full max-w-3xl px-4 has-[[data-wide]]:max-w-6xl pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-12 lg:pb-16">
+            <main id="main" className="mx-auto w-full max-w-3xl px-4 has-[[data-wide]]:max-w-6xl pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-12">
               {children}
             </main>
           </div>

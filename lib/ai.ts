@@ -137,13 +137,17 @@ export interface PlatformDraft {
   notes: string;
 }
 
-export async function versionScript(script: string, platforms: Platform[], tone: Tone | null = null): Promise<PlatformDraft[]> {
+export async function versionScript(script: string, platforms: Platform[], tone: Tone | null = null, directions = ""): Promise<PlatformDraft[]> {
   const wanted = PLATFORMS.filter((p) => platforms.includes(p));
   const rules = wanted.map((p) => `- ${p} (${PLATFORM_LABEL[p]}): ${PLATFORM_RULES[p]}`).join("\n");
   const story = `Story tone: ${tone ?? "not given"}. ${toneRule(tone)}\n\n${hookBlock(tone, 3)}`;
+  // The journalist's own steer on tone and emphasis. It shapes the drafts but never adds facts or overrides the hard rules.
+  const steer = directions.trim()
+    ? `\n\nThe journalist's editorial directions (follow them for tone, emphasis and what to lead with or leave out; they never add facts or override the hard rules or the tone rule above):\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
+    : "";
   const { versions } = await completeJson({
     system: VERSION_RULES,
-    messages: [{ role: "user", content: `${story}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
+    messages: [{ role: "user", content: `${story}${steer}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
     schema: VersionSchema,
     maxTokens: 16000, // includes the model's thinking and 3 hooks per platform (see writePiece)
   });

@@ -73,6 +73,34 @@ export function ProjectList({
         <p className="text-ink-2 text-pretty">Which project do you want to open? Each project is one story, and everything you make for it is saved here.</p>
       </header>
 
+      <section aria-labelledby="about-h" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="about-hub">
+        <h2 id="about-h" className="font-semibold">
+          What the Hub is
+        </h2>
+        <p className="text-sm text-ink-2 text-pretty">
+          The MSJ Hub helps you turn a story into short video versions for social: hooks, scripts and captions for each platform, and a vertical cut of your aired package.
+        </p>
+        <h3 className="pt-1 text-sm font-semibold">How to work with it</h3>
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-ink-2 marker:font-semibold marker:text-blue">
+          <li>
+            <span className="font-semibold text-ink">Open or start a project</span> for your story and give it a name.
+          </li>
+          <li>
+            <span className="font-semibold text-ink">Answer a few short questions,</span> one at a time: the story, which platforms the short video is for (with
+            the length that suits them), and what you have (a full package or ideas and an outline). Add your transcript or outline, and any editorial notes.
+          </li>
+          <li>
+            <span className="font-semibold text-ink">Go to the next step.</span> Write / plan drafts the versions for your platforms. With a full package you can
+            also open the Editor to cut a vertical video. Your answers go with you, and you can go back and change them any time.
+          </li>
+          <li>
+            <span className="font-semibold text-ink">Check and post it yourself.</span> Everything the AI writes is a draft, so check it against your script.
+            Assignments stay in WolfTech.
+          </li>
+        </ol>
+        <p className="text-xs text-ink-3">Already know which tool you need? Every tool is also in the sidebar.</p>
+      </section>
+
       <button type="button" onClick={onCreate} data-testid="new-project" className={`${btn.base} ${btn.primary} self-center`}>
         <Plus aria-hidden size={18} />
         New project

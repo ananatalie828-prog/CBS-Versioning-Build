@@ -6,9 +6,10 @@ import { useEffect } from "react";
 import { useProjects } from "./ProjectProvider";
 
 /**
- * Phones have no sidebar, so the "MSJ Hub – <project>" title and the way back
- * to the project list sit at the top. It also names the browser tab after the
- * project, on every screen size.
+ * Below desktop width the sidebar is a slim rail with no room for the project's
+ * name, so "MSJ Hub – <project>" sits at the top. It also names the browser tab
+ * after the project, on every screen size. The rail has the way back to the
+ * project list; only station setup, which has no rail, shows it here.
  */
 export function ProjectBar() {
   const pathname = usePathname();
@@ -19,14 +20,16 @@ export function ProjectBar() {
   }, [name, pathname]);
   if (pathname === "/") return null;
   return (
-    <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 border-b border-line px-4 py-2 sm:px-6 lg:hidden">
+    <div className="mx-auto flex min-h-11 w-full max-w-3xl items-center justify-between gap-3 border-b border-line px-4 py-2 sm:px-6 lg:hidden">
       <p className="min-w-0 truncate text-[0.9375rem] font-bold tracking-tight" data-testid="project-title-phone">
         MSJ Hub{project && <span className="font-semibold text-ink-2"> – {project.name}</span>}
       </p>
-      <Link href="/" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-blue-ink">
-        <ArrowLeftRight aria-hidden size={16} />
-        Projects
-      </Link>
+      {pathname === "/login" && (
+        <Link href="/" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-blue-ink">
+          <ArrowLeftRight aria-hidden size={16} />
+          Projects
+        </Link>
+      )}
     </div>
   );
 }

@@ -1,20 +1,18 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Loading } from "@/components/Loading";
-import { VersionScreen } from "@/components/VersionScreen";
-import { chartbeatSeed } from "@/lib/feed";
-import { hubRepo } from "@/lib/hub";
 
-async function Version({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+async function ToStart({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;
-  const seed = typeof from === "string" ? await chartbeatSeed(await hubRepo(), from) : null;
-  // Keyed by the URL so a Chartbeat pick from Home is applied on the client.
-  return <VersionScreen key={from ?? ""} seed={seed} />;
+  redirect(typeof from === "string" ? `/start?from=${encodeURIComponent(from)}` : "/start");
+  return null;
 }
 
+/** The old one-page story form. Its questions now live in the guided flow at /start; old links land there. */
 export default function VersionPage({ searchParams }: PageProps<"/version">) {
   return (
     <Suspense fallback={<Loading />}>
-      <Version searchParams={searchParams} />
+      <ToStart searchParams={searchParams} />
     </Suspense>
   );
 }

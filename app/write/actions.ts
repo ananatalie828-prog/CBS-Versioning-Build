@@ -1,18 +1,26 @@
 "use server";
 import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, versionScript } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
+import { MAX_DIRECTIONS, MAX_MUST } from "@/lib/story-input";
 import { takeAiRequest } from "@/lib/usage";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM } from "@/lib/view-models";
 
 const cleanTone = (t: unknown): Tone | null => (t === "light" || t === "serious" ? t : null);
 const cleanPlatforms = (platforms: unknown): Platform[] => (Array.isArray(platforms) ? PLATFORMS.filter((p) => platforms.includes(p)) : []);
+const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim().slice(0, MAX_DIRECTIONS + 2 * MAX_MUST + 100) /* directions plus length, must include and must leave out */ : "");
 
 /**
- * Drafts per-platform versions of an approved script. Shares the daily AI limit
- * with Ask and piece drafts. Nothing is stored: not the script, not the drafts.
+ * Drafts per-platform versions of an approved script, following the
+ * journalist's optional editorial directions. Shares the daily AI limit with
+ * Ask and piece drafts. Nothing is stored: not the script, not the drafts.
  */
-export async function versionAction(script: string, platforms: Platform[], tone: Tone | null): Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>> {
+export async function versionAction(
+  script: string,
+  platforms: Platform[],
+  tone: Tone | null,
+  directions?: string,
+): Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>> {
   const text = typeof script === "string" ? script.trim() : "";
   const wanted = cleanPlatforms(platforms);
   if (text.length < 40 || text.length > MAX_SCRIPT_CHARS || wanted.length === 0) return { ok: false, error: "invalid_input" };
@@ -20,7 +28,7 @@ export async function versionAction(script: string, platforms: Platform[], tone:
   const remaining = takeAiRequest(await visitorId());
   if (remaining < 0) return { ok: false, error: "rate_limited" };
   try {
-    return { ok: true, data: { drafts: await versionScript(text, wanted, cleanTone(tone)), remaining } };
+    return { ok: true, data: { drafts: await versionScript(text, wanted, cleanTone(tone), cleanDirections(directions)), remaining } };
   } catch (err) {
     console.error("versioning failed", err);
     return { ok: false, error: err instanceof LlmTooLongError ? "too_long" : "server_error" };

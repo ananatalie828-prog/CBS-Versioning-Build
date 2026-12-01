@@ -135,7 +135,8 @@ label:has(input) {
 .prose-hub code { background: var(--surface); border-radius: 6px; padding: 0.1rem 0.35rem; font-size: 0.875em; }
 .prose-hub blockquote { border-left: 3px solid var(--blue); padding-left: 0.875rem; color: var(--ink-2); }
 
-/* Leave room for the sidebar only when it's there (not on the sign-in page). */
+/* Leave room for the sidebar only when it's there (not on the sign-in page): a slim rail, then the full sidebar from desktop width. */
+body:has([data-app-nav]) .app-shell { padding-left: 4.5rem; }
 @media (min-width: 1024px) {
   body:has([data-app-nav]) .app-shell { padding-left: 16rem; }
 }

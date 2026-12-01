@@ -52,11 +52,18 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   return (
     <div className="flex flex-col gap-4">
       {/* Opened from a story's Vertical video piece, it links back there. With no story yet, there's nothing to go back to. */}
-      {storyStarted(story) && (
-        <Link href="/version/make/vertical_video" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+      {story.material !== null ? (
+        <Link href="/start" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink" data-testid="back-to-flow">
           <ArrowLeft aria-hidden size={16} />
-          Back to Vertical video
+          Back to your story
         </Link>
+      ) : (
+        storyStarted(story) && (
+          <Link href="/version/make/vertical_video" className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+            <ArrowLeft aria-hidden size={16} />
+            Back to Vertical video
+          </Link>
+        )
       )}
       {title && <Kicker tone="blue">{title}</Kicker>}
       {station === "" && (
@@ -72,7 +79,15 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
         {...props}
         initialSession={session}
         onSession={onSession}
-        initialBrief={{ slug: title.slice(0, 120), ...(story.onCamera ? { reporter: "recap_video" as const } : {}) }}
+        initialBrief={{
+          slug: title.slice(0, 120),
+          ...(story.onCamera ? { reporter: "recap_video" as const } : {}),
+          ...(story.material === "package" ? { source: "package" as const } : {}),
+          ...(story.directions.trim() ? { direction: story.directions.trim() } : {}),
+          ...(story.lengthS ? { lengthS: story.lengthS } : {}),
+          ...(story.mustInclude.trim() ? { mustInclude: story.mustInclude.trim() } : {}),
+          ...(story.mustAvoid.trim() ? { mustAvoid: story.mustAvoid.trim() } : {}),
+        }}
         initialFiles={pkg ? [pkg] : undefined}
       />
     </div>

@@ -51,7 +51,7 @@ export function ProjectHome({ view, project, progress, fresh, onRename }: { view
       <header className="flex flex-col gap-1.5">
         <p className="text-sm font-semibold text-blue">Project</p>
         <ProjectName name={project.name} fresh={fresh} onRename={onRename} />
-        <p className="text-base text-ink-2 text-pretty">Turn a finished story into its social versions: where it should post, what to make, and how. Everything here is saved to this project.</p>
+        <p className="text-base text-ink-2 text-pretty">Turn a story into its social versions. Everything here is saved to this project.</p>
       </header>
 
       <section aria-labelledby="start" data-testid="start-card" className="flex flex-col gap-4 rounded-3xl bg-blue-soft/60 p-5 ring-1 ring-blue/15 sm:p-6">
@@ -67,7 +67,7 @@ export function ProjectHome({ view, project, progress, fresh, onRename }: { view
                   {story.title.trim() || "Untitled story"}
                 </h2>
                 <p className="flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
-                  {story.tone && <Pill tone={story.tone === "light" ? "amber" : "neutral"}>{story.tone === "light" ? "Light" : "Serious"}</Pill>}
+                  {story.material && <Pill tone="neutral">{story.material === "package" ? "Full package" : "Ideas / outline"}</Pill>}
                   {story.source === "chartbeat" && <Pill tone="blue">From Chartbeat</Pill>}
                   <span>{line || "Pick up where you left off."}</span>
                 </p>
@@ -77,12 +77,12 @@ export function ProjectHome({ view, project, progress, fresh, onRename }: { view
                 <h2 id="start" className="text-xl font-bold tracking-tight">
                   What story are you versioning?
                 </h2>
-                <p className="text-ink-2">Answer a few questions. The hub recommends where it should post and the pieces to make for each platform.</p>
+                <p className="text-ink-2">A few short questions, one at a time: the story, the platform and what you have. Then it takes you to Write or the Editor with it all filled in.</p>
               </>
             )}
           </div>
         </div>
-        <Link href="/version" data-testid="start-story" className={`${btn.base} ${btn.primary} self-start`}>
+        <Link href="/start" data-testid="start-story" className={`${btn.base} ${btn.primary} self-start`}>
           {started ? "Continue the story" : "Start the story"}
           <ArrowRight aria-hidden size={18} />
         </Link>
@@ -118,7 +118,7 @@ export function ProjectHome({ view, project, progress, fresh, onRename }: { view
             {view.chartbeat.map((s) => (
               <li key={s.id}>
                 <Link
-                  href={`/version?from=${s.id}`}
+                  href={`/start?from=${s.id}`}
                   data-testid="chartbeat-story"
                   className="group flex items-start gap-3 rounded-2xl bg-surface p-4 transition-colors duration-200 hover:bg-surface-2"
                 >

@@ -194,7 +194,8 @@ export function readStory(id: string, s: Store | null = local()): StoryInput {
 
 export const writeStory = (id: string, story: StoryInput, s: Store | null = local()) => writeSlot(id, "story", { ...story, id }, s);
 
-export const storyStarted = (story: StoryInput) => story.title.trim().length > 0 || story.script.trim().length > 0 || story.tone !== null;
+export const storyStarted = (story: StoryInput) =>
+  story.title.trim().length > 0 || story.script.trim().length > 0 || story.tone !== null || story.material !== null || story.platforms.length > 0;
 
 /* ---------- What each screen saves ---------- */
 

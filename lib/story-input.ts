@@ -1,6 +1,6 @@
 import { piecesFor, type StoryPiece } from "./pieces";
 import { POSTING_RULES, suggestAccounts, type StoryFacts, type Suggestion } from "./posting-rules";
-import type { Tone } from "./types";
+import { PLATFORMS, type Platform, type Tone } from "./types";
 
 /**
  * The story an MSJ is versioning, as they describe it in the hub. It lives in
@@ -22,7 +22,102 @@ export interface StoryInput {
   longMaterial: boolean | null;
   onCamera: boolean | null;
   strongVisuals: boolean | null;
+  /** Guided flow: what the MSJ has to start from; null = not answered yet. */
+  material: StoryMaterial | null;
+  /** Guided flow: the platforms the MSJ picked. Empty = not picked yet. */
+  platforms: Platform[];
+  /** Optional editorial directions, free text, passed on to Write and Edit. */
+  directions: string;
+  /** Guided flow: target length of the short video in seconds; null = not picked. */
+  lengthS: number | null;
+  /** Optional: shots, soundbites or facts that have to be in, and what to keep out. */
+  mustInclude: string;
+  mustAvoid: string;
 }
+
+/**
+ * The short-video platforms the guided flow offers, in the order shown, with
+ * the length, hook and ending advice from the platform guide
+ * (content/guide/02-platform-specs.md, 09-platform-best-practices.md). X waits
+ * until it has its own drafting rules.
+ */
+export interface ShortVideoPlatform {
+  id: Platform;
+  label: string;
+  body: string;
+  length: string;
+  /** Seconds that count as recommended, for marking the length choices. */
+  range: [number, number];
+  hook: string;
+  ending: string;
+  tip: string;
+}
+export const SHORT_VIDEO_PLATFORMS: ShortVideoPlatform[] = [
+  {
+    id: "instagram",
+    label: "Instagram Reels",
+    body: "Vertical video in the Reels feed",
+    length: "30 to 60 s; station practice is about 1:00 to 1:10",
+    range: [30, 70],
+    hook: "first 1 to 3 seconds",
+    ending: "a specific send: \"Send this to someone who drives Route 9\"",
+    tip: "Keep text off the bottom 35%.",
+  },
+  {
+    id: "tiktok",
+    label: "TikTok",
+    body: "Vertical video in the For You feed",
+    length: "30 to 60 s for news; station practice is about 1:00 to 1:10",
+    range: [30, 70],
+    hook: "first 3 seconds",
+    ending: "follow for updates, a real opinion question, or \"Part 2\"",
+    tip: "Grab attention, then add short, clear text early so viewers know what they're getting.",
+  },
+  {
+    id: "youtube_shorts",
+    label: "YouTube Shorts",
+    body: "Vertical video in the Shorts feed",
+    length: "30 to 60 s; up to 3 minutes still counts as a Short",
+    range: [30, 60],
+    hook: "first 1 to 3 seconds",
+    ending: "a frame that loops back to the start, or a tease of the full story",
+    tip: "No custom thumbnail, so the first frames do the work.",
+  },
+  {
+    id: "facebook",
+    label: "Facebook Reels",
+    body: "The vertical cut on the station's page",
+    length: "same as Instagram Reels, 30 to 60 s",
+    range: [30, 60],
+    hook: "first 1 to 3 seconds",
+    ending: "one ask, or \"Full story at 5 on [station]\"",
+    tip: "No Facebook-specific rules in the guide yet; check with the social team.",
+  },
+];
+export const LENGTH_OPTIONS = [15, 30, 45, 60, 90] as const;
+export const MAX_MUST = 1000;
+
+/** The lengths that suit every picked platform with a known range, or null if none does or nothing's known. */
+export function recommendedLengths(platforms: Platform[]): number[] {
+  const ranges = SHORT_VIDEO_PLATFORMS.filter((p) => platforms.includes(p.id)).map((p) => p.range);
+  if (!ranges.length) return [];
+  return LENGTH_OPTIONS.filter((l) => ranges.every(([lo, hi]) => l >= lo && l <= hi));
+}
+
+/** Must include, leave out and target length as one block of direction for the AI drafts. */
+export function draftingNotes(s: Pick<StoryInput, "lengthS" | "mustInclude" | "mustAvoid">): string {
+  return [
+    s.lengthS ? `Target length: about ${s.lengthS} seconds.` : "",
+    s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "",
+    s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** "package": the aired package (video and/or transcript). "ideas": notes or a story outline, text only. */
+export type StoryMaterial = "package" | "ideas";
+export const MAX_DIRECTIONS = 1000;
 
 /** Story topics, each mapped to the section keywords the posting rules match on. */
 export const TOPICS = [
@@ -60,6 +155,12 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     longMaterial: seed.longMaterial ?? null,
     onCamera: seed.onCamera ?? null,
     strongVisuals: seed.strongVisuals ?? null,
+    material: seed.material ?? null,
+    platforms: seed.platforms ?? [],
+    directions: seed.directions ?? "",
+    lengthS: seed.lengthS ?? null,
+    mustInclude: seed.mustInclude ?? "",
+    mustAvoid: seed.mustAvoid ?? "",
   };
 }
 
@@ -99,6 +200,16 @@ export function planFor(input: StoryInput): StoryPlan {
   return { accounts, pieces: piecesFor(platforms, hasReporter, input.strongVisuals === true) };
 }
 
+/**
+ * The pieces to make. The platforms the MSJ picked in the guided flow decide
+ * it; a story from before the flow (none picked) falls back to the posting
+ * rules. Selfie video and carousel only when the story said so.
+ */
+export function storyPieces(input: StoryInput): StoryPiece[] {
+  if (input.platforms.length === 0) return planFor(input).pieces;
+  return piecesFor(input.platforms, input.onCamera === true, input.strongVisuals === true);
+}
+
 /** Parses a stored story, dropping anything malformed. */
 export function parseStoryInput(raw: unknown): StoryInput | null {
   if (!raw || typeof raw !== "object") return null;
@@ -117,5 +228,11 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     longMaterial: bool(r.longMaterial),
     onCamera: bool(r.onCamera),
     strongVisuals: bool(r.strongVisuals),
+    material: r.material === "package" || r.material === "ideas" ? r.material : null,
+    platforms: Array.isArray(r.platforms) ? PLATFORMS.filter((p) => (r.platforms as unknown[]).includes(p)) : [],
+    directions: typeof r.directions === "string" ? r.directions.slice(0, MAX_DIRECTIONS) : "",
+    lengthS: LENGTH_OPTIONS.includes(r.lengthS as (typeof LENGTH_OPTIONS)[number]) ? (r.lengthS as number) : null,
+    mustInclude: typeof r.mustInclude === "string" ? r.mustInclude.slice(0, MAX_MUST) : "",
+    mustAvoid: typeof r.mustAvoid === "string" ? r.mustAvoid.slice(0, MAX_MUST) : "",
   });
 }
