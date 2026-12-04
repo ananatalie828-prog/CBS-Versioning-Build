@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCaptions, toSrt } from "@/lib/edit/captions";
 import { buildCut } from "@/lib/edit/cut";
 import { checkFileSize, decodeAudio, detectFps, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
+import { recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { heldWords } from "@/lib/edit/browser/handoff";
 import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browser/plan-client";
 import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/browser/session-store";
 import { deviceNote, loadSpeechModel, onModelProgress, speechDevice, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import { cleanFolder, usableFolder } from "@/lib/edit/folder";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { errorMessage } from "@/lib/messages";
@@ -55,6 +57,9 @@ function finalize(plan: Plan, job: Job): Plan {
   return { ...plan, beats, duration_s: cut.duration, checks: [...plan.checks, ...suspect] };
 }
 
+/** The job's sources as the XML should see them: in the folder the brief names now, which the Files step can correct after the plan. */
+const sourcesIn = (job: Job, folder: string): SourceInfo[] => [...job.sources.values()].map((x) => ({ ...x, originalFolder: folder }));
+
 /**
  * Edit: brief, then plan review (as many rounds as needed), then files. The
  * footage is read on this computer; only the transcript and small frames go to
@@ -83,7 +88,9 @@ export function EditScreen({
   onSession?: (s: EditSession) => void;
 }) {
   const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">(initialSession?.stage ?? "brief");
-  const [briefState, setBriefState] = useState<BriefState>(() => initialSession?.brief ?? { ...EMPTY, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) });
+  // A new Edit starts with the folder the last reel's originals were in: journalists work out of the same few folders.
+  const [lastFolder] = useState(() => (initialSession ? "" : (recentFolders()[0] ?? "")));
+  const [briefState, setBriefState] = useState<BriefState>(() => initialSession?.brief ?? { ...EMPTY, originalFolder: lastFolder, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) });
   const [work, setWork] = useState<Work>({ step: "read", detail: "", pct: null });
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
@@ -155,6 +162,7 @@ export function EditScreen({
     // where it lands, below, once there is something to replace them with.
     persist({ stage: "brief", brief: s, ...cut.current });
     setBriefState(s);
+    rememberFolder(usableFolder(s.originalFolder));
     setError(null);
     setStage("working");
     let stopProgress = () => {};
@@ -321,7 +329,7 @@ export function EditScreen({
     if (!c) return;
     const plan = plans[plans.length - 1];
     const cut = buildCut(plan.beats, c.analyses, c.sources, paceOf(c.input.station, c.input.brief.style));
-    const sources = [...c.sources.values()];
+    const sources = sourcesIn(c, briefState.originalFolder);
     const { fps } = sequenceRate(sources);
     const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];
     // The station's caption style as it stands now, not as it was when the plan was drafted: changing it shouldn't cost a new plan.
@@ -332,6 +340,26 @@ export function EditScreen({
     setStage("delivery");
     persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d });
     window.scrollTo({ top: 0 });
+  }
+
+  /**
+   * The folder with the originals, set or corrected on the Files step. Only the
+   * XML depends on it, so only the XML is rebuilt: same cut, same captions, no
+   * new plan and no preview render. Before this, a folder left blank in the
+   * brief could only be fixed by starting a new cut.
+   */
+  function changeFolder(raw: string) {
+    const c = job;
+    const plan = delivery && plans.find((p) => p.version === delivery.version);
+    if (!c || !delivery || !plan) return;
+    const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
+    const brief = { ...briefState, originalFolder: folder };
+    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions });
+    const d: EditDelivery = { ...delivery, xml };
+    setBriefState(brief);
+    setDelivery(d);
+    rememberFolder(usableFolder(folder));
+    persist({ stage: "delivery", brief, job: c, plans, delivery: d });
   }
 
   /**
@@ -429,7 +457,7 @@ export function EditScreen({
         </Notice>
       )}
 
-      {stage === "brief" && <BriefForm initial={briefState} onSubmit={start} onChange={briefChanged} remaining={remaining} />}
+      {stage === "brief" && <BriefForm initial={briefState} onSubmit={start} onChange={briefChanged} remaining={remaining} folderFromLast={Boolean(lastFolder)} />}
 
       {stage === "working" && (
         <section aria-live="polite" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="edit-working">
@@ -471,6 +499,8 @@ export function EditScreen({
           srt={delivery.srt}
           sources={sourceList}
           files={job.files}
+          folder={briefState.originalFolder}
+          onFolder={changeFolder}
         />
       )}
     </div>

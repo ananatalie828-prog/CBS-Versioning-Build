@@ -1,4 +1,5 @@
 import type { Cut } from "./cut";
+import { usableFolder } from "./folder";
 import { SEQUENCE, type Caption, type PlanBeat, type SourceInfo } from "./types";
 
 /**
@@ -7,7 +8,8 @@ import { SEQUENCE, type Caption, type PlanBeat, type SourceInfo } from "./types"
  * confirmed by a Premiere import on 20261114: Center "horiz" is the offset in
  * sequence pixels divided by the source width, and pan keyframes count frames
  * from the clip's start. Clips point at the full-quality originals by name, so
- * the reel is cut from them, not from the small proxy the browser read.
+ * the reel is cut from them, not from the small proxy the browser read. Where
+ * the originals are comes from the folder in the brief (see pathUrl).
  */
 
 export interface XmlInput {
@@ -47,8 +49,17 @@ export function sequenceRate(sources: SourceInfo[]) {
   return rateOf(sources.find((s) => s.hasVideo)?.fps ?? 29.97);
 }
 
-export function pathUrl(s: SourceInfo): string {
-  const folder = s.originalFolder.trim().replace(/\/+$/, "");
+/**
+ * Where Premiere should look for a source's original, or null when the brief
+ * gave no folder (or one that can't work). With a blank folder this used to
+ * return "file://localhost/name": an absolute path to the root of the disk,
+ * where the footage never is. An address that is certain to be wrong is worse
+ * than none, so the XML now leaves <pathurl> out and names the file only.
+ * How Premiere treats a file with no <pathurl> has not been checked in Premiere.
+ */
+export function pathUrl(s: SourceInfo): string | null {
+  const folder = usableFolder(s.originalFolder, [s.originalName]);
+  if (!folder) return null;
   const path = `${folder}/${s.originalName}`;
   return "file://localhost" + path.split("/").map(encodeURIComponent).join("/");
 }
@@ -140,7 +151,8 @@ export function buildXml(input: XmlInput): string {
     const r = srcRate(s);
     x.open("file", { id });
     x.leaf("name", s.originalName);
-    x.leaf("pathurl", pathUrl(s));
+    const url = pathUrl(s);
+    if (url) x.leaf("pathurl", url);
     rate(r);
     x.leaf("duration", Math.round(s.duration * r.fps));
     timecode(r);

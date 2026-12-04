@@ -1,7 +1,9 @@
 "use client";
 import { Check, FileVideo, Info, Upload, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { recentFolders } from "@/lib/edit/browser/folders";
 import { detectFps } from "@/lib/edit/browser/media";
+import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
 import type { Brief } from "@/lib/edit/types";
 import { BRIDGE_GAPS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
 import { Radio } from "../StationSetup";
@@ -32,11 +34,28 @@ export interface BriefState {
   originalFolder: string;
 }
 
-export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial: BriefState; onSubmit: (s: BriefState) => void; onChange?: (s: BriefState) => void; remaining: number }) {
+export function BriefForm({
+  initial,
+  onSubmit,
+  onChange,
+  remaining,
+  folderFromLast = false,
+}: {
+  initial: BriefState;
+  onSubmit: (s: BriefState) => void;
+  onChange?: (s: BriefState) => void;
+  remaining: number;
+  /** The folder in `initial` was filled in from the last reel, not typed for this one. */
+  folderFromLast?: boolean;
+}) {
   const [b, setB] = useState<Brief>(initial.brief);
   const [rows, setRows] = useState<FileRow[]>(initial.rows);
   const [reporterFile, setReporterFile] = useState<File | null>(initial.reporterFile);
   const [folder, setFolder] = useState(initial.originalFolder);
+  // Folders used before, on this device. Read once: the list only changes when a plan is made.
+  const [recent] = useState(recentFolders);
+  /** The file name taken off a pasted path, so the form can say what it did. */
+  const [trimmed, setTrimmed] = useState<string | null>(null);
   // Reports every change after the first render, so the project keeps a half-filled brief.
   const report = useRef(onChange);
   useEffect(() => {
@@ -49,7 +68,14 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
   }, [b, rows, reporterFile, folder]);
   const [errors, setErrors] = useState<string[]>([]);
   const [over, setOver] = useState(false);
-  const ids = { slug: useId(), media: useId(), rep: useId(), repName: useId(), folder: useId() };
+  const ids = { slug: useId(), media: useId(), rep: useId(), repName: useId(), folder: useId(), folders: useId() };
+  // A pasted path may end in the file itself (Finder's Option-Command-C copies it that way): keep the folder.
+  const fileNames = () => rows.flatMap((r) => [r.originalName, r.file.name]);
+  const tidyFolder = (raw: string) => {
+    setTrimmed(trimmedFileName(raw, fileNames()));
+    setFolder(cleanFolder(raw, fileNames()));
+  };
+  const folderIssue = folderProblem(folder);
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
   const style = b.style ?? {};
   const setStyle = <K extends keyof ReelStyle>(k: K, v: ReelStyle[K]) => setB((x) => ({ ...x, style: { ...x.style, [k]: v } }));
@@ -78,7 +104,7 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
     if (b.reporter !== "none" && !reporterFile) e.push(b.reporter === "recap_video" ? "Add the reporter's recap video, or pick Nothing new." : "Add the voiceover audio, or pick Nothing new.");
     if (b.reporter !== "none" && !b.reporterName.trim()) e.push("Add the reporter's name.");
     setErrors(e);
-    if (!e.length) onSubmit({ brief: b, rows, reporterFile, originalFolder: folder });
+    if (!e.length) onSubmit({ brief: b, rows, reporterFile, originalFolder: cleanFolder(folder, fileNames()) });
   }
 
   const segBtn = (on: boolean) =>
@@ -212,10 +238,52 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
         )}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={ids.folder} className="text-sm font-semibold">
-            Folder with the originals <span className="font-normal text-ink-2">(optional)</span>
+            Folder with the originals
           </label>
-          <input id={ids.folder} className={field} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/Volumes/News/2026/Harbor Ferry" autoComplete="off" />
-          <p className="text-xs text-ink-2">Lets Premiere find the originals by itself. Without it, Premiere asks you where they are when you import.</p>
+          <input
+            id={ids.folder}
+            className={field}
+            value={folder}
+            // A paste is tidied as it lands; typing is left alone until the field is left.
+            onChange={(e) => ((e.nativeEvent as InputEvent).inputType === "insertFromPaste" ? tidyFolder(e.target.value) : (setTrimmed(null), setFolder(e.target.value)))}
+            onBlur={() => folder !== cleanFolder(folder, fileNames()) && tidyFolder(folder)}
+            placeholder="/Volumes/News/2026/Harbor Ferry"
+            autoComplete="off"
+            spellCheck={false}
+            list={recent.length ? ids.folders : undefined}
+            aria-describedby={`${ids.folder}-help`}
+            data-testid="edit-folder"
+          />
+          {recent.length > 0 && (
+            <datalist id={ids.folders}>
+              {recent.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+          )}
+          <div id={`${ids.folder}-help`} className="flex flex-col gap-1 text-xs text-ink-2">
+            <p>
+              The full path of the folder your original footage is in, on the computer you edit on. The Premiere file uses it to find the originals. Leave it blank and the Premiere file can&apos;t say where they are: you link each clip by hand after you import.
+            </p>
+            <p>
+              On a Mac, select the original in Finder and press <kbd className="font-semibold">Option-Command-C</kbd> to copy its path, then paste it here. Pasting the path of the file itself is fine: the file name is taken off.
+            </p>
+            {trimmed && (
+              <p className="font-semibold text-blue-ink" data-testid="edit-folder-trimmed">
+                Took &quot;{trimmed}&quot; off the end, and kept the folder.
+              </p>
+            )}
+            {folderFromLast && folder && folder === initial.originalFolder && (
+              <p className="font-semibold text-blue-ink" data-testid="edit-folder-last">
+                Filled in from your last reel. Change it if this footage is somewhere else.
+              </p>
+            )}
+            {folderIssue && (
+              <p className="font-semibold text-amber-ink" role="status" data-testid="edit-folder-issue">
+                {folderIssue}
+              </p>
+            )}
+          </div>
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Did the reporter record anything new for this reel?</legend>

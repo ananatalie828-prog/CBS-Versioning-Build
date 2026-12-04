@@ -19,7 +19,7 @@ export interface SourceInfo {
   role: SourceRole;
   /** File name of the full-quality original on the edit machine (the XML points Premiere at it). */
   originalName: string;
-  /** Optional folder of the original, e.g. /Volumes/News/Harbor Ferry. Without it Premiere asks where the file is. */
+  /** Folder of the original, e.g. /Volumes/News/Harbor Ferry. Blank (or not a full path) leaves the location out of the XML, and the clip has to be linked by hand in Premiere. */
   originalFolder: string;
   width: number; // original frame size
   height: number;

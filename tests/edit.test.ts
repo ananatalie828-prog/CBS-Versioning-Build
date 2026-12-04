@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
+import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
+import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { normalizePlan } from "@/lib/edit/plan";
 import { MAX_PIECE_SECONDS } from "@/lib/edit/browser/whisper";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
-import { buildXml, fillScale, fitScale, horiz, placement } from "@/lib/edit/xml";
+import { buildXml, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -280,6 +282,83 @@ describe("Premiere XML", () => {
     const opens = (xml.match(/<(?!\/|\?|!)[a-zA-Z]+(?: [^>]*)?(?<!\/)>/g) ?? []).length;
     const closes = (xml.match(/<\/[a-zA-Z]+>/g) ?? []).length;
     expect(opens).toBe(closes);
+  });
+});
+
+describe("where Premiere finds the originals", () => {
+  const { info, an } = fakeSource("s1", line(1, "We waited at the dock all night"));
+  const beats = [beat(1, "We waited at the dock all night", 0.9, 3.5, [{ shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.5, shot_start: 0, shot_end: 10, label: "Close-up", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 }])];
+  const analyses = new Map([["s1", an]]);
+  const cut = buildCut(beats, analyses, new Map([["s1", info]]));
+  const xmlWith = (originalFolder: string) => buildXml({ name: "Reel", cut, beats, sources: [{ ...info, originalName: "HARBOR FERRY.mov", originalFolder }], captions: [] });
+
+  it("with the folder filled in, points each file at its original", () => {
+    expect(xmlWith("/Volumes/News/2026/Harbor Ferry")).toContain("<pathurl>file://localhost/Volumes/News/2026/Harbor%20Ferry/HARBOR%20FERRY.mov</pathurl>");
+    expect(xmlWith("/Volumes/News/2026/Harbor Ferry/")).toContain("<pathurl>file://localhost/Volumes/News/2026/Harbor%20Ferry/HARBOR%20FERRY.mov</pathurl>");
+  });
+
+  it("with the folder blank, writes no path instead of one that points at the root of the disk", () => {
+    // This used to come out as file://localhost/HARBOR%20FERRY.mov: an absolute path that is never right.
+    for (const blank of ["", "   "]) {
+      const xml = xmlWith(blank);
+      expect(xml).not.toContain("<pathurl>");
+      expect(xml).not.toContain("file://");
+      // The file is still named, so it can be linked by hand, and the XML is still well formed.
+      expect(xml).toMatch(/<file id="file-s1">\s*<name>HARBOR FERRY\.mov<\/name>\s*<rate>/);
+      const opens = (xml.match(/<(?!\/|\?|!)[a-zA-Z]+(?: [^>]*)?(?<!\/)>/g) ?? []).length;
+      expect(opens).toBe((xml.match(/<\/[a-zA-Z]+>/g) ?? []).length);
+    }
+    expect(pathUrl({ ...info, originalFolder: "" })).toBeNull();
+  });
+
+  it("takes a pasted file path and keeps the folder", () => {
+    // Finder's Option-Command-C on the file copies this: unescaped, file name included.
+    const pasted = "/Volumes/News/MIT Fall 2026/Harbor Ferry/HARBOR FERRY.mov";
+    expect(cleanFolder(pasted, ["HARBOR FERRY.mov"])).toBe("/Volumes/News/MIT Fall 2026/Harbor Ferry");
+    expect(trimmedFileName(pasted, ["HARBOR FERRY.mov"])).toBe("HARBOR FERRY.mov");
+    // The proxy's own name, or any media file, is taken off too. The match ignores case.
+    expect(cleanFolder("/Volumes/News/Harbor/harbor_ferry_proxy.MP4")).toBe("/Volumes/News/Harbor");
+    expect(cleanFolder("/Volumes/News/Harbor/A001C003.mxf")).toBe("/Volumes/News/Harbor");
+    // A folder is left alone, even one with a dot in its name.
+    expect(cleanFolder("/Volumes/News/Harbor Ferry v1.2/")).toBe("/Volumes/News/Harbor Ferry v1.2");
+    expect(trimmedFileName("/Volumes/News/Harbor Ferry v1.2/")).toBeNull();
+    // Quotes around it and a file:// address are tidied.
+    expect(cleanFolder('"/Volumes/News/Harbor Ferry"')).toBe("/Volumes/News/Harbor Ferry");
+    expect(cleanFolder("file:///Volumes/News/Harbor%20Ferry/HARBOR%20FERRY.mov")).toBe("/Volumes/News/Harbor Ferry");
+    // And the XML does the same, so a file path saved in an older brief still links.
+    expect(xmlWith(pasted)).toContain("<pathurl>file://localhost/Volumes/News/MIT%20Fall%202026/Harbor%20Ferry/HARBOR%20FERRY.mov</pathurl>");
+  });
+
+  it("leaves out a folder that can't work, and says why", () => {
+    // Dragging into Terminal escapes the spaces. That isn't untangled here, only caught.
+    const escaped = "/Volumes/News/MIT\\ Fall\\ 2026";
+    expect(folderProblem(escaped)).toMatch(/Terminal/);
+    expect(folderProblem("~/Movies/Harbor")).toMatch(/full path/);
+    expect(folderProblem("Volumes/News")).toMatch(/starts with a slash/);
+    expect(folderProblem("/Volumes/News/Harbor Ferry")).toBeNull();
+    expect(folderProblem("")).toBeNull(); // blank is said elsewhere, not as a mistake in what was typed
+    for (const bad of [escaped, "~/Movies/Harbor", "Volumes/News"]) {
+      expect(usableFolder(bad)).toBe("");
+      expect(xmlWith(bad)).not.toContain("<pathurl>");
+    }
+  });
+
+  it("remembers the last few folders, most recent first", () => {
+    const data = new Map<string, string>();
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    expect(recentFolders(store)).toEqual([]);
+    rememberFolder("/Volumes/News/A", store);
+    rememberFolder("/Volumes/News/B", store);
+    rememberFolder("/Volumes/News/A", store); // used again: moves to the front, not listed twice
+    rememberFolder("  ", store); // a blank folder isn't one to offer next time
+    expect(recentFolders(store)).toEqual(["/Volumes/News/A", "/Volumes/News/B"]);
+    for (let i = 0; i < 9; i++) rememberFolder(`/Volumes/News/${i}`, store);
+    expect(recentFolders(store)).toHaveLength(MAX_FOLDERS);
+    expect(recentFolders(store)[0]).toBe("/Volumes/News/8");
+    // Junk in storage, or no storage at all, is an empty list rather than an error.
+    data.set("msjhub:edit-folders", "{not json");
+    expect(recentFolders(store)).toEqual([]);
+    expect(recentFolders(null)).toEqual([]);
   });
 });
 
