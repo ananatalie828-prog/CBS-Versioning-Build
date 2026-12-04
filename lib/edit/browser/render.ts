@@ -26,6 +26,7 @@ import {
 import type { Cut, VideoClip } from "../cut";
 import { SEQUENCE, type Caption, type SourceInfo } from "../types";
 import { placement } from "../xml";
+import { fontStack } from "../../station-taste";
 
 export class RenderError extends Error {}
 
@@ -157,9 +158,6 @@ export async function mixAudio(files: Map<string, File>, cut: Cut): Promise<Audi
   }
   return out.startRendering();
 }
-
-/** A caption font as a canvas font family: the font itself, then Arial where this computer doesn't have it. */
-export const fontStack = (font: string) => (font === "Arial" ? "Arial, Helvetica, sans-serif" : `"${font.replace(/["\\]/g, "")}", Arial, Helvetica, sans-serif`);
 
 /** Draws one frame of the reel: black, the picture with its framing, then the caption. */
 export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number, image: CanvasImageSource | null, clip: VideoClip | null, src: SourceInfo | undefined, progress: number, caption: string | null, font = "Arial") {

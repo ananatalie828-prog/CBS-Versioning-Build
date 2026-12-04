@@ -5,7 +5,8 @@ import type { Cut } from "@/lib/edit/cut";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import type { Caption, Plan, SourceAnalysis } from "@/lib/edit/types";
 import { buildEditedCaptions, isEdited, nameStates, planLines, resetLine, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
-import type { CaptionPunctuation } from "@/lib/station-taste";
+import { CAPTION_FONTS, fontStack, type CaptionPunctuation } from "@/lib/station-taste";
+import { Radio } from "../StationSetup";
 import { btn, Pill } from "../ui";
 
 const fmt = (t: number) => {
@@ -67,6 +68,8 @@ export function WordsReview({
   onBack,
   punctuation,
   corrected,
+  font,
+  onFont,
 }: {
   plan: Plan;
   /** The cut this plan makes. Caption edits never change it. */
@@ -82,6 +85,10 @@ export function WordsReview({
   punctuation: CaptionPunctuation;
   /** Spellings corrected in earlier plan rounds: they won't match the transcript, and that's expected. */
   corrected: string[];
+  /** The captions' font, from CAPTION_FONTS. The cards below are shown in it. */
+  font: string;
+  /** Changes the font. Like a word, it changes the files and not the plan. */
+  onFont: (font: string) => void;
 }) {
   const built = useMemo(() => buildEditedCaptions(plan, cut, analyses, fps, edits, { punctuation, corrected }), [plan, cut, analyses, fps, edits, punctuation, corrected]);
   const asPlanned = useMemo(() => planLines(plan, edits), [plan, edits]);
@@ -190,7 +197,7 @@ export function WordsReview({
                   {list.length > 0 ? (
                     <ul className="flex flex-wrap gap-1.5" aria-label={`Caption cards for beat ${b.n}`}>
                       {list.map((c, i) => (
-                        <li key={i} className="rounded-lg bg-surface-2 px-2 py-1 text-sm" data-testid="words-card">
+                        <li key={i} className="rounded-lg bg-surface-2 px-2 py-1 text-sm" style={{ fontFamily: fontStack(font) }} data-testid="words-card">
                           <span className="mr-1.5 text-[0.6875rem] text-ink-3 tabular-nums">{fmt(c.in)}</span>
                           {c.text}
                         </li>
@@ -277,6 +284,19 @@ export function WordsReview({
                 ))}
               </ul>
               <p className="text-xs text-ink-2">These are warnings. They don&apos;t stop you building the files.</p>
+            </section>
+          )}
+
+          {CAPTION_FONTS.length > 1 && (
+            <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4" data-testid="words-font">
+              <Radio
+                legend="Caption font"
+                hint="The cards on the left show it. It goes into the Premiere XML and the preview, and changing it needs no new plan."
+                options={CAPTION_FONTS.map((f) => ({ value: f.value, label: f.label, hint: f.hint }))}
+                value={font}
+                onChange={onFont}
+                testId="words-font"
+              />
             </section>
           )}
 

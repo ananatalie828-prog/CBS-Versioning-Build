@@ -402,6 +402,20 @@ export function EditScreen({
     persistSoon({ stage: "words", brief: briefState, job, plans, delivery: null, edits: next });
   }
 
+  /**
+   * The caption font, chosen in the Words step. It is kept with the brief's
+   * style, where the brief's own picker sets it, but it is not part of the
+   * plan: the cut reads the style the plan was made with (job.input), and the
+   * font isn't in it anyway. Files made in the old font are cleared, so the
+   * preview never shows a font the XML doesn't name.
+   */
+  function changeFont(captionFont: string) {
+    const brief = { ...briefState, brief: { ...briefState.brief, style: { ...briefState.brief.style, captionFont } } };
+    setBriefState(brief);
+    setDelivery(null);
+    persist({ stage: "words", brief, job, plans, delivery: null, edits });
+  }
+
   /** Builds the files from the approved plan and the confirmed words. All of it is worked out on this computer. */
   function build() {
     const c = job;
@@ -581,7 +595,7 @@ export function EditScreen({
       )}
 
       {stage === "words" && job && latest && wordsCut && (
-        <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} />
+        <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} font={captionFontOf(briefState.brief.style)} onFont={changeFont} />
       )}
 
       {stage === "delivery" && delivery && job && (

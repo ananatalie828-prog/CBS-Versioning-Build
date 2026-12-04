@@ -12,8 +12,8 @@ import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
-import { drawFrame, fontStack } from "@/lib/edit/browser/render";
-import { CAPTION_FONTS, captionFontOf, ReelStyle } from "@/lib/station-taste";
+import { drawFrame } from "@/lib/edit/browser/render";
+import { CAPTION_FONTS, captionFontOf, fontStack, paceOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -857,12 +857,18 @@ describe("the caption font", () => {
     drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited");
     expect(fonts).toEqual(['bold 43px "Georgia", Arial, Helvetica, sans-serif', 'bold 43px Arial, Helvetica, sans-serif']); // the default is drawn exactly as before
     expect(fontStack('Gill "Sans"')).toBe('"Gill Sans", Arial, Helvetica, sans-serif');
+    expect(fontStack("Helvetica")).toBe('"Helvetica", Arial, sans-serif');
   });
 
   it("only offers fonts on the list, since the XML is opened on another computer", () => {
     expect(captionFontOf(undefined)).toBe("Arial");
     expect(captionFontOf({ captionFont: "Arial" })).toBe("Arial");
+    expect(captionFontOf({ captionFont: "Helvetica" })).toBe("Helvetica");
     expect(captionFontOf({ captionFont: "Papyrus" })).toBe(CAPTION_FONTS[0].value); // not on the list
     expect(ReelStyle.parse({ captionFont: 12 }).captionFont).toBeUndefined();
+  });
+
+  it("can change after the plan without moving the cut: the font is not part of the pace", () => {
+    expect(paceOf(null, { cueLead: 0.5, captionFont: "Helvetica" })).toEqual(paceOf(null, { cueLead: 0.5 }));
   });
 });

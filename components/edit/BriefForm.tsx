@@ -388,7 +388,7 @@ export function BriefForm({
           {CAPTION_FONTS.length > 1 && (
             <Radio
               legend="Caption font"
-              hint="Used in the Premiere XML and the preview. It has to be installed on the computer that opens the XML in Premiere."
+              hint="Used in the Premiere XML and the preview. It has to be installed on the computer that opens the XML in Premiere. You can change it later, in the Words step, without a new plan."
               options={CAPTION_FONTS.map((f) => ({ value: f.value, label: f.label, hint: f.hint }))}
               value={pick("captionFont")}
               onChange={(v) => setStyle("captionFont", v)}

@@ -104,10 +104,21 @@ export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap
  * The fonts a reel's captions can be set in. The name is written into the
  * Premiere XML, so the font has to be installed on the computer that opens it
  * there, not just in this browser; Premiere puts a font of its own in place of
- * one it doesn't have. Arial only, until the newsroom says which fonts its
- * edit bays have: the picker in the brief appears once there is a choice.
+ * one it doesn't have. Arial is on every Mac and Windows PC; Helvetica comes
+ * with every Mac. More can join once the newsroom says which fonts its edit
+ * bays have.
  */
-export const CAPTION_FONTS: readonly { value: string; label: string; hint?: string }[] = [{ value: "Arial", label: "Arial" }];
+export const CAPTION_FONTS: readonly { value: string; label: string; hint?: string }[] = [
+  { value: "Arial", label: "Arial", hint: "On every Mac and Windows PC." },
+  { value: "Helvetica", label: "Helvetica", hint: "Comes with every Mac. A Windows PC won't have it unless someone installed it." },
+];
+
+/** A caption font as a CSS or canvas font family: the font itself, then Arial where this computer doesn't have it. */
+export function fontStack(font: string): string {
+  const name = font.replace(/["\\]/g, "");
+  if (name === "Arial") return "Arial, Helvetica, sans-serif";
+  return [`"${name}"`, ...["Arial", "Helvetica"].filter((f) => f !== name), "sans-serif"].join(", ");
+}
 
 /** The reel's caption font: its choice when that is on the list, otherwise the first font. */
 export const captionFontOf = (r?: ReelStyle | null): string => (CAPTION_FONTS.find((f) => f.value === r?.captionFont) ?? CAPTION_FONTS[0]).value;
