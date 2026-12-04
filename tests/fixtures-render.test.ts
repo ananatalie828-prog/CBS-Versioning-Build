@@ -228,7 +228,7 @@ describe("fixture states render", () => {
 
   it("Edit offers the caption font in the brief's style for this reel", () => {
     const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never }));
-    expect(html).toMatch(/data-testid="edit-font-Arial"[\s\S]*data-testid="edit-font-Helvetica"/);
+    expect(html).toMatch(/data-testid="edit-font-Arial"[\s\S]*data-testid="edit-font-Trebuchet MS"[\s\S]*data-testid="edit-font-Georgia"[\s\S]*data-testid="edit-font-Impact"/);
     expect(html).toMatch(/aria-checked="true"[^>]*data-testid="edit-font-Arial"/); // Arial until someone picks another
     expect(html).toContain("installed on the computer that opens the XML in Premiere");
   });
@@ -258,12 +258,12 @@ describe("fixture states render", () => {
   });
 
   it("Edit lets the Words step change the caption font, starting from the brief's choice", () => {
-    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "", style: { captionFont: "Helvetica" } }, rows: [], reporterFile: null, originalFolder: "" };
+    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "", style: { captionFont: "Georgia" } }, rows: [], reporterFile: null, originalFolder: "" };
     const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [] };
     const job = { input: { brief: brief.brief }, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
     const words = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "words", brief, job, plans: [plan], delivery: null } as never }));
     expect(words).toContain('data-testid="words-font"');
-    expect(words).toMatch(/aria-checked="true"[^>]*data-testid="words-font-Helvetica"/);
+    expect(words).toMatch(/aria-checked="true"[^>]*data-testid="words-font-Georgia"/);
     expect(words).toMatch(/aria-checked="false"[^>]*data-testid="words-font-Arial"/);
     expect(words).toContain("changing it needs no new plan");
   });

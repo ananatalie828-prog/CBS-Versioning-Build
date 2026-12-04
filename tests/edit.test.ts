@@ -13,7 +13,7 @@ import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } f
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 import { drawFrame } from "@/lib/edit/browser/render";
-import { CAPTION_FONTS, captionFontOf, fontStack, paceOf, ReelStyle } from "@/lib/station-taste";
+import { CAPTION_FONTS, captionBold, captionFontOf, fontStack, paceOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -857,18 +857,34 @@ describe("the caption font", () => {
     drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited");
     expect(fonts).toEqual(['bold 43px "Georgia", Arial, Helvetica, sans-serif', 'bold 43px Arial, Helvetica, sans-serif']); // the default is drawn exactly as before
     expect(fontStack('Gill "Sans"')).toBe('"Gill Sans", Arial, Helvetica, sans-serif');
-    expect(fontStack("Helvetica")).toBe('"Helvetica", Arial, sans-serif');
   });
 
   it("only offers fonts on the list, since the XML is opened on another computer", () => {
     expect(captionFontOf(undefined)).toBe("Arial");
     expect(captionFontOf({ captionFont: "Arial" })).toBe("Arial");
-    expect(captionFontOf({ captionFont: "Helvetica" })).toBe("Helvetica");
     expect(captionFontOf({ captionFont: "Papyrus" })).toBe(CAPTION_FONTS[0].value); // not on the list
     expect(ReelStyle.parse({ captionFont: 12 }).captionFont).toBeUndefined();
+    // Every font on the list can be picked, and the brief only shows the picker when there's a choice.
+    for (const f of CAPTION_FONTS) expect(captionFontOf({ captionFont: f.value })).toBe(f.value);
+    expect(CAPTION_FONTS.length).toBeGreaterThan(1);
+  });
+
+  it("sets a font with no bold face plain, in the preview and the XML alike", () => {
+    expect(captionBold("Arial")).toBe(true);
+    expect(captionBold("Georgia")).toBe(true);
+    expect(captionBold("Impact")).toBe(false);
+    const fonts: string[] = [];
+    const ctx = { fillRect() {}, drawImage() {}, strokeText() {}, fillText() {}, set font(f: string) { fonts.push(f); } } as unknown as CanvasRenderingContext2D;
+    drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited", "Impact");
+    expect(fonts).toEqual(['43px "Impact", Arial, Helvetica, sans-serif']);
+    // The chosen Style, which follows the list of choices (whose first entry, Plain, is also a 1).
+    const style = (xml: string) => [...xml.matchAll(/<parameterid>fontstyle<\/parameterid>[\s\S]*?<\/valuelist>\s*<value>([^<]*)<\/value>/g)].map((m) => m[1]);
+    const xmlIn = (font: string) => buildXml({ name: "Reel", cut, beats, sources: [info], captions, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) } });
+    expect(style(xmlIn("Impact"))).toEqual(captions.map(() => "1")); // Plain
+    expect(style(xmlIn("Arial"))).toEqual(captions.map(() => "2")); // Bold, as before
   });
 
   it("can change after the plan without moving the cut: the font is not part of the pace", () => {
-    expect(paceOf(null, { cueLead: 0.5, captionFont: "Helvetica" })).toEqual(paceOf(null, { cueLead: 0.5 }));
+    expect(paceOf(null, { cueLead: 0.5, captionFont: "Impact" })).toEqual(paceOf(null, { cueLead: 0.5 }));
   });
 });
