@@ -1,5 +1,6 @@
 import { srcToBeat, type Cut } from "./cut";
 import { Envelope } from "./envelope";
+import type { CaptionPunctuation } from "../station-taste";
 import { alignTokens, norm, tokens } from "./text";
 import type { Caption, PlanBeat, SourceAnalysis } from "./types";
 
@@ -9,6 +10,9 @@ import type { Caption, PlanBeat, SourceAnalysis } from "./types";
  * from Whisper, snapped to the loudness trace. Cards hold 1 to 5 words on one
  * line (26 characters or fewer), break at punctuation and pauses, avoid ending
  * on "the" or "and", and avoid flashing for less than about half a second.
+ *
+ * Cards break at punctuation, so nearly every comma and period lands at the end
+ * of a card. They stay there unless the station's style says to take them off.
  */
 
 const PUNCT_END = /[.?!,;:]$/;
@@ -96,9 +100,16 @@ export interface CaptionResult {
   warnings: string[];
 }
 
-/** `corrected` holds names the reviewer confirmed in place of a mishearing; they won't match the transcript, and that's expected. */
-export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string, SourceAnalysis>, fps: number, corrected: string[] = []): CaptionResult {
-  const expected = new Set(corrected.flatMap((n) => tokens(n).map(norm)));
+export interface CaptionOptions {
+  /** Names the reviewer confirmed in place of a mishearing; they won't match the transcript, and that's expected. */
+  corrected?: string[];
+  /** "keep" (the default) leaves a card's closing comma or period on it. "strip" takes it off, the station's choice. */
+  punctuation?: CaptionPunctuation;
+}
+
+export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string, SourceAnalysis>, fps: number, opts: CaptionOptions = {}): CaptionResult {
+  const expected = new Set((opts.corrected ?? []).flatMap((n) => tokens(n).map(norm)));
+  const strip = opts.punctuation === "strip";
   const S = CAPTION_STYLE;
   const cards: { in: number; out: number; text: string }[] = [];
   const warnings: string[] = [];
@@ -136,7 +147,7 @@ export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string,
           end = Math.min(next, t1 + 0.3);
         }
         const words = ch.map((k) => toks[k]).join(" ");
-        const text = endsPhrase(toks[ch[ch.length - 1]]) ? words.replace(/[,.;:]+$/, "") : words;
+        const text = strip && endsPhrase(toks[ch[ch.length - 1]]) ? words.replace(/[,.;:]+$/, "") : words;
         cards.push({ in: toReel(start) - S.leadFrames / fps, out: toReel(end) + S.holdFrames / fps, text });
       }
     }

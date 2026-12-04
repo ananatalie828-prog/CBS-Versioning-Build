@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronRight, Download, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
-import { DEFAULT_TASTE, FIXED_RULES, isConfirmed, PACES, saveTaste, tasteMarkdown, type StationTaste } from "@/lib/station-taste";
+import { CAPTION_PUNCTUATION, DEFAULT_TASTE, FIXED_RULES, isConfirmed, PACES, saveTaste, tasteMarkdown, type StationTaste } from "@/lib/station-taste";
 import { Loading } from "./Loading";
 import { btn, field, Notice, PageHeader } from "./ui";
 import { useStationTaste } from "./useStationTaste";
@@ -72,7 +72,7 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
       <PageHeader
         eyebrow="MSJ Hub"
         title={returning ? "Your station's style" : "Set up your station"}
-        subtitle="Every station cuts differently. Your answers become your station's TASTE.md: the pace and guardrails the Editor follows. Cut timing and look and sound are chosen reel by reel in the Editor. You can change these any time. Saved on this device for now."
+        subtitle="Every station cuts differently. Your answers become your station's TASTE.md: the pace, caption style and guardrails the Editor follows. Cut timing and look and sound are chosen reel by reel in the Editor. You can change these any time. Saved on this device for now."
       />
 
       <details className="group -mt-6 rounded-2xl bg-surface px-4 py-3" data-testid="taste-explainer">
@@ -82,10 +82,13 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         </summary>
         <div className="flex flex-col gap-2 pt-1 pb-1 pl-6 text-sm text-ink-2">
           <p>Think of it as the note you would hand a new editor on their first day: &ldquo;Here is how we cut reels at our station.&rdquo;</p>
-          <p>It is a short page in plain English with two parts, both filled in by your answers on this page:</p>
+          <p>It is a short page in plain English with three parts, all filled in by your answers on this page:</p>
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
               <b className="text-ink">Pace:</b> how long a shot usually stays on screen.
+            </li>
+            <li>
+              <b className="text-ink">Captions:</b> whether a caption keeps the comma or period it ends on.
             </li>
             <li>
               <b className="text-ink">Guardrails:</b> what your station never shows (off-limits) and how it wants to come across (on-brand). The Editor follows these in every reel, just like the pace.
@@ -126,7 +129,18 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
         <p className="text-sm text-ink-2">No shot runs under 1.2 seconds outside a montage. Shorter can&apos;t be read on a phone.</p>
       </Section>
 
-      <Section title="Guardrails" n={3}>
+      <Section title="Captions" n={3}>
+        <Radio
+          legend="Punctuation at the end of a caption"
+          hint="Captions break at commas and periods, so this decides whether those marks show at all."
+          options={(Object.keys(CAPTION_PUNCTUATION) as (keyof typeof CAPTION_PUNCTUATION)[]).map((k) => ({ value: k, label: CAPTION_PUNCTUATION[k].label, hint: CAPTION_PUNCTUATION[k].hint }))}
+          value={t.captionPunctuation}
+          onChange={(v) => set("captionPunctuation", v)}
+          testId="taste-punctuation"
+        />
+      </Section>
+
+      <Section title="Guardrails" n={4}>
         <Area id={ids.off} label="Off-limits" value={t.offLimits} onChange={(v) => set("offLimits", v)} placeholder="e.g. No faces of minors without a parent's OK. No crash or crime-scene victims." />
         <Area id={ids.brand} label="On-brand" value={t.onBrand} onChange={(v) => set("onBrand", v)} placeholder="e.g. Neighborly, local first. Lead with Boston places people recognize." />
         <div className="flex flex-col gap-2 rounded-2xl bg-surface p-4">

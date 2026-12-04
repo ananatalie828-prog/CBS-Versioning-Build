@@ -12,7 +12,7 @@ import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } 
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { errorMessage } from "@/lib/messages";
-import { isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
+import { captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
@@ -324,7 +324,8 @@ export function EditScreen({
     const sources = [...c.sources.values()];
     const { fps } = sequenceRate(sources);
     const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];
-    const { captions, warnings } = buildCaptions(plan.beats, cut, c.analyses, fps, corrected);
+    // The station's caption style as it stands now, not as it was when the plan was drafted: changing it shouldn't cost a new plan.
+    const { captions, warnings } = buildCaptions(plan.beats, cut, c.analyses, fps, { corrected, punctuation: captionPunctuationOf(loadTaste()) });
     const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions });
     const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) };
     setDelivery(d);

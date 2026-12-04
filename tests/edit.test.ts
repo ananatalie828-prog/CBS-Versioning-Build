@@ -516,6 +516,31 @@ describe("no glitches in the edit", () => {
     expect(xml).toContain("<value>50</value>"); // a vertical 4K phone clip fills 1080x1920 at 50%
   });
 
+  it("keeps the comma or period that ends a card, unless the station takes it off", () => {
+    // Cards break AT punctuation, so nearly every mark sits at the end of a card. Stripping
+    // them there (the old behaviour) left a real .srt with no punctuation in forty cards.
+    const text = "He leaves behind his wife, and his three children. Who will care for them?";
+    const { info: i2, an: a2 } = fakeSource("s1", line(1, text), 12);
+    const b = beat(1, text, 0.9, 6.5, [mk({ src_in: 0.9, src_out: 6.5, shot_end: 12 })], { keep_pauses: true });
+    const an2 = new Map([["s1", a2]]);
+    const cut = buildCut([b], an2, new Map([["s1", i2]]));
+    const fps = 30000 / 1001;
+
+    const kept = buildCaptions([b], cut, an2, fps).captions.map((c) => c.text);
+    expect(kept).toContain("He leaves behind his wife,");
+    expect(kept).toContain("and his three children."); // the sentence-final period survives onto its card
+    expect(kept.join(" ")).toBe(text); // nothing is lost between the plan and the captions
+    expect(toSrt(buildCaptions([b], cut, an2, fps).captions)).toContain("\nand his three children.\n");
+
+    // A station whose house style drops them can still say so. Question marks stay either way.
+    const stripped = buildCaptions([b], cut, an2, fps, { punctuation: "strip" }).captions.map((c) => c.text);
+    expect(stripped).toContain("He leaves behind his wife");
+    expect(stripped).toContain("and his three children");
+    expect(stripped.at(-1)).toMatch(/them\?$/);
+    // Same cards, same timing: only the closing mark differs.
+    expect(stripped).toHaveLength(kept.length);
+  });
+
   it("never ends a caption on \"Dr.\" or an initial", () => {
     expect(endsPhrase("Dr.")).toBe(false);
     expect(endsPhrase("J.")).toBe(false);
