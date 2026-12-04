@@ -1,10 +1,10 @@
 "use client";
-import { ArrowLeft, Check, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, RotateCcw, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import type { Caption, Plan, SourceAnalysis } from "@/lib/edit/types";
-import { buildEditedCaptions, isEdited, nameStates, planLines, resetLine, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
+import { approveAllNames, buildEditedCaptions, isEdited, nameStates, planLines, resetLine, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import type { CaptionPunctuation } from "@/lib/station-taste";
 import { btn, Pill } from "../ui";
 
@@ -233,6 +233,16 @@ export function WordsReview({
               <p className="text-xs text-ink-2">
                 Fix any spelling, or tick it as correct. A change here rewrites every caption that uses the name. Every one has to be ticked before you can build the files. {names.length - left} of {names.length} ticked.
               </p>
+              {left > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onEdits(approveAllNames(plan, edits))}
+                  className={`${btn.base} ${btn.ghost} min-h-10 self-start border border-line-strong px-3 text-sm`}
+                  data-testid="words-names-all"
+                >
+                  <CheckCheck aria-hidden size={16} /> All {left === names.length ? names.length : `${left} left`} spelled right
+                </button>
+              )}
               {names.map((st, i) => {
                 const n = st.name;
                 return (

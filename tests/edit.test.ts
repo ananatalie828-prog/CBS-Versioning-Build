@@ -10,7 +10,7 @@ import { MAX_PIECE_SECONDS } from "@/lib/edit/browser/whisper";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
-import { buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
+import { approveAllNames, buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 import { drawFrame, fontStack } from "@/lib/edit/browser/render";
 import { CAPTION_FONTS, captionFontOf, ReelStyle } from "@/lib/station-taste";
@@ -742,6 +742,19 @@ describe("the Words step", () => {
     expect(nameStates(plan, edits)[1].ok).toBe(false);
     // Typing the plan's own words back is no edit at all.
     expect(isEdited(plan, setLine(edits, plan, 2, "Catherine says prices rose when Rose Smith left."), 2)).toBe(false);
+  });
+
+  it("approve all ticks every name in the spelling in its box, and changes no spelling", () => {
+    const plan = planV(1);
+    const fixed = setName(NO_EDITS, plan.names[1], { to: "Kathryn Leigh" });
+    const all = approveAllNames(plan, fixed);
+    expect(nameStates(plan, all).every((s) => s.ok)).toBe(true);
+    expect(nameStates(plan, all).map((s) => s.to)).toEqual(nameStates(plan, fixed).map((s) => s.to));
+    expect(captionLines(plan, all)).toEqual(captionLines(plan, fixed));
+    // Running it again changes nothing, and a later retype still takes that one tick off.
+    expect(approveAllNames(plan, all)).toBe(all);
+    const retyped = setName(all, plan.names[1], { to: "Catherine Leigh" });
+    expect(nameStates(plan, retyped).filter((s) => !s.ok).map((s) => s.name.name)).toEqual([plan.names[1].name]);
   });
 
   it("a new plan keeps the spellings and ticks, and says which hand edits it couldn't keep", () => {
