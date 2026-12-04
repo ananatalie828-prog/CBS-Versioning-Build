@@ -25,24 +25,6 @@ export const newRow = (file: File): FileRow => ({ key: `f${++seq}`, file, origin
 
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 
-/** Reads a Premiere (FCP7) XML in the browser to fill in the originals' names, sizes and frame rates. */
-function readPremiereXml(text: string): Map<string, { name: string; res?: string; fps?: string }> {
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.querySelector("parsererror")) throw new Error("not xml");
-  const out = new Map<string, { name: string; res?: string; fps?: string }>();
-  for (const f of Array.from(doc.querySelectorAll("file"))) {
-    const name = f.querySelector(":scope > name")?.textContent?.trim();
-    if (!name) continue;
-    const w = f.querySelector("samplecharacteristics > width")?.textContent;
-    const h = f.querySelector("samplecharacteristics > height")?.textContent;
-    const tb = f.querySelector(":scope > rate > timebase")?.textContent ?? undefined;
-    const ntsc = f.querySelector(":scope > rate > ntsc")?.textContent === "TRUE";
-    const fps = tb && ntsc ? ({ "24": "23.976", "30": "29.97", "60": "59.94" } as Record<string, string>)[tb] ?? tb : tb;
-    out.set(name.replace(/\.[^.]+$/, "").toLowerCase(), { name, res: w && h ? `${w}x${h}` : undefined, fps });
-  }
-  return out;
-}
-
 export interface BriefState {
   brief: Brief;
   rows: FileRow[];
@@ -65,10 +47,9 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
     if (!mounted.current) return void (mounted.current = true);
     report.current?.({ brief: b, rows, reporterFile, originalFolder: folder });
   }, [b, rows, reporterFile, folder]);
-  const [xmlNote, setXmlNote] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [over, setOver] = useState(false);
-  const ids = { slug: useId(), media: useId(), xml: useId(), rep: useId(), repName: useId(), folder: useId() };
+  const ids = { slug: useId(), media: useId(), rep: useId(), repName: useId(), folder: useId() };
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
   const style = b.style ?? {};
   const setStyle = <K extends keyof ReelStyle>(k: K, v: ReelStyle[K]) => setB((x) => ({ ...x, style: { ...x.style, [k]: v } }));
@@ -235,42 +216,6 @@ export function BriefForm({ initial, onSubmit, onChange, remaining }: { initial:
           </label>
           <input id={ids.folder} className={field} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/Volumes/News/2026/Harbor Ferry" autoComplete="off" />
           <p className="text-xs text-ink-2">Lets Premiere find the originals by itself. Without it, Premiere asks you where they are when you import.</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold">
-            Premiere XML <span className="font-normal text-ink-2">(optional)</span>
-          </span>
-          <label htmlFor={ids.xml} className="flex min-h-11 items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-sm text-ink-2 hover:bg-surface">
-            <Upload aria-hidden size={18} className="shrink-0" />
-            {xmlNote || "Export one from Premiere (File, Export, Final Cut Pro XML) and the originals' names, sizes and frame rates fill in by themselves."}
-            <input
-              id={ids.xml}
-              type="file"
-              accept=".xml,text/xml,application/xml"
-              className="sr-only"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (!f) return;
-                try {
-                  const found = readPremiereXml(await f.text());
-                  let matched = 0;
-                  setRows((all) =>
-                    all.map((r) => {
-                      const base = r.file.name.replace(/\.[^.]+$/, "").replace(/[_ -]?(proxy|720p?|lowres)$/i, "").toLowerCase();
-                      const hit = found.get(base) ?? [...found.entries()].find(([k]) => base.startsWith(k) || k.startsWith(base))?.[1];
-                      if (!hit) return r;
-                      matched++;
-                      return { ...r, originalName: hit.name, res: hit.res ?? r.res, fps: hit.fps ?? r.fps };
-                    }),
-                  );
-                  setXmlNote(`${f.name}: ${found.size} file${found.size === 1 ? "" : "s"} listed, ${matched} matched to your proxies.`);
-                } catch {
-                  setXmlNote("That file isn't a Premiere XML. Export it again with File, Export, Final Cut Pro XML.");
-                }
-              }}
-            />
-          </label>
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Did the reporter record anything new for this reel?</legend>
