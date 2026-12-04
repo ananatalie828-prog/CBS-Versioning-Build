@@ -1,7 +1,7 @@
 import { Envelope } from "./envelope";
 import { paceOf, type Pace } from "../station-taste";
 import { FILLER, locate, norm, tokens, wordEnd } from "./text";
-import type { PlanBeat, PlanShot, ShotFit, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
+import type { PlanBeat, PlanShot, ShotEdges, ShotFit, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
 
 /**
  * Turns a plan into exact cuts. The model picks lines and shots; this code
@@ -21,6 +21,8 @@ export const PAUSE_KEEP = 0.25; // ...to this
 export const PUNCH_IN = 1.12;
 /** A soundbite running past its shot by less than this (seconds) is covered; longer, it follows the package. */
 export const SPILL_COVER_MAX = 0.6;
+/** A speaker's picture may slide this much (seconds, a frame at 24 fps) to keep off an exact shot change. */
+export const SLIP_MAX = 1 / 24;
 
 export interface AudioClip {
   beat: number;
@@ -160,6 +162,50 @@ const isSync = (shot: PlanShot, beat: PlanBeat) => {
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 
 /**
+ * How far b-roll keeps inside a shot change that is only estimated, in seconds.
+ *
+ * Shot changes are found from frames sampled 4 times a second (SHOT_FPS in
+ * browser/media.ts), and each one is put halfway between two samples, so the
+ * real change can be up to 1/8 s either side of where we think it is. A clip
+ * cut right at an estimated edge could show up to 4 frames of the neighbouring
+ * shot: the flash frames the newsroom saw. One more frame at 30 fps covers the
+ * rest. If the sampling rate changes, change this with it.
+ *
+ * Most changes are then found to the frame (ShotEdges), and keep EXACT_GUARD
+ * instead. The estimate remains for a dissolve, a browser that can't decode the
+ * picture frame by frame, and shot lists saved before that existed.
+ */
+export const SHOT_GUARD = 1 / 8 + 1 / 30;
+
+/**
+ * How far a clip keeps inside a shot change found to the frame, in seconds:
+ * a third of a frame at 30 fps. An exact edge is the time of the new shot's
+ * first frame. The preview shows the frame on screen at a time, so a clip that
+ * started a hair before it would open on the old shot's last frame; the XML
+ * rounds to the nearest frame, so a hair after still starts on the new one.
+ */
+export const EXACT_GUARD = 0.01;
+
+/**
+ * The part of a shot a clip may use: a guard inside each change, EXACT_GUARD
+ * where it was found to the frame and SHOT_GUARD where it is an estimate. The
+ * start and end of the file are real edges, so they keep no guard. A very
+ * short shot keeps its middle half rather than vanish.
+ */
+export function usableShot(start: number, end: number, fileEnd = Infinity, exact: ShotEdges = {}): [number, number] {
+  const g = (sharp?: boolean) => Math.max(0, Math.min(sharp ? EXACT_GUARD : SHOT_GUARD, (end - start) / 4));
+  return [start > 1e-3 ? start + g(exact.start) : start, end < fileEnd - 1e-3 ? end - g(exact.end) : end];
+}
+
+/** Which of a planned shot's edges were found to the frame, from the shot list it was planned from. */
+export function edgesOf(shot: Pick<PlanShot, "shot" | "source" | "shot_start" | "shot_end">, analyses: Map<string, SourceAnalysis>): ShotEdges {
+  const s = analyses.get(shot.source)?.shots.find((x) => x.id === shot.shot);
+  // The plan carries its own copy of the edges: trust the flags only while the two agree.
+  if (!s?.exact || shot.shot_start == null || shot.shot_end == null) return {};
+  return { start: s.exact.start && Math.abs(s.start - shot.shot_start) < 1e-3, end: s.exact.end && Math.abs(s.end - shot.shot_end) < 1e-3 };
+}
+
+/**
  * B-roll never runs past the end of its own shot: running on would show the
  * package's next shot, a picture nobody chose. A span longer than its shot is
  * shortened, and the spare time goes first to the shots before it (their cuts
@@ -168,10 +214,22 @@ const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
  * before its word. The station's pace still holds: no shot is capped below
  * `minShot`, the same floor shotSpans keeps. A shot of the speaker follows the
  * audio, so it has no cap. If no shot has room, the span runs long (rare).
+ * A shot's length is the part b-roll may use: `usable` gives it (usableShot,
+ * with the file's length and which edges are exact; by default every edge is
+ * an estimate inside an endless file).
  */
-export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(spans: T[], beat: PlanBeat, minShot = 0.2): T[] {
+export function capSpans<T extends { shot: PlanShot; r0: number; r1: number }>(
+  spans: T[],
+  beat: PlanBeat,
+  minShot = 0.2,
+  usableOf: (s: PlanShot) => [number, number] = (s) => usableShot(s.shot_start!, s.shot_end!),
+): T[] {
   const out = spans.map((x) => ({ ...x }));
-  const cap = (x: T) => (isSync(x.shot, beat) || x.shot.shot_end == null || x.shot.shot_start == null ? Infinity : Math.max(minShot, x.shot.shot_end - x.shot.shot_start));
+  const usable = (s: PlanShot) => {
+    const [a, b] = usableOf(s);
+    return b - a;
+  };
+  const cap = (x: T) => (isSync(x.shot, beat) || x.shot.shot_end == null || x.shot.shot_start == null ? Infinity : Math.max(minShot, usable(x.shot)));
   const room = (k: number) => cap(out[k]) - (out[k].r1 - out[k].r0);
   for (let j = 0; j < out.length; j++) {
     let excess = -room(j);
@@ -225,13 +283,16 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     }
 
     const minShot = beat.n === montageBeat ? MONTAGE_MIN : pace.minShot;
-    const spans = capSpans(shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, minShot);
+    const usableOf = (s: PlanShot) => usableShot(s.shot_start!, s.shot_end!, sources.get(s.source)?.duration ?? Infinity, edgesOf(s, analyses));
+    const spans = capSpans(shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, minShot, usableOf);
     let first = true;
     spans.forEach(({ shot, r0, r1 }) => {
       const w = r1 - r0;
       const srcDur = sources.get(shot.source)?.duration ?? Infinity;
       const shotStart = shot.shot_start ?? 0;
       const shotEnd = Math.min(shot.shot_end ?? srcDur, srcDur);
+      const exact = edgesOf(shot, analyses);
+      const [useStart, useEnd] = usableShot(shotStart, shotEnd, srcDur, exact);
       const panAt = (f: number) => (shot.cx_end == null ? shot.cx : lerp(shot.cx, shot.cx_end, f));
       const face = beat.audio.kind !== "VO" && isSync(shot, beat);
       const opens = first && beat.audio.kind !== "VO";
@@ -254,6 +315,10 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
         });
       };
       if (isSync(shot, beat)) {
+        // The speaker's picture runs to an exact edge less its sliver of a frame. An estimated edge is
+        // taken as it stands: keeping SHOT_GUARD clear of it would cover the face at nearly every soundbite.
+        const lo = exact.start ? useStart : shotStart;
+        const hi = exact.end ? useEnd : shotEnd;
         // Follow the audio, and punch in or out at every cut so the face doesn't jump.
         const other = (z: number) => (z > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN));
         let zoom = shot.zoom;
@@ -263,7 +328,13 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
           let segEndTau = 0;
           for (let k = 0; k <= seg; k++) segEndTau += segs[k][1] - segs[k][0];
           const y = Math.min(r1, segEndTau);
-          const a = beatToSrc(segs, x).t;
+          const at = beatToSrc(segs, x).t;
+          // Within a frame of an exact edge the picture slides onto the shot instead of a sliver being
+          // covered: a frame's slip doesn't show on the lips, and a one-frame punch-in would.
+          const over = lo - at;
+          const under = at + (y - x) - hi;
+          const slip = exact.start && over > 0 && over < SLIP_MAX ? over : exact.end && under > 0 && under < SLIP_MAX ? -under : 0;
+          const a = at + slip;
           const b = a + (y - x);
           // If the line runs a moment past the speaker's shot, cover that moment with other
           // frames of the same shot, punched in, so the package's next shot doesn't flash up.
@@ -271,18 +342,21 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
           // the lips match, and a detected "cut" inside a close-up is often just a name super
           // going off.
           const spill = (s: number) => (s > 0 && s < SPILL_COVER_MAX ? s : 0);
-          const head = spill(Math.min(y - x, shotStart - a));
-          const tail = spill(Math.min(y - x - head, b - shotEnd));
-          if (head > 0) push(Math.min(shotEnd - head, Math.max(shotStart, b + 0.04)), x, x + head, other(zoom));
+          const head = spill(Math.min(y - x, lo - a));
+          const tail = spill(Math.min(y - x - head, b - hi));
+          if (head > 0) push(Math.min(hi - head, Math.max(lo, b + 0.04)), x, x + head, other(zoom));
           push(a + head, x + head, y - tail, zoom);
-          if (tail > 0) push(Math.max(shotStart, Math.min(shotEnd - tail, a - tail - 0.04)), y - tail, y, other(zoom));
+          if (tail > 0) push(Math.max(lo, Math.min(hi - tail, a - tail - 0.04)), y - tail, y, other(zoom));
           if (y < r1 - 1e-6) zoom = other(zoom);
           x = y;
         }
       } else {
-        // B-roll stays inside its own shot.
-        const room = shotEnd - shotStart;
-        const srcIn = w <= room ? Math.min(Math.max(shot.src_in, shotStart), shotEnd - w) : shotStart;
+        // B-roll stays inside its own shot, a guard clear of each edge (usableShot).
+        const room = useEnd - useStart;
+        const whole = shotEnd - shotStart;
+        // A span longer than the guarded part (the station's minimum shot can be) is centred in
+        // the whole shot, so what margin there is splits evenly between the two edges.
+        const srcIn = w <= room ? Math.min(Math.max(shot.src_in, useStart), useEnd - w) : w <= whole ? shotStart + (whole - w) / 2 : shotStart;
         push(srcIn, r0, r1, shot.zoom);
       }
     });
@@ -368,10 +442,12 @@ export function bridgeGaps(video: VideoClip[], analyses: Map<string, SourceAnaly
     if (out.slice(i + 1, k).some((c) => c.opens)) continue;
     const len = out[k].reel_in - a.reel_in;
     const shot = analyses.get(a.source)?.shots.find((s) => s.start <= a.src_in + 1e-3 && s.end > a.src_in);
-    const shotEnd = shot?.end ?? sources.get(a.source)?.duration ?? Infinity;
+    const fileEnd = sources.get(a.source)?.duration ?? Infinity;
+    // The same guard as the b-roll itself: a bridged cutaway mustn't run into the next shot either.
+    const [useStart, shotEnd] = shot ? usableShot(shot.start, shot.end, fileEnd, shot.exact) : [0, fileEnd];
     let srcIn = a.src_in;
     if (srcIn + len > shotEnd) srcIn = shotEnd - len;
-    if (srcIn < (shot?.start ?? 0) - 1e-3) continue;
+    if (srcIn < Math.min(useStart, a.src_in) - 1e-3) continue;
     out.splice(i, k - i, { ...a, src_in: round3(srcIn), reel_out: out[k].reel_in });
   }
   return out;

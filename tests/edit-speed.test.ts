@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { heldPackage, heldWords, holdPackage } from "@/lib/edit/browser/handoff";
 import { isDeviceLost } from "@/lib/edit/browser/gpu";
-import { frameShots, isSilent, pickFrames, SAME_PICTURE } from "@/lib/edit/browser/media";
+import { findCuts, frameShots, isSilent, pickFrames, SAME_PICTURE, sharpestChange, shotsFromCuts } from "@/lib/edit/browser/media";
 import { speechError } from "@/lib/edit/browser/whisper";
 
 const gray = (v: number) => new Uint8Array(48 * 27).fill(v);
@@ -89,5 +89,52 @@ describe("pickFrames", () => {
   });
   it("picks nothing when the pass came back empty", () => {
     expect(pickFrames(shots, [])).toEqual([]);
+  });
+});
+
+describe("shot changes found to the frame", () => {
+  // Samples at 10.125 (old shot) and 10.375 (new shot); every frame between them at 30 fps.
+  const ts = [10.0917, 10.125, 10.1583, 10.1917, 10.225, 10.2583, 10.2917, 10.325, 10.3583];
+  const change = { from: 10.125, to: 10.375, jump: 120 };
+  // A little movement inside each shot, so frames differ slightly even without a cut.
+  const moving = (t: number, base: number) => gray(base + Math.round((t - 10) * 30) % 3);
+
+  it("puts the change on the first frame of the new shot", () => {
+    const frames = ts.map((t) => ({ t, g: moving(t, t < 10.24 ? 40 : 160) }));
+    expect(sharpestChange(frames, change)).toBe(10.2583);
+  });
+  it("leaves the estimate where no one frame stands out, as in a whip pan", () => {
+    const frames = ts.map((t, k) => ({ t, g: gray(40 + k * 15) }));
+    expect(sharpestChange(frames, change)).toBeNull();
+  });
+  it("leaves the estimate when the biggest change isn't between the two samples", () => {
+    // The sample at `from` already showed the new picture, so a change before it is something else.
+    const frames = ts.map((t) => ({ t, g: moving(t, t < 10.12 ? 40 : 160) }));
+    expect(sharpestChange(frames, change)).toBeNull();
+    expect(sharpestChange([], change)).toBeNull();
+  });
+  it("leaves the estimate when the frames change much less than the samples did", () => {
+    const frames = ts.map((t) => ({ t, g: moving(t, t < 10.24 ? 40 : 60) }));
+    expect(sharpestChange(frames, change)).toBeNull();
+  });
+
+  it("marks exact edges and keeps their frame time", () => {
+    const shots = shotsFromCuts(
+      [
+        { at: 4.2583, from: 4.125, to: 4.375, jump: 90, hard: true, exact: true },
+        { at: 9.875, from: 9.625, to: 10.125, jump: 50, hard: false },
+      ],
+      "s1",
+      20.02,
+    );
+    expect(shots).toEqual([
+      { id: "s1-V01", sourceId: "s1", start: 0, end: 4.2583, exact: { start: false, end: true } },
+      { id: "s1-V02", sourceId: "s1", start: 4.2583, end: 9.88, exact: { start: true, end: false } },
+      { id: "s1-V03", sourceId: "s1", start: 9.88, end: 20.02 },
+    ]);
+  });
+  it("hands each straight cut on with the samples either side, for the look frame by frame", () => {
+    const samples = [0.125, 0.375, 0.625, 0.875, 1.125].map((t) => ({ t, g: gray(t < 0.5 ? 40 : 160) }));
+    expect(findCuts(samples).filter((c) => c.hard)).toEqual([{ at: 0.5, from: 0.375, to: 0.625, jump: 120, hard: true }]);
   });
 });

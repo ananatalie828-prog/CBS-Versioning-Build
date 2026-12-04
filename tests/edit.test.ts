@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
-import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
+import { bridgeGaps, buildCut, capSpans, edgesOf, EXACT_GUARD, findTrims, PUNCH_IN, SHOT_GUARD, shotSpans, usableShot, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
 import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
@@ -13,7 +13,7 @@ import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } f
 import { approveAllNames, buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 import { drawFrame, fontStack } from "@/lib/edit/browser/render";
-import { CAPTION_FONTS, captionBold, captionFontOf, ReelStyle } from "@/lib/station-taste";
+import { CAPTION_FONTS, captionBold, captionFontOf, paceOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -144,7 +144,8 @@ describe("cutting", () => {
     const broll = { ...shot, shot: "s1-V9", src_in: 8, src_out: 11, shot_start: 8, shot_end: 20, label: "Courtroom" };
     const cut = buildCut([beat(1, text, 0.9, 7.4, [broll], { keep_pauses: true })], analyses, sources);
     expect(cut.video).toHaveLength(1);
-    expect(cut.video[0].src_in).toBe(8);
+    // Planned from the shot's first frame, it starts a guard inside it: the detected edge is only an estimate.
+    expect(cut.video[0].src_in).toBeCloseTo(8 + SHOT_GUARD, 3);
     expect(cut.video[0].reel_out - cut.video[0].reel_in).toBeCloseTo(cut.duration, 3);
   });
 
@@ -475,6 +476,62 @@ describe("no glitches in the edit", () => {
     expect(cut.video.reduce((s, c) => s + c.reel_out - c.reel_in, 0)).toBeCloseTo(cut.duration, 3);
   });
 
+  it("B-roll keeps clear of estimated shot edges, so no frames of the next shot flash up", () => {
+    // Shot changes are found at 4 samples a second, so an edge can be 1/8 s off: about 4 frames.
+    expect(SHOT_GUARD).toBeGreaterThanOrEqual(1 / 8 + 1 / 30 - 1e-9);
+    // The file's own start and end are real, so they keep no guard; a short shot keeps its middle half.
+    expect(usableShot(0, 10, 60)).toEqual([0, 10 - SHOT_GUARD]);
+    expect(usableShot(50, 60, 60)).toEqual([50 + SHOT_GUARD, 60]);
+    expect(usableShot(10, 10.4)).toEqual([10.1, 10.3]);
+    // Planned right on the edges of a shot 40-44: the clip sits a guard inside both.
+    const b: PlanBeat = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, [mk({ shot: "s1-V20", src_in: 40, src_out: 44, shot_start: 40, shot_end: 44, label: "Ferry" })], { keep_pauses: true });
+    const cut = buildCut([b], analyses, sources);
+    expect(cut.video).toHaveLength(1);
+    const [c] = cut.video;
+    expect(c.src_in).toBeGreaterThanOrEqual(40 + SHOT_GUARD - 1e-3);
+    expect(c.src_in + (c.reel_out - c.reel_in)).toBeLessThanOrEqual(44 - SHOT_GUARD + 1e-3);
+    // A span the station's minimum makes longer than the guarded part is centred in the whole shot.
+    const tight: PlanBeat = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, [
+      mk({ shot: "s1-V20", src_in: 40, src_out: 41.3, shot_start: 40, shot_end: 41.3, label: "Short shot" }),
+      mk({ shot: "s1-V21", src_in: 44, src_out: 46, shot_start: 44, shot_end: 52, label: "Long shot" }),
+    ]);
+    const [short] = buildCut([tight], analyses, sources, { ...paceOf(), minShot: 1.2, bridgeGap: 0 }).video;
+    const end = short.src_in + (short.reel_out - short.reel_in);
+    expect(short.src_in - 40).toBeCloseTo(41.3 - end, 3);
+    expect(end).toBeLessThanOrEqual(41.3 + 1e-6);
+  });
+
+  it("B-roll runs to within a sliver of a frame of a shot change found to the frame", () => {
+    const exactAn = new Map([["s1", { ...an, shots: [{ id: "s1-V20", sourceId: "s1", start: 40, end: 44, exact: { start: true, end: true } }] }]]);
+    // A third of a frame: the preview, which shows the frame on screen at a time, starts on the shot's own first frame.
+    expect(EXACT_GUARD).toBeLessThan(1 / 30 / 2);
+    expect(usableShot(40, 44, 60, { start: true })).toEqual([40 + EXACT_GUARD, 44 - SHOT_GUARD]);
+    const b: PlanBeat = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, [mk({ shot: "s1-V20", src_in: 40, src_out: 44, shot_start: 40, shot_end: 44, label: "Ferry" })], { keep_pauses: true });
+    const [c] = buildCut([b], exactAn, sources).video;
+    expect(c.src_in).toBeCloseTo(40 + EXACT_GUARD, 3);
+    expect(c.src_in + (c.reel_out - c.reel_in)).toBeLessThanOrEqual(44 - EXACT_GUARD + 1e-3);
+    // Flags only count while the plan's copy of the edges matches the shot list they came with.
+    expect(edgesOf(mk({ shot: "s1-V20", shot_start: 40.5, shot_end: 44 }), exactAn)).toEqual({ start: false, end: true });
+    expect(edgesOf(mk({ shot: "s1-V20", shot_start: 40, shot_end: 44 }), analyses)).toEqual({});
+  });
+
+  it("a speaker's picture keeps off a shot change found to the frame: slid by a sliver, covered beyond that", () => {
+    const plan = (start: number) => beat(1, "We waited at the dock all night long", 0.9, 3.5, [mk({ shot: "s1-V1", src_in: 0.9, src_out: 3.5, shot_start: start, shot_end: 10, label: "Close-up" })], { keep_pauses: true });
+    const withEdge = (start: number) => new Map([["s1", { ...an, shots: [{ id: "s1-V1", sourceId: "s1", start, end: 10, exact: { start: true, end: false } }] }]]);
+    const a = buildCut([plan(0)], analyses, sources).audio[0].src_in;
+    // The package cut to the speaker a frame after the line starts: the picture slides onto the shot, no one-frame punch-in.
+    const near = a + 0.02;
+    const slid = buildCut([plan(near)], withEdge(near), sources).video;
+    expect(slid).toHaveLength(1);
+    expect(slid[0].zoom).toBe(1);
+    expect(slid[0].src_in).toBeGreaterThanOrEqual(near);
+    // A fifth of a second before the shot: covered with the same shot, punched in, and never the shot before.
+    const far = a + 0.2;
+    const covered = buildCut([plan(far)], withEdge(far), sources).video;
+    expect(covered[0].zoom).toBe(PUNCH_IN);
+    for (const c of covered) expect(c.src_in).toBeGreaterThanOrEqual(far);
+  });
+
   it("capping B-roll keeps the station's minimum shot length", () => {
     const b = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, []);
     const spans = [
@@ -488,13 +545,13 @@ describe("no glitches in the edit", () => {
   it("capping B-roll never moves a cued shot's cut earlier than its cue", () => {
     const b = beat(1, "The crossing takes forty minutes on a calm day", 29.9, 33.4, []);
     const spans = [
-      { shot: mk({ shot: "s1-V20", shot_start: 40, shot_end: 41.5 }), r0: 0, r1: 3 }, // first shot: no room before it
+      { shot: mk({ shot: "s1-V20", shot_start: 40, shot_end: 42 }), r0: 0, r1: 3 }, // first shot: no room before it
       { shot: mk({ shot: "s1-V21", shot_start: 44, shot_end: 52, cue: "minutes" }), r0: 3, r1: 4 },
     ];
     const cued = capSpans(spans, b, 1.2);
     expect(cued[1].r0).toBe(3); // the cue's cut stays put; the first shot runs long instead
     const uncued = capSpans([spans[0], { ...spans[1], shot: { ...spans[1].shot, cue: "" } }], b, 1.2);
-    expect(uncued[0].r1).toBeCloseTo(1.5, 6); // with no cue, the next shot takes the spare time
+    expect(uncued[0].r1).toBeCloseTo(2 - 2 * SHOT_GUARD, 6); // with no cue, the next shot takes the spare time
   });
 
   it("a speaker's shot that ends before the line does is covered with the same shot, punched in", () => {
