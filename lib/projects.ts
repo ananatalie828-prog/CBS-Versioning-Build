@@ -213,13 +213,13 @@ export function parsePieceSlot(raw: unknown): PieceSlot | null {
 
 /** Where Edit got to, mirrored here so Home and the project list can show it without opening IndexedDB. */
 export interface EditMeta {
-  stage: "brief" | "review" | "delivery";
+  stage: "brief" | "review" | "words" | "delivery";
   version: number;
 }
 export function parseEditMeta(raw: unknown): EditMeta | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (r.stage !== "brief" && r.stage !== "review" && r.stage !== "delivery") return null;
+  if (r.stage !== "brief" && r.stage !== "review" && r.stage !== "words" && r.stage !== "delivery") return null;
   return { stage: r.stage, version: typeof r.version === "number" ? r.version : 0 };
 }
 
@@ -264,6 +264,7 @@ export function progressLine(p: ProjectProgress): string {
   if (p.piecesDrafted) parts.push(`${p.piecesDrafted} piece draft${p.piecesDrafted === 1 ? "" : "s"}`);
   if (p.writeDrafts) parts.push(`${p.writeDrafts} Write draft${p.writeDrafts === 1 ? "" : "s"}`);
   if (p.edit?.stage === "review") parts.push(`Edit: plan v${p.edit.version}`);
+  if (p.edit?.stage === "words") parts.push(`Edit: checking the words (v${p.edit.version})`);
   if (p.edit?.stage === "delivery") parts.push(`Edit: files ready (v${p.edit.version})`);
   if (p.questions) parts.push(`${p.questions} question${p.questions === 1 ? "" : "s"} asked`);
   return parts.join(" · ");

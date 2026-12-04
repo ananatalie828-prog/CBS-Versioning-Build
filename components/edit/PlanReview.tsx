@@ -33,6 +33,7 @@ export function PlanReview({
   onApprove,
   remaining,
   onSetFit,
+  handEdits = 0,
 }: {
   plans: Plan[];
   thumbs: Record<string, string>;
@@ -44,28 +45,28 @@ export function PlanReview({
   remaining: number;
   /** Switches one shot between cropped and whole frame, right away and without an AI request. */
   onSetFit?: (beat: number, shot: number, fit: ShotFit) => void;
+  /** Caption lines the reviewer changed by hand in the Words step for the current plan. A new plan can't keep them. */
+  handEdits?: number;
 }) {
   const [viewing, setViewing] = useState(plans.length - 1);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [alts, setAlts] = useState<Record<string, boolean>>({});
-  const [names, setNames] = useState<Record<string, { value: string; ok: boolean }>>({});
   const v = Math.min(viewing, plans.length - 1);
   const p = plans[v];
   const latest = v === plans.length - 1;
   const key = (n: number | "all") => `${p.version}:${n}`;
-  const nameState = (i: number) => names[key(i as unknown as number)] ?? { value: p.names[i].name, ok: false };
 
+  // Spellings are no longer sent back for a new plan: they are fixed in the Words step, on this computer, with no AI request.
   const feedback: Feedback = useMemo(
     () => ({
       overall: (notes[`${p.version}:all`] ?? "").trim(),
       beats: p.beats.map((b) => ({ n: b.n, comment: (notes[`${p.version}:${b.n}`] ?? "").trim() })).filter((x) => x.comment),
-      names: p.names.map((n, i) => ({ name: n.name, corrected: (names[`${p.version}:${i}`]?.value ?? n.name).trim() })).filter((x) => x.corrected && x.corrected !== x.name),
+      names: [],
     }),
-    [notes, names, p],
+    [notes, p],
   );
-  const changes = Boolean(feedback.overall || feedback.beats.length || feedback.names.length);
-  const left = p.names.filter((_, i) => !nameState(i).ok).length;
+  const changes = Boolean(feedback.overall || feedback.beats.length);
   const nShots = p.beats.reduce((a, b) => a + b.video.length, 0);
   const max = Math.max(p.target_s, Math.ceil(p.duration_s / 5) * 5);
 
@@ -277,54 +278,6 @@ export function PlanReview({
               </ul>
             </section>
           )}
-          {p.names.length > 0 && (
-            <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4" data-testid="plan-names">
-              {/* Approval is blocked until every name is ticked, so this section is marked required.
-                  Without the star it read like the optional note boxes around it. */}
-              <h3 className="font-semibold">
-                Names and spellings
-                {latest && (
-                  <>
-                    {" "}
-                    <span className="text-red" title="Needed before you can approve" aria-hidden>
-                      *
-                    </span>
-                    <span className="sr-only"> (required before you can approve)</span>
-                  </>
-                )}
-              </h3>
-              {latest && (
-                <p className="text-xs text-ink-2">
-                  Fix any spelling, or tick it as correct. Every one has to be ticked before you can approve. {p.names.length - left} of {p.names.length} ticked.
-                </p>
-              )}
-              {p.names.map((n, i) => {
-                const st = nameState(i);
-                const k = `${p.version}:${i}`;
-                return (
-                  <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
-                    {latest ? (
-                      <>
-                        <input aria-label={`Spelling of ${n.name}`} value={st.value} onChange={(e) => setNames((x) => ({ ...x, [k]: { ...st, value: e.target.value } }))} className="min-h-10 w-full min-w-0 rounded-xl border border-line-strong bg-bg px-3 text-[0.9375rem] focus:border-blue focus:outline-none" />
-                        <label className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold">
-                          <input type="checkbox" checked={st.ok} onChange={(e) => setNames((x) => ({ ...x, [k]: { ...st, ok: e.target.checked } }))} className="size-4 accent-[var(--green)]" />
-                          Correct
-                        </label>
-                      </>
-                    ) : (
-                      <b className="col-span-2">{st.value}</b>
-                    )}
-                    <p className="col-span-2 text-xs text-ink-2">
-                      {n.heard_as && <span className="font-semibold text-amber-ink">Transcript heard &quot;{n.heard_as}&quot;. </span>}
-                      {n.who}
-                      {n.beats.length ? ` · beat ${n.beats.join(", ")}` : ""}. {n.source}
-                      {st.value.trim() !== n.name && <span className="text-blue-ink"> Changed from &quot;{n.name}&quot;.</span>}
-                    </p>
-                  </div>
-                );
-              })}
-            </section>
-          )}
           {latest && (
             <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
               <label htmlFor={`overall-${p.version}`} className="text-sm font-semibold">
@@ -334,7 +287,7 @@ export function PlanReview({
               <button
                 type="button"
                 data-testid="plan-decide"
-                disabled={busy || (!changes && left > 0) || (changes && remaining === 0)}
+                disabled={busy || (changes && remaining === 0)}
                 onClick={() => (changes ? onSend(feedback) : onApprove())}
                 className={`${btn.base} ${btn.primary} w-full`}
               >
@@ -344,10 +297,13 @@ export function PlanReview({
               <p className="text-xs text-ink-2">
                 {changes
                   ? "Your notes go back to Claude, and a new version comes back for review."
-                  : left
-                    ? `Tick each name as correct to approve (${left} left). Or add a note to send changes.`
-                    : "Approving builds the Premiere XML, the captions and the preview from this exact plan."}
+                  : "Approving settles the edit: the soundbites, the shots and the timing. Next you check the words, the names and spellings, and then the files are built."}
               </p>
+              {changes && handEdits > 0 && (
+                <p className="rounded-xl bg-amber-soft px-3 py-2 text-xs text-amber-ink" data-testid="plan-hand-edits">
+                  You changed {handEdits} caption line{handEdits === 1 ? "" : "s"} by hand in the Words step. A new plan writes its own lines, so {handEdits === 1 ? "that edit" : "those edits"} won&apos;t carry over. Your name spellings will.
+                </p>
+              )}
             </section>
           )}
         </aside>

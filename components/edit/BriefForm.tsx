@@ -350,7 +350,7 @@ export function BriefForm({
           <h2 id="ed-h" className="text-lg font-semibold tracking-tight">
             Editorial
           </h2>
-          <p className="text-sm text-ink-2">Names and spellings are confirmed later, in the plan review.</p>
+          <p className="text-sm text-ink-2">Names and spellings are confirmed later, in the Words step, after you approve the plan.</p>
         </div>
         <DictationField label="Must include" optional value={b.mustInclude} onChange={(v) => set("mustInclude", v)} placeholder="Shots, soundbites or facts that have to be in the reel. Add timecodes if you know them." testId="edit-include" />
         <DictationField label="Must leave out" optional value={b.mustAvoid} onChange={(v) => set("mustAvoid", v)} placeholder="Shots, soundbites or topics to keep out." />

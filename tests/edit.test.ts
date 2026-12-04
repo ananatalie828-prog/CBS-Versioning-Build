@@ -8,7 +8,8 @@ import { normalizePlan } from "@/lib/edit/plan";
 import { MAX_PIECE_SECONDS } from "@/lib/edit/browser/whisper";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
-import type { EnvelopeData, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
+import { buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
@@ -632,5 +633,139 @@ describe("no glitches in the edit", () => {
     const { captions } = buildCaptions([b], cut, new Map([["s1", a2]]), 30000 / 1001);
     expect(captions.some((c) => /\bDr\.?$/.test(c.text))).toBe(false);
     expect(captions.map((c) => c.text).join(" ")).toContain("Dr. Maya");
+  });
+});
+
+describe("the Words step", () => {
+  // Beat 1 is the reporter, beat 2 a soundbite. The transcript heard "pea body" for
+  // Peabody; the plan wrote "Katherine Lee" from the audio, and she spells it Kathryn Leigh.
+  const said1 = "The ferry docked in pea body with captain Katherine Lee.";
+  const said2 = "Katherine says prices rose when Rose Smith left.";
+  const { info, an } = fakeSource("s1", [...line(1, said1), ...line(6, said2)], 12);
+  const sources = new Map([["s1", info]]);
+  const analyses = new Map([["s1", an]]);
+  const shot = { shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 9.5, shot_start: 0, shot_end: 12, label: "Wide", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 };
+  const fps = 30000 / 1001;
+  const name = (n: string, beats: number[], heard_as: string | null = null) => ({ name: n, who: "", source: "Heard in the audio only", beats, heard_as });
+  const planV = (version: number): Plan => ({
+    version,
+    target_s: 30,
+    duration_s: 9,
+    changed: null,
+    feedback: null,
+    why: [],
+    checks: [],
+    beats: [
+      beat(1, "The ferry docked in Peabody with captain Katherine Lee.", 0.9, 4.6, [shot], { audio: { kind: "VO", speaker: "Reporter", text: "The ferry docked in Peabody with captain Katherine Lee.", source: "s1", src_in: 0.9, src_out: 4.6, verified: true } }),
+      beat(2, said2, 5.9, 9.2, [{ ...shot, src_in: 5.9, src_out: 9.2 }]),
+    ],
+    names: [name("Peabody", [1], "pea body"), name("Katherine Lee", [1, 2]), name("Rose Smith", [2])],
+  });
+  /** Freezes the plan all the way down, so anything that writes into it throws. */
+  const frozen = <T,>(o: T): T => {
+    if (o && typeof o === "object") {
+      Object.values(o).forEach(frozen);
+      Object.freeze(o);
+    }
+    return o;
+  };
+  const edit = (plan: Plan): CaptionEdits => {
+    const katherine = plan.names[1];
+    let e = setName(NO_EDITS, katherine, { to: "Kathryn Leigh" });
+    e = setName(e, katherine, { ok: true });
+    e = setName(e, plan.names[0], { ok: true });
+    e = setName(e, plan.names[2], { ok: true });
+    // A grammar fix typed by hand, in the confirmed spelling, as the reviewer sees the line.
+    return setLine(e, plan, 2, "Kathryn says prices rose after Rose Smith left.");
+  };
+
+  it("never moves the cut: caption edits are an overlay on an immutable plan", () => {
+    const plan = frozen(planV(1));
+    const snapshot = structuredClone(plan);
+    const before = buildCut(plan.beats, analyses, sources);
+    const edits = edit(plan);
+    const { captions } = buildEditedCaptions(plan, before, analyses, fps, edits);
+    expect(captions.length).toBeGreaterThan(0);
+    // The plan is exactly as Claude wrote it, and so is the cut made from it.
+    expect(plan).toEqual(snapshot);
+    expect(buildCut(plan.beats, analyses, sources)).toEqual(before);
+  });
+
+  it("one spelling fix reaches every caption that uses the name, and nothing else", () => {
+    const plan = planV(1);
+    const cut = buildCut(plan.beats, analyses, sources);
+    const edits = edit(plan);
+    const lines = captionLines(plan, edits);
+    expect(lines[1]).toBe("The ferry docked in Peabody with captain Kathryn Leigh.");
+    // The first name alone follows too, the hand edit keeps its "after", and the
+    // verb "rose" is left alone while the name Rose Smith is unchanged.
+    expect(lines[2]).toBe("Kathryn says prices rose after Rose Smith left.");
+    const { captions } = buildEditedCaptions(plan, cut, analyses, fps, edits);
+    const all = captions.map((c) => c.text).join(" ");
+    expect(all).toBe(`${lines[1]} ${lines[2]}`);
+    expect(all).not.toMatch(/Katherine|Lee\b/);
+  });
+
+  it("the SRT, the XML titles and the preview read one set of captions", () => {
+    const plan = planV(1);
+    const cut = buildCut(plan.beats, analyses, sources);
+    const edits = edit(plan);
+    const { captions, lines } = buildEditedCaptions(plan, cut, analyses, fps, edits);
+    const srt = toSrt(captions);
+    const xml = buildXml({ name: "Reel", cut, beats: plan.beats, sources: [info], captions, lines });
+    const titles = [...xml.matchAll(/<generatoritem id="caption-\d+">\s*<name>([^<]*)<\/name>/g)].map((m) => m[1]);
+    expect(titles).toEqual(captions.map((c) => c.text));
+    expect(srt.trim().split("\n\n").map((b) => b.split("\n").slice(2).join(" "))).toEqual(captions.map((c) => c.text));
+    // The beat markers quote the confirmed words too, not the plan's.
+    expect(xml).toContain("<comment>Kathryn says prices rose after Rose Smith left.</comment>");
+    expect(xml).not.toContain("Katherine");
+  });
+
+  it("flags words that aren't in the transcript, but not a corrected spelling", () => {
+    const plan = planV(1);
+    const cut = buildCut(plan.beats, analyses, sources);
+    const { unmatched, warnings } = buildEditedCaptions(plan, cut, analyses, fps, edit(plan));
+    // "Kathryn" and "Leigh" were never said that way, which is the point of correcting them.
+    expect(unmatched).toEqual([{ beat: 2, words: ["after"] }]);
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("a hand-edited line follows the name if its spelling changes again", () => {
+    const plan = planV(1);
+    const edits = setName(edit(plan), plan.names[1], { to: "Catherine Leigh" });
+    expect(captionLines(plan, edits)[2]).toBe("Catherine says prices rose after Rose Smith left.");
+    expect(isEdited(plan, edits, 2)).toBe(true);
+    // Retyping a spelling takes its tick off: the tick was for the old one.
+    expect(nameStates(plan, edits)[1].ok).toBe(false);
+    // Typing the plan's own words back is no edit at all.
+    expect(isEdited(plan, setLine(edits, plan, 2, "Catherine says prices rose when Rose Smith left."), 2)).toBe(false);
+  });
+
+  it("a new plan keeps the spellings and ticks, and says which hand edits it couldn't keep", () => {
+    const v1 = planV(1);
+    const edits = edit(v1);
+    // Claude never sees the corrections, so v2 has the same mishearing, keyed the same way.
+    const v2 = planV(2);
+    const carried = forNewPlan(edits, v2, v1);
+    expect(captionLines(v2, carried)[1]).toBe("The ferry docked in Peabody with captain Kathryn Leigh.");
+    expect(captionLines(v2, carried)[2]).toBe("Kathryn says prices rose when Rose Smith left."); // the plan's own line again
+    expect(nameStates(v2, carried).every((s) => s.ok)).toBe(true);
+    expect(handEdits(v2, carried)).toBe(0);
+    expect(carried.dropped).toEqual({ version: 1, lines: [{ n: 2, text: "Kathryn says prices rose after Rose Smith left." }] });
+    // A plan that already uses the confirmed spelling is matched by it.
+    const v3 = { ...planV(3), names: [name("Kathryn Leigh", [1, 2])] };
+    expect(nameStates(v3, forNewPlan(carried, v3, v2))[0].ok).toBe(true);
+  });
+
+  it("a correction never touches a different name that shares a word, and is safe to apply twice", () => {
+    const text = "Mark Twain met Mark Zuckerberg and Smith.";
+    const p: Plan = { ...planV(1), beats: [beat(1, text, 0.9, 3, [shot])], names: [name("Mark Twain", [1]), name("Mark Zuckerberg", [1]), name("Smith", [1])] };
+    let e = setName(NO_EDITS, p.names[0], { to: "Marc Twain" });
+    e = setName(e, p.names[2], { to: "Smith-Jones" });
+    expect(captionLines(p, e)[1]).toBe("Marc Twain met Mark Zuckerberg and Smith-Jones.");
+    // The line as the reviewer sees it, stored and shown again, comes back the same.
+    const again = setLine(e, p, 1, captionLines(p, e)[1]);
+    expect(isEdited(p, again, 1)).toBe(false);
+    expect(captionLines(p, again)[1]).toBe("Marc Twain met Mark Zuckerberg and Smith-Jones.");
   });
 });

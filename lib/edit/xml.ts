@@ -18,6 +18,8 @@ export interface XmlInput {
   beats: PlanBeat[];
   sources: SourceInfo[];
   captions: Caption[];
+  /** The words confirmed in the Words step, by beat number, for the beat markers. Without them the markers quote the plan. */
+  lines?: Record<number, string>;
   /** size is the font size in sequence pixels, the same 64 the preview draws. */
   captionStyle?: { font: string; size: number; bold: boolean; vert: number };
 }
@@ -208,7 +210,7 @@ export function buildXml(input: XmlInput): string {
     const beat = input.beats.find((p) => p.n === b.n);
     x.open("marker");
     x.leaf("name", `${b.n} ${beat?.audio.speaker ?? ""}`.trim());
-    x.leaf("comment", beat?.audio.text ?? "");
+    x.leaf("comment", input.lines?.[b.n] ?? beat?.audio.text ?? "");
     x.leaf("in", f(b.reel_in));
     x.leaf("out", -1);
     x.close("marker");

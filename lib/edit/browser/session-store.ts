@@ -1,7 +1,8 @@
 /**
  * Edit's progress for each project, kept in this browser's IndexedDB so it
  * survives switching projects and reloading: the brief and its footage, what was
- * learned from the footage, every plan version, and the approved delivery.
+ * learned from the footage, every plan version, the caption edits from the Words
+ * step, and the approved delivery.
  *
  * Footage stays on this computer, as before; it's just kept by the browser now
  * instead of only in the open tab. Each file is written once and then referred
@@ -11,6 +12,7 @@
 import type { BriefState, FileRow } from "@/components/edit/BriefForm";
 import type { Cut } from "../cut";
 import type { Caption, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "../types";
+import type { CaptionEdits } from "../words";
 import type { StationTaste } from "../../station-taste";
 
 export type PlanInput = { brief: BriefState["brief"]; station?: StationTaste; sources: SourceInfo[]; words: Record<string, Word[]>; shots: (Shot & { frame?: string; sameAs?: string })[] };
@@ -35,11 +37,14 @@ export interface EditDelivery {
 }
 
 export interface EditSession {
-  stage: "brief" | "review" | "delivery";
+  /** "review" approves the edit (soundbites, shots, timing); "words" approves the captions; "delivery" is the files. */
+  stage: "brief" | "review" | "words" | "delivery";
   brief: BriefState;
   job: Job | null;
   plans: Plan[];
   delivery: EditDelivery | null;
+  /** Spellings and caption lines changed in the Words step, kept apart from the plans. Missing in sessions saved before that step existed. */
+  edits?: CaptionEdits;
 }
 
 /* ---------- Stored shape: files swapped for ids ---------- */
@@ -52,6 +57,7 @@ interface StoredSession {
   job: (Omit<Job, "files"> & { files: [string, FileRef][] }) | null;
   plans: Plan[];
   delivery: EditDelivery | null;
+  edits?: CaptionEdits;
 }
 
 const DB = "msjhub";
@@ -135,6 +141,7 @@ export async function loadEditSession(projectId: string): Promise<EditSession | 
       job: stored.job ? { ...stored.job, files: new Map(stored.job.files.map(([k, r]) => [k, file(r)])) } : null,
       plans: stored.plans,
       delivery: stored.delivery,
+      edits: stored.edits,
     };
     cache.set(projectId, session);
     return session;
@@ -161,6 +168,7 @@ export function saveEditSession(projectId: string, session: EditSession): Promis
       job: session.job ? { ...session.job, files: [...session.job.files].map(([k, f]) => [k, ref(f)]) } : null,
       plans: session.plans,
       delivery: session.delivery,
+      edits: session.edits,
     };
     const d = await db();
     const tx = d.transaction([SESSIONS, FILES], "readwrite");

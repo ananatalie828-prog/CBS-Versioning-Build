@@ -98,6 +98,8 @@ export function splitPhrase(idx: number[], toks: string[], times: number[], gaps
 export interface CaptionResult {
   captions: Caption[];
   warnings: string[];
+  /** Caption words with no match in the transcript, by beat: the same finding as `warnings`, for the Words step to show beside each line. */
+  unmatched: { beat: number; words: string[] }[];
 }
 
 export interface CaptionOptions {
@@ -105,26 +107,36 @@ export interface CaptionOptions {
   corrected?: string[];
   /** "keep" (the default) leaves a card's closing comma or period on it. "strip" takes it off, the station's choice. */
   punctuation?: CaptionPunctuation;
+  /**
+   * The words to show for a beat, by beat number, where they differ from the
+   * plan's: a confirmed spelling, a grammar fix (see words.ts). The beats
+   * themselves are never rewritten, because the cut is located from their text.
+   */
+  lines?: Record<number, string>;
 }
 
 export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string, SourceAnalysis>, fps: number, opts: CaptionOptions = {}): CaptionResult {
   const expected = new Set((opts.corrected ?? []).flatMap((n) => tokens(n).map(norm)));
   const strip = opts.punctuation === "strip";
   const S = CAPTION_STYLE;
-  const cards: { in: number; out: number; text: string }[] = [];
+  const cards: { in: number; out: number; text: string; beat: number }[] = [];
   const warnings: string[] = [];
+  const unmatchedBy: CaptionResult["unmatched"] = [];
   for (const beat of beats) {
     const bc = cut.beats.find((b) => b.n === beat.n);
     const an = analyses.get(beat.audio.source);
     if (!bc || !bc.segs.length) continue;
     const a = bc.segs[0][0];
     const b = bc.segs[bc.segs.length - 1][1];
-    const toks = tokens(beat.audio.text);
+    const toks = tokens(opts.lines?.[beat.n] ?? beat.audio.text);
     if (!toks.length) continue;
     const words = (an?.words ?? []).filter((w) => w.t >= a - 0.15 && w.t < b + 0.1);
     const { times: raw, unmatched } = alignTimes(toks, words);
     const surprising = unmatched.filter((u) => !expected.has(norm(u)));
-    if (surprising.length) warnings.push(`Beat ${beat.n}: no transcript match for ${surprising.map((u) => `"${u}"`).join(", ")} (timing estimated).`);
+    if (surprising.length) {
+      warnings.push(`Beat ${beat.n}: no transcript match for ${surprising.map((u) => `"${u}"`).join(", ")} (timing estimated).`);
+      unmatchedBy.push({ beat: beat.n, words: surprising });
+    }
     const times = raw.map((t) => Math.min(Math.max(t, a), b));
     const env = an ? new Envelope(an.env) : null;
     const thr = env ? env.threshold(a, b) : 0;
@@ -148,7 +160,7 @@ export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string,
         }
         const words = ch.map((k) => toks[k]).join(" ");
         const text = strip && endsPhrase(toks[ch[ch.length - 1]]) ? words.replace(/[,.;:]+$/, "") : words;
-        cards.push({ in: toReel(start) - S.leadFrames / fps, out: toReel(end) + S.holdFrames / fps, text });
+        cards.push({ in: toReel(start) - S.leadFrames / fps, out: toReel(end) + S.holdFrames / fps, text, beat: beat.n });
       }
     }
   }
@@ -187,7 +199,7 @@ export function buildCaptions(beats: PlanBeat[], cut: Cut, analyses: Map<string,
     }
   }
   const snap = (t: number) => Math.round(t * fps) / fps;
-  return { captions: cards.map((c) => ({ in: snap(c.in), out: snap(c.out), text: c.text })), warnings };
+  return { captions: cards.map((c) => ({ in: snap(c.in), out: snap(c.out), text: c.text, beat: c.beat })), warnings, unmatched: unmatchedBy };
 }
 
 const srtTime = (t: number) => {
