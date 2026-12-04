@@ -97,7 +97,7 @@ export function ProjectHome({ view, project, progress, fresh, onRename }: { view
               href="/edit"
               icon={Clapperboard}
               label="Editor"
-              status={edit?.stage === "delivery" ? `Files ready from plan v${edit.version}` : edit?.stage === "review" ? `Plan v${edit.version} waiting for review` : "Cut the aired package into a vertical video"}
+              status={edit?.stage === "delivery" ? `Files ready from plan v${edit.version}` : edit?.stage === "words" ? `Plan v${edit.version}: check the words` : edit?.stage === "review" ? `Plan v${edit.version} waiting for review` : "Cut the aired package into a vertical video"}
             />
             <ToolRow href="/ask" icon={MessageCircleQuestion} label="Ask" status={progress.questions ? `${progress.questions} question${progress.questions === 1 ? "" : "s"} so far` : "\"How do I…\" assistant"} />
           </ul>

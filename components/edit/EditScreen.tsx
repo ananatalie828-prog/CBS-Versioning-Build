@@ -1,7 +1,7 @@
 "use client";
 import { Check, LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildCaptions, toSrt } from "@/lib/edit/captions";
+import { toSrt } from "@/lib/edit/captions";
 import { buildCut } from "@/lib/edit/cut";
 import { checkFileSize, decodeAudio, detectFps, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
 import { recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
@@ -13,6 +13,7 @@ import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } 
 import { cleanFolder, usableFolder } from "@/lib/edit/folder";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
 import { suspectWordChecks } from "@/lib/edit/segments";
+import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
 import { captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
@@ -20,6 +21,8 @@ import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
 import { Delivery } from "./Delivery";
 import { PlanReview } from "./PlanReview";
+import { WordsReview } from "./WordsReview";
+import { useStationTaste } from "../useStationTaste";
 
 const EMPTY: BriefState = {
   brief: { slug: "", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" },
@@ -43,12 +46,15 @@ interface Work {
   pct: number | null;
 }
 
+/** The cut a plan makes. It reads the plan and the footage, and nothing from the Words step. */
+const cutOf = (plan: Plan, job: Job) => buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station, job.input.brief.style));
+
 /**
  * Lays a plan over the real audio: exact times, long pauses and ums taken out.
  * Also warns about lines that quote words the speech model may have invented.
  */
 function finalize(plan: Plan, job: Job): Plan {
-  const cut = buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station, job.input.brief.style));
+  const cut = cutOf(plan, job);
   const beats = plan.beats.map((b) => {
     const bc = cut.beats.find((x) => x.n === b.n);
     return bc ? { ...b, reel_in: bc.reel_in, reel_out: bc.reel_out, trims: bc.trims } : b;
@@ -60,10 +66,15 @@ function finalize(plan: Plan, job: Job): Plan {
 /** The job's sources as the XML should see them: in the folder the brief names now, which the Files step can correct after the plan. */
 const sourcesIn = (job: Job, folder: string): SourceInfo[] => [...job.sources.values()].map((x) => ({ ...x, originalFolder: folder }));
 
+/** Spellings corrected in plan rounds made before the Words step existed: expected not to match the transcript. */
+const earlierSpellingsOf = (plans: Plan[]): string[] => plans.flatMap((p) => (p.feedback ? p.feedback.names.map((n) => n.corrected) : []));
+
 /**
- * Edit: brief, then plan review (as many rounds as needed), then files. The
- * footage is read on this computer; only the transcript and small frames go to
- * the server, and only to draft or revise the plan.
+ * Edit: brief, then plan review (as many rounds as needed), then the words,
+ * then files. The plan review approves the edit; the Words step approves what
+ * the captions say. The footage is read on this computer; only the transcript
+ * and small frames go to the server, and only to draft or revise the plan.
+ * Everything after the plan, the words included, is worked out here.
  */
 export function EditScreen({
   view,
@@ -87,7 +98,7 @@ export function EditScreen({
   /** Called at each step (and as the brief is filled in), so the project can keep it. */
   onSession?: (s: EditSession) => void;
 }) {
-  const [stage, setStage] = useState<"brief" | "working" | "review" | "delivery">(initialSession?.stage ?? "brief");
+  const [stage, setStage] = useState<"brief" | "working" | "review" | "words" | "delivery">(initialSession?.stage ?? "brief");
   // A new Edit starts with the folder the last reel's originals were in: journalists work out of the same few folders.
   const [lastFolder] = useState(() => (initialSession ? "" : (recentFolders()[0] ?? "")));
   const [briefState, setBriefState] = useState<BriefState>(() => initialSession?.brief ?? { ...EMPTY, originalFolder: lastFolder, brief: { ...EMPTY.brief, ...initialBrief }, rows: (initialFiles ?? []).map(newRow) });
@@ -99,12 +110,35 @@ export function EditScreen({
   const [busyText, setBusyText] = useState("");
   const [delivery, setDelivery] = useState<EditDelivery | null>(initialSession?.delivery ?? null);
   const [job, setJob] = useState<Job | null>(initialSession?.job ?? null);
+  // Spellings and caption lines from the Words step: an overlay on the plans, never written into them.
+  const [edits, setEdits] = useState<CaptionEdits>(initialSession?.edits ?? NO_EDITS);
+  const punctuation = captionPunctuationOf(useStationTaste());
 
   const save = useRef(onSession);
   useEffect(() => {
     save.current = onSession;
   });
-  const persist = (s: EditSession) => save.current?.(s);
+  // Typing in the Words step is saved a moment after the last keystroke. Any other save
+  // carries the same edits and is newer, so it replaces one still waiting.
+  const wordsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingWords = useRef<EditSession | null>(null);
+  const flushWords = () => {
+    if (wordsTimer.current) clearTimeout(wordsTimer.current);
+    wordsTimer.current = null;
+    const w = pendingWords.current;
+    pendingWords.current = null;
+    if (w) save.current?.(w);
+  };
+  const persist = (s: EditSession) => {
+    pendingWords.current = null;
+    flushWords();
+    save.current?.(s);
+  };
+  const persistSoon = (s: EditSession) => {
+    pendingWords.current = s;
+    if (wordsTimer.current) clearTimeout(wordsTimer.current);
+    wordsTimer.current = setTimeout(flushWords, 400);
+  };
 
   /**
    * The cut this project already has. Saving the brief has to carry it along
@@ -113,10 +147,10 @@ export function EditScreen({
    * should go. Kept in a ref because the save on leaving the page runs from an
    * effect cleanup, which would otherwise see the first render's values.
    */
-  const cut = useRef<{ job: Job | null; plans: Plan[]; delivery: EditDelivery | null }>({ job: null, plans: [], delivery: null });
+  const cut = useRef<{ job: Job | null; plans: Plan[]; delivery: EditDelivery | null; edits: CaptionEdits }>({ job: null, plans: [], delivery: null, edits: NO_EDITS });
   useEffect(() => {
-    cut.current = { job, plans, delivery };
-  }, [job, plans, delivery]);
+    cut.current = { job, plans, delivery, edits };
+  }, [job, plans, delivery, edits]);
 
   // The brief is saved as it's typed, a moment after the last change (or straight away on leaving the page).
   const briefTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,8 +167,14 @@ export function EditScreen({
     if (briefTimer.current) clearTimeout(briefTimer.current);
     briefTimer.current = setTimeout(flushBrief, 400);
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => flushBrief, []);
+  useEffect(
+    () => () => {
+      flushBrief();
+      flushWords();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   // Start fetching the speech model while the brief is filled in, so it's ready
   // (or nearly) by the time the footage needs it. Skipped on data-saver connections.
@@ -281,14 +321,17 @@ export function EditScreen({
       setRemaining(r.data.remaining);
       setWork({ step: "check", detail: "", pct: null });
       const first = [finalize(r.data.plan, next)];
+      // Confirmed spellings apply to the new plan; lines edited by hand belonged to the old one.
+      const kept = forNewPlan(edits, first[0], plans.at(-1));
       setJob(next);
       setPlans(first);
+      setEdits(kept);
       // A new plan is where the old cut goes, now that there is one to put in its place.
       // The files belonged to the plan that was just replaced, so the Files step has
       // nothing to show until this plan is approved.
       setDelivery(null);
       setStage("review");
-      persist({ stage: "review", brief: s, job: next, plans: first, delivery: null });
+      persist({ stage: "review", brief: s, job: next, plans: first, delivery: null, edits: kept });
     } catch (err) {
       console.error(err);
       setError(err instanceof MediaError ? err.message : err instanceof Error && err.message ? err.message : "Something went wrong. Try again.");
@@ -308,9 +351,16 @@ export function EditScreen({
     setBusyText("");
     if (!r.ok) return setError(errorMessage(r));
     setRemaining(r.data.remaining);
-    const all = [...plans, finalize(r.data.plan, job)];
+    const next = finalize(r.data.plan, job);
+    const all = [...plans, next];
+    // The spellings confirmed so far apply to the new plan too. Lines edited by hand don't:
+    // the new plan has its own lines. They are set aside for the Words step to show.
+    const kept = forNewPlan(edits, next, plans.at(-1));
     setPlans(all);
-    persist({ stage: "review", brief: briefState, job, plans: all, delivery: null });
+    setEdits(kept);
+    // The files were built from the plan this one replaces.
+    setDelivery(null);
+    persist({ stage: "review", brief: briefState, job, plans: all, delivery: null, edits: kept });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -321,24 +371,37 @@ export function EditScreen({
     const beats = last.beats.map((b) => (b.n !== beatN ? b : { ...b, video: b.video.map((s, i) => (i === shotIndex ? { ...s, fit, cx_end: fit === "fit" ? null : s.cx_end } : s)) }));
     const all = [...plans.slice(0, -1), { ...last, beats }];
     setPlans(all);
-    persist({ stage: "review", brief: briefState, job, plans: all, delivery: null });
+    setDelivery(null); // files built before the framing changed are no longer this plan's
+    persist({ stage: "review", brief: briefState, job, plans: all, delivery: null, edits });
   }
 
-  function approve() {
+  /**
+   * A change in the Words step: a spelling, a tick, a caption line. It is an
+   * overlay on the plan, so nothing is sent anywhere and the cut can't move.
+   * Files built from the old words are cleared, so the Files step never shows
+   * captions that differ from what is confirmed here.
+   */
+  function changeEdits(next: CaptionEdits) {
+    setEdits(next);
+    setDelivery(null);
+    persistSoon({ stage: "words", brief: briefState, job, plans, delivery: null, edits: next });
+  }
+
+  /** Builds the files from the approved plan and the confirmed words. All of it is worked out on this computer. */
+  function build() {
     const c = job;
     if (!c) return;
     const plan = plans[plans.length - 1];
-    const cut = buildCut(plan.beats, c.analyses, c.sources, paceOf(c.input.station, c.input.brief.style));
+    const cut = cutOf(plan, c);
     const sources = sourcesIn(c, briefState.originalFolder);
     const { fps } = sequenceRate(sources);
-    const corrected = [...plan.names.filter((n) => n.heard_as).map((n) => n.name), ...plans.flatMap((p) => p.feedback?.names.map((n) => n.corrected) ?? [])];
-    // The station's caption style as it stands now, not as it was when the plan was drafted: changing it shouldn't cost a new plan.
-    const { captions, warnings } = buildCaptions(plan.beats, cut, c.analyses, fps, { corrected, punctuation: captionPunctuationOf(loadTaste()) });
-    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions });
+    // One set of captions, made once, for the SRT, the XML's titles and the preview alike.
+    const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
+    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines });
     const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) };
     setDelivery(d);
     setStage("delivery");
-    persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d });
+    persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d, edits });
     window.scrollTo({ top: 0 });
   }
 
@@ -354,12 +417,12 @@ export function EditScreen({
     if (!c || !delivery || !plan) return;
     const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
     const brief = { ...briefState, originalFolder: folder };
-    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions });
+    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits) });
     const d: EditDelivery = { ...delivery, xml };
     setBriefState(brief);
     setDelivery(d);
     rememberFolder(usableFolder(folder));
-    persist({ stage: "delivery", brief, job: c, plans, delivery: d });
+    persist({ stage: "delivery", brief, job: c, plans, delivery: d, edits });
   }
 
   /**
@@ -371,7 +434,7 @@ export function EditScreen({
   function goTo(to: EditSession["stage"]) {
     setError(null);
     setStage(to);
-    persist({ stage: to, brief: briefState, job, plans, delivery });
+    persist({ stage: to, brief: briefState, job, plans, delivery, edits });
     window.scrollTo({ top: 0 });
   }
 
@@ -381,9 +444,10 @@ export function EditScreen({
     setJob(null);
     setPlans([]);
     setDelivery(null);
+    setEdits(NO_EDITS);
     setError(null);
     setStage("brief");
-    persist({ stage: "brief", brief: briefState, job: null, plans: [], delivery: null });
+    persist({ stage: "brief", brief: briefState, job: null, plans: [], delivery: null, edits: NO_EDITS });
     window.scrollTo({ top: 0 });
   }
 
@@ -391,6 +455,10 @@ export function EditScreen({
     <PageHeader eyebrow="Versioning skill" title="Edit" subtitle="Add the package or clips. Review a plan of soundbites, shots and timings, then get a Premiere timeline, captions and a preview. The footage never leaves this computer." />
   );
   const sourceList = useMemo(() => (job ? [...job.sources.values()] : []), [job]);
+  const latest = plans.at(-1);
+  // The Words step shows the real cards, so it needs the real cut. It depends on the plan and the footage only.
+  const wordsCut = useMemo(() => (stage === "words" && job && latest ? cutOf(latest, job) : null), [stage, job, latest]);
+  const earlierSpellings = useMemo(() => earlierSpellingsOf(plans), [plans]);
 
   if (!view.enabled) {
     return (
@@ -404,7 +472,7 @@ export function EditScreen({
   }
 
   return (
-    <div className="flex flex-col gap-6" {...(stage === "review" || stage === "delivery" ? { "data-wide": true } : {})}>
+    <div className="flex flex-col gap-6" {...(stage === "review" || stage === "words" || stage === "delivery" ? { "data-wide": true } : {})}>
       {header}
       <div className="flex flex-wrap items-center justify-between gap-2">
       <ol className="flex flex-wrap gap-2 text-sm" aria-label="Steps">
@@ -412,17 +480,20 @@ export function EditScreen({
           [
             ["brief", "Brief"],
             ["review", "Plan review"],
+            ["words", "Words"],
             ["delivery", "Files"],
           ] as const
         ).map(([k, label], i) => {
-          const order = { brief: 0, working: 0, review: 1, delivery: 2 }[stage];
+          const order = { brief: 0, working: 0, review: 1, words: 2, delivery: 3 }[stage];
           const done = i < order;
           const current = i === order;
           // A step already reached can be clicked back to, so the plan and its notes stay
           // readable after the files are made. The brief deliberately isn't one of them:
           // planning again from there clears the plans, which belongs behind the warning
           // on "Start a new cut" rather than a quiet click up here.
-          const canGo = !current && stage !== "working" && !busy && (k === "review" ? plans.length > 0 && Boolean(job) : k === "delivery" ? Boolean(delivery) : false);
+          // The words can be reopened once files exist: they were confirmed for this plan. Before that,
+          // the way to them is approving the plan.
+          const canGo = !current && stage !== "working" && !busy && (k === "review" ? plans.length > 0 && Boolean(job) : k === "words" ? Boolean(delivery) && Boolean(job) && plans.length > 0 : k === "delivery" ? Boolean(delivery) : false);
           const look = `inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold ${current ? "bg-blue-soft text-blue-ink" : done ? "text-green" : "text-ink-3"}`;
           const face = (
             <>
@@ -433,7 +504,7 @@ export function EditScreen({
           return (
             <li key={k} aria-current={current ? "step" : undefined}>
               {canGo ? (
-                <button type="button" onClick={() => goTo(k)} data-testid={`edit-step-${k}`} title={k === "review" ? "Back to the plan and your notes" : "Back to the files"} className={`${look} transition-colors duration-200 hover:bg-surface-2`}>
+                <button type="button" onClick={() => goTo(k)} data-testid={`edit-step-${k}`} title={k === "review" ? "Back to the plan and your notes" : k === "words" ? "Back to the captions and spellings" : "Back to the files"} className={`${look} transition-colors duration-200 hover:bg-surface-2`}>
                   {face}
                 </button>
               ) : (
@@ -443,7 +514,7 @@ export function EditScreen({
           );
         })}
       </ol>
-        {(stage === "review" || stage === "delivery") && (
+        {(stage === "review" || stage === "words" || stage === "delivery") && (
           <button type="button" onClick={startOver} disabled={busy} data-testid="edit-start-over" className={`${btn.base} ${btn.ghost} min-h-9 text-sm`}>
             <RotateCcw aria-hidden size={14} />
             Start a new cut
@@ -485,7 +556,13 @@ export function EditScreen({
         </section>
       )}
 
-      {stage === "review" && job && <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={approve} remaining={remaining} onSetFit={setFit} />}
+      {stage === "review" && job && (
+        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} handEdits={latest ? handEdits(latest, edits) : 0} />
+      )}
+
+      {stage === "words" && job && latest && wordsCut && (
+        <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} />
+      )}
 
       {stage === "delivery" && delivery && job && (
         <Delivery

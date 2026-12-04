@@ -171,6 +171,8 @@ export interface Caption {
   in: number; // reel seconds
   out: number;
   text: string;
+  /** The beat whose words these are. Missing in captions saved before the Words step existed. */
+  beat?: number;
 }
 
 export const SEQUENCE = { width: 1080, height: 1920 } as const;

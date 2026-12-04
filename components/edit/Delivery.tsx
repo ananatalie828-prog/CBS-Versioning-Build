@@ -26,7 +26,7 @@ function download(name: string, data: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-const CHECKS = ["Listened all the way through with headphones", "Names and spellings match what was confirmed in the plan", "Template styling applied in Premiere: captions, plate, headline", "Watched the final export on a phone"];
+const CHECKS = ["Listened all the way through with headphones", "Names and spellings match what was confirmed in the Words step", "Template styling applied in Premiere: captions, plate, headline", "Watched the final export on a phone"];
 
 export function Delivery({
   slug,
@@ -171,7 +171,7 @@ export function Delivery({
             <h3 id="caps-h" className="text-lg font-semibold tracking-tight">
               Captions
             </h3>
-            <p className="text-sm text-ink-2">The words come from the approved plan. Only the timing comes from the audio.</p>
+            <p className="text-sm text-ink-2">These are the words you confirmed in the Words step, the same in the SRT, the preview and the XML. Only the timing comes from the audio.</p>
             <div className="max-h-80 overflow-auto rounded-2xl bg-surface">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-surface-2 text-left text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase">

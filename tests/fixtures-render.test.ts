@@ -226,17 +226,27 @@ describe("fixture states render", () => {
     expect(cleared).not.toContain('data-testid="edit-step-delivery"');
   });
 
-  it("Edit marks names and spellings as required, since approval is blocked until they're ticked", () => {
+  it("Edit marks names and spellings as required on the Words step, and keeps them off the plan review", () => {
     const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
     const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [{ name: "Weijia Jiang", who: "CBS News senior White House correspondent", source: "the transcript", beats: [1], heard_as: "Wade Jang" }] };
-    const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
-    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "review", brief, job, plans: [plan], delivery: null } as never }));
+    const job = { input: { brief: brief.brief }, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
+    const at = (stage: string) => render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage, brief, job, plans: [plan], delivery: null } as never }));
 
-    expect(html).toContain('data-testid="plan-names"');
-    expect(html).toContain("required before you can approve"); // read out to a screen reader
-    expect(html).toContain("Every one has to be ticked before you can approve.");
-    // The star sits in the heading, not in the optional note boxes below it.
-    expect(html).toMatch(/Names and spellings[\s\S]{0,200}?\*/);
-    expect(html).toContain("(optional)"); // the overall notes box, still clearly not required
+    // Step 2 approves the edit. Spellings are no longer a reason to wait for a new plan.
+    const review = at("review");
+    expect(review).not.toContain('data-testid="plan-names"');
+    expect(review).toContain("Next you check the words");
+
+    // Step 3 approves the words, names first.
+    const words = at("words");
+    expect(words).toContain('data-testid="words-names"');
+    expect(words).toContain("required before you can build the files"); // read out to a screen reader
+    expect(words).toContain("Every one has to be ticked before you can build the files.");
+    expect(words).toMatch(/Names and spellings[\s\S]{0,200}?\*/); // the star sits in the heading
+    expect(words).toMatch(/Transcript heard &quot;(<!-- -->)?Wade Jang/);
+    // Advice, not a block: the free text stays editable.
+    expect(words).toContain('data-testid="words-advice"');
+    expect(words).toContain("go back and revise the plan");
+    expect(words).toMatch(/data-testid="words-build"[^>]*disabled/); // not until the name is ticked
   });
 });
