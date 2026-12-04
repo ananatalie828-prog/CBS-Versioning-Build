@@ -5,6 +5,7 @@ import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
 import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { normalizePlan } from "@/lib/edit/plan";
+import { fileTime, leftOut, LONG_S } from "@/lib/edit/omitted";
 import { MAX_PIECE_SECONDS } from "@/lib/edit/browser/whisper";
 import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
@@ -767,5 +768,69 @@ describe("the Words step", () => {
     const again = setLine(e, p, 1, captionLines(p, e)[1]);
     expect(isEdited(p, again, 1)).toBe(false);
     expect(captionLines(p, again)[1]).toBe("Marc Twain met Mark Zuckerberg and Smith-Jones.");
+  });
+});
+
+describe("what the reel leaves out", () => {
+  // A reporter's open (used), a soundbite the reel cuts off mid-sentence, a stray "Yeah.",
+  // a sentence nobody uses, a soundbite the plan weighed and turned down, and an "Ok."
+  const spoken = [
+    ...line(1, "Good evening, the harbor ferry is back."),
+    ...line(4, "We waited at the dock all night long, and the ferry came in at dawn."),
+    ...line(12, "Yeah."),
+    ...line(14, "The city says a second boat will run by the spring of next year."),
+    ...line(21, "Nobody told us anything, and we had kids with us all night."),
+    ...line(27, "Ok."),
+  ];
+  const { info, an } = fakeSource("s1", spoken, 30);
+  const analyses = new Map([["s1", an]]);
+  const shot = { shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 6.6, shot_start: 0, shot_end: 30, label: "", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 };
+  const alternate = { kind: "SOT" as const, speaker: "Maria", text: "Nobody told us anything, and we had kids with us all night.", source: "s1", src_in: 20.9, src_out: 25.2, why_not: "Says the same as beat 2" };
+  const beats = [
+    beat(1, "Good evening, the harbor ferry is back.", 0.9, 3.4, [shot], { audio: { kind: "VO", speaker: "Reporter", text: "Good evening, the harbor ferry is back.", source: "s1", src_in: 0.9, src_out: 3.4, verified: true } }),
+    beat(2, "We waited at the dock all night long,", 3.9, 6.6, [shot], { alternates: [alternate] }),
+  ];
+  const plan: Plan = { version: 1, target_s: 30, duration_s: 6, changed: null, feedback: null, why: [], checks: [], beats, names: [] };
+
+  it("lists the soundbites no beat uses, with times, and who speaks where the plan says", () => {
+    const cut = buildCut(beats, analyses, new Map([["s1", info]]));
+    const out = leftOut(plan, cut, analyses);
+    expect(out.items.map(({ from, text, speaker, considered, joins }) => ({ from: Math.round(from * 10) / 10, text, speaker, considered, joins }))).toEqual([
+      // The rest of the sentence beat 2 stops in: the same speaker, since it's the same sentence.
+      { from: 6.8, text: "and the ferry came in at dawn.", speaker: "Maria", considered: null, joins: { beat: 2, side: "after" } },
+      // Nothing in the plan says who this is, so no speaker is guessed.
+      { from: 14, text: "The city says a second boat will run by the spring of next year.", speaker: null, considered: null, joins: null },
+      { from: 21, text: "Nobody told us anything, and we had kids with us all night.", speaker: "Maria", considered: "Says the same as beat 2", joins: null },
+    ]);
+    // "Yeah." and "Ok." are counted, not listed.
+    expect(out.scraps).toBe(2);
+    expect(fileTime(out.items[1].from)).toBe("0:14");
+    expect(out.usedS).toBeGreaterThan(0);
+    expect(out.usedS).toBeLessThan(out.spokenS);
+  });
+
+  it("splits a long passage at sentence ends and at a new speaker, and keeps a weighed soundbite whole", () => {
+    // A minute of unbroken speech: two speakers, eight sentences each, a ">>" between them.
+    const sentence = (k: number) => `Sentence number ${k} runs on for a while here.`;
+    const half = (at: number, k0: number) => Array.from({ length: 8 }, (_, k) => line(at + k * 3.5, sentence(k0 + k))).flat();
+    const long = [...half(0, 1), [27.6, ">>"] as [number, string], ...half(28.5, 9)];
+    const { an: a2 } = fakeSource("s1", long, 60);
+    const none: Plan = { ...plan, beats: [] };
+    const items = leftOut(none, { beats: [], audio: [], video: [], duration: 0 }, new Map([["s1", a2]])).items;
+    expect(items.map((o) => o.text).join(" ")).toBe(Array.from({ length: 16 }, (_, k) => sentence(k + 1)).join(" ")); // every word, nothing twice, no ">>"
+    expect(items.length).toBeGreaterThan(2); // each 28-second half is too long to list as one
+    for (const o of items) {
+      expect(o.to - o.from).toBeLessThanOrEqual(LONG_S);
+      expect(o.text).toMatch(/^Sentence[\s\S]*here\.$/); // whole sentences only
+    }
+    expect(items.some((o) => o.text.includes("number 8") && o.text.includes("number 9"))).toBe(false); // the speaker change splits
+
+    // An alternate stays one item even across a pause and under the minimum length.
+    const short = [...line(1, "We stayed."), ...line(4, "All of us.")];
+    const { an: a3 } = fakeSource("s1", short, 8);
+    const weighed: Plan = { ...plan, beats: [{ ...beats[1], audio: { ...beats[1].audio, src_in: 50, src_out: 51 }, alternates: [{ ...alternate, src_in: 0.9, src_out: 5.5 }] }] };
+    const one = leftOut(weighed, { beats: [], audio: [], video: [], duration: 0 }, new Map([["s1", a3]])).items;
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ text: "We stayed. All of us.", considered: "Says the same as beat 2", speaker: "Maria" });
   });
 });

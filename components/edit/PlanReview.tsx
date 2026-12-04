@@ -1,9 +1,11 @@
 "use client";
 import { Check, LoaderCircle, MessageSquarePlus, TriangleAlert, Info } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { LeftOut as LeftOutData } from "@/lib/edit/omitted";
 import type { Feedback, Plan, PlanBeat, ShotFit } from "@/lib/edit/types";
 import { btn, Pill } from "../ui";
 import { DictationBox } from "./DictationField";
+import { askFor, LeftOut } from "./LeftOut";
 
 const fmt = (t: number) => {
   const r = Math.round(t * 10) / 10;
@@ -34,6 +36,8 @@ export function PlanReview({
   remaining,
   onSetFit,
   handEdits = 0,
+  leftOut,
+  files = {},
 }: {
   plans: Plan[];
   thumbs: Record<string, string>;
@@ -47,6 +51,10 @@ export function PlanReview({
   onSetFit?: (beat: number, shot: number, fit: ShotFit) => void;
   /** Caption lines the reviewer changed by hand in the Words step for the current plan. A new plan can't keep them. */
   handEdits?: number;
+  /** The speech each plan version leaves out, by version (lib/edit/omitted.ts). */
+  leftOut?: Map<number, LeftOutData>;
+  /** Each source's file name, by source id. */
+  files?: Record<string, string>;
 }) {
   const [viewing, setViewing] = useState(plans.length - 1);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -68,6 +76,12 @@ export function PlanReview({
   );
   const changes = Boolean(feedback.overall || feedback.beats.length);
   const nShots = p.beats.reduce((a, b) => a + b.video.length, 0);
+  const omitted = leftOut?.get(p.version);
+  /** Adds a left-out soundbite to the overall notes, to ask for it in the next version. */
+  const ask = (o: Parameters<typeof askFor>[0]) => {
+    const line = askFor(o, Object.keys(files).length > 1 ? (files[o.source] ?? null) : null);
+    setNotes((x) => ({ ...x, [key("all")]: [(x[key("all")] ?? "").trim(), line].filter(Boolean).join("\n") }));
+  };
   const max = Math.max(p.target_s, Math.ceil(p.duration_s / 5) * 5);
 
   return (
@@ -128,131 +142,134 @@ export function PlanReview({
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <ol className="flex flex-col overflow-hidden rounded-2xl bg-surface" aria-label="Script">
-          <li className="hidden grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.15fr)] bg-surface-2 text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase sm:grid">
-            <span className="px-4 py-2">Beat</span>
-            <span className="px-4 py-2">Video</span>
-            <span className="px-4 py-2">Audio</span>
-          </li>
-          {p.beats.map((b) => {
-            const k = key(b.n);
-            const note = notes[k] ?? "";
-            return (
-              <li key={b.n} className="grid border-t border-line first:border-t-0 sm:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.15fr)]" data-testid="plan-beat">
-                <div className="flex items-baseline gap-2 px-4 pt-4 sm:flex-col sm:gap-0 sm:pb-4">
-                  <span className="text-2xl font-bold">{b.n}</span>
-                  <span className="text-xs text-ink-3 tabular-nums">
-                    {fmt(b.reel_in)}
-                    <span className="sm:hidden"> – </span>
-                    <br className="hidden sm:block" />
-                    {fmt(b.reel_out)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-3 border-line px-4 py-4 sm:border-r sm:border-dashed">
-                  {b.video.map((s, i) => (
-                    <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
-                      <div className="flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file */}
-                        {thumbs[s.shot] && <img src={thumbs[s.shot]} alt={s.label} className={s.fit === "fit" ? "w-full object-contain" : "size-full object-cover"} style={s.fit === "fit" ? undefined : { objectPosition: `${Math.round(s.cx * 100)}% 50%` }} />}
-                      </div>
-                      <div className="min-w-0 text-sm">
-                        <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
-                        <p className="font-semibold">{s.label}</p>
-                        <p className="text-xs text-ink-3 tabular-nums">
-                          {fmt(s.src_in)} to {fmt(s.src_out)}
-                          {s.fit === "fit" ? " · whole frame" : ""}
-                          {s.fit !== "fit" && s.zoom > 1.01 ? " · punch-in" : ""}
-                          {s.fit !== "fit" && s.cx_end != null ? " · pan" : ""}
-                        </p>
-                        {s.framing && <p className="text-xs text-ink-2">{s.framing}</p>}
-                        {latest && onSetFit && s.source !== "" && (
-                          <button
-                            type="button"
-                            onClick={() => onSetFit(b.n, i, s.fit === "fit" ? "fill" : "fit")}
-                            className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
-                            data-testid="shot-fit"
-                          >
-                            {s.fit === "fit" ? "Crop to fill" : "Show whole frame"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-col gap-2 px-4 py-4">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                    <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${KIND_STYLE[b.audio.kind]}`} title={KIND_LABEL[b.audio.kind]}>
-                      {b.audio.kind}
+        <div className="flex min-w-0 flex-col gap-3">
+          <ol className="flex flex-col overflow-hidden rounded-2xl bg-surface" aria-label="Script">
+            <li className="hidden grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.15fr)] bg-surface-2 text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase sm:grid">
+              <span className="px-4 py-2">Beat</span>
+              <span className="px-4 py-2">Video</span>
+              <span className="px-4 py-2">Audio</span>
+            </li>
+            {p.beats.map((b) => {
+              const k = key(b.n);
+              const note = notes[k] ?? "";
+              return (
+                <li key={b.n} className="grid border-t border-line first:border-t-0 sm:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.15fr)]" data-testid="plan-beat">
+                  <div className="flex items-baseline gap-2 px-4 pt-4 sm:flex-col sm:gap-0 sm:pb-4">
+                    <span className="text-2xl font-bold">{b.n}</span>
+                    <span className="text-xs text-ink-3 tabular-nums">
+                      {fmt(b.reel_in)}
+                      <span className="sm:hidden"> – </span>
+                      <br className="hidden sm:block" />
+                      {fmt(b.reel_out)}
                     </span>
-                    {b.audio.speaker}
-                  </p>
-                  <p className="text-[1.0625rem] leading-relaxed">{b.audio.text}</p>
-                  <p className="flex flex-wrap items-center gap-3 text-xs text-ink-3 tabular-nums">
-                    <span>
-                      {b.audio.source} {fmt(b.audio.src_in)} to {fmt(b.audio.src_out)}
-                    </span>
-                    {b.audio.verified ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-green">
-                        <Check aria-hidden size={14} /> Matches transcript
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 font-semibold text-amber-ink">
-                        <TriangleAlert aria-hidden size={14} /> Not found in transcript
-                      </span>
-                    )}
-                  </p>
-                  {b.trims.length > 0 && <p className="text-sm text-ink-2">Taken out: {trimSummary(b)}. The cut is hidden with a punch-in or B-roll.</p>}
-                  {b.note && <p className="text-sm text-ink-2">{b.note}</p>}
-                </div>
-                <div className="flex flex-col gap-2 px-4 pb-4 sm:col-span-2 sm:col-start-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {latest && (
-                      <button type="button" aria-expanded={Boolean(open[k])} onClick={() => setOpen((o) => ({ ...o, [k]: !o[k] }))} className={`${btn.base} ${btn.secondary} min-h-9 px-3 text-sm`}>
-                        <MessageSquarePlus aria-hidden size={16} /> {note ? "Edit note" : "Add a note"}
-                      </button>
-                    )}
-                    {b.alternates.length > 0 && (
-                      <button type="button" aria-expanded={Boolean(alts[k])} onClick={() => setAlts((o) => ({ ...o, [k]: !o[k] }))} className={`${btn.base} ${btn.secondary} min-h-9 px-3 text-sm`}>
-                        Other options ({b.alternates.length})
-                      </button>
-                    )}
-                    {note && !open[k] && <span className="rounded-full bg-blue-soft px-2.5 py-0.5 text-xs font-semibold text-blue-ink">Note: {note.length > 60 ? `${note.slice(0, 58)}…` : note}</span>}
                   </div>
-                  {latest && open[k] && <DictationBox id={`note-${k}`} aria-label={`Note on beat ${b.n}`} value={note} onChange={(val) => setNotes((x) => ({ ...x, [k]: val }))} placeholder="What should change in this beat?" />}
-                  {alts[k] && (
-                    <div className="flex flex-col gap-3 rounded-xl bg-bg p-3">
-                      {b.alternates.map((a, i) => (
-                        <div key={i} className="flex flex-col gap-1 border-line text-sm [&+&]:border-t [&+&]:pt-3">
-                          <p className="flex flex-wrap items-center gap-2 font-semibold">
-                            <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${KIND_STYLE[a.kind]}`}>{a.kind}</span>
-                            {a.speaker}
-                            <span className="text-xs font-normal text-ink-3 tabular-nums">
-                              {a.source} {fmt(a.src_in)} to {fmt(a.src_out)}
-                            </span>
+                  <div className="flex flex-col gap-3 border-line px-4 py-4 sm:border-r sm:border-dashed">
+                    {b.video.map((s, i) => (
+                      <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
+                        <div className="flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file */}
+                          {thumbs[s.shot] && <img src={thumbs[s.shot]} alt={s.label} className={s.fit === "fit" ? "w-full object-contain" : "size-full object-cover"} style={s.fit === "fit" ? undefined : { objectPosition: `${Math.round(s.cx * 100)}% 50%` }} />}
+                        </div>
+                        <div className="min-w-0 text-sm">
+                          <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
+                          <p className="font-semibold">{s.label}</p>
+                          <p className="text-xs text-ink-3 tabular-nums">
+                            {fmt(s.src_in)} to {fmt(s.src_out)}
+                            {s.fit === "fit" ? " · whole frame" : ""}
+                            {s.fit !== "fit" && s.zoom > 1.01 ? " · punch-in" : ""}
+                            {s.fit !== "fit" && s.cx_end != null ? " · pan" : ""}
                           </p>
-                          <p>{a.text}</p>
-                          <p className="text-xs text-ink-2">Not used: {a.why_not}</p>
-                          {latest && (
+                          {s.framing && <p className="text-xs text-ink-2">{s.framing}</p>}
+                          {latest && onSetFit && s.source !== "" && (
                             <button
                               type="button"
-                              className={`${btn.base} ${btn.ghost} min-h-9 self-start px-2 text-sm`}
-                              onClick={() => {
-                                setNotes((x) => ({ ...x, [k]: `${x[k] ? `${x[k]}\n` : ""}Use this instead: "${a.text}" (${a.source} ${fmt(a.src_in)})` }));
-                                setOpen((o) => ({ ...o, [k]: true }));
-                              }}
+                              onClick={() => onSetFit(b.n, i, s.fit === "fit" ? "fill" : "fit")}
+                              className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+                              data-testid="shot-fit"
                             >
-                              Ask for this instead
+                              {s.fit === "fit" ? "Crop to fill" : "Show whole frame"}
                             </button>
                           )}
                         </div>
-                      ))}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-col gap-2 px-4 py-4">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${KIND_STYLE[b.audio.kind]}`} title={KIND_LABEL[b.audio.kind]}>
+                        {b.audio.kind}
+                      </span>
+                      {b.audio.speaker}
+                    </p>
+                    <p className="text-[1.0625rem] leading-relaxed">{b.audio.text}</p>
+                    <p className="flex flex-wrap items-center gap-3 text-xs text-ink-3 tabular-nums">
+                      <span>
+                        {b.audio.source} {fmt(b.audio.src_in)} to {fmt(b.audio.src_out)}
+                      </span>
+                      {b.audio.verified ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-green">
+                          <Check aria-hidden size={14} /> Matches transcript
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-ink">
+                          <TriangleAlert aria-hidden size={14} /> Not found in transcript
+                        </span>
+                      )}
+                    </p>
+                    {b.trims.length > 0 && <p className="text-sm text-ink-2">Taken out: {trimSummary(b)}. The cut is hidden with a punch-in or B-roll.</p>}
+                    {b.note && <p className="text-sm text-ink-2">{b.note}</p>}
+                  </div>
+                  <div className="flex flex-col gap-2 px-4 pb-4 sm:col-span-2 sm:col-start-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {latest && (
+                        <button type="button" aria-expanded={Boolean(open[k])} onClick={() => setOpen((o) => ({ ...o, [k]: !o[k] }))} className={`${btn.base} ${btn.secondary} min-h-9 px-3 text-sm`}>
+                          <MessageSquarePlus aria-hidden size={16} /> {note ? "Edit note" : "Add a note"}
+                        </button>
+                      )}
+                      {b.alternates.length > 0 && (
+                        <button type="button" aria-expanded={Boolean(alts[k])} onClick={() => setAlts((o) => ({ ...o, [k]: !o[k] }))} className={`${btn.base} ${btn.secondary} min-h-9 px-3 text-sm`}>
+                          Other options ({b.alternates.length})
+                        </button>
+                      )}
+                      {note && !open[k] && <span className="rounded-full bg-blue-soft px-2.5 py-0.5 text-xs font-semibold text-blue-ink">Note: {note.length > 60 ? `${note.slice(0, 58)}…` : note}</span>}
                     </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                    {latest && open[k] && <DictationBox id={`note-${k}`} aria-label={`Note on beat ${b.n}`} value={note} onChange={(val) => setNotes((x) => ({ ...x, [k]: val }))} placeholder="What should change in this beat?" />}
+                    {alts[k] && (
+                      <div className="flex flex-col gap-3 rounded-xl bg-bg p-3">
+                        {b.alternates.map((a, i) => (
+                          <div key={i} className="flex flex-col gap-1 border-line text-sm [&+&]:border-t [&+&]:pt-3">
+                            <p className="flex flex-wrap items-center gap-2 font-semibold">
+                              <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${KIND_STYLE[a.kind]}`}>{a.kind}</span>
+                              {a.speaker}
+                              <span className="text-xs font-normal text-ink-3 tabular-nums">
+                                {a.source} {fmt(a.src_in)} to {fmt(a.src_out)}
+                              </span>
+                            </p>
+                            <p>{a.text}</p>
+                            <p className="text-xs text-ink-2">Not used: {a.why_not}</p>
+                            {latest && (
+                              <button
+                                type="button"
+                                className={`${btn.base} ${btn.ghost} min-h-9 self-start px-2 text-sm`}
+                                onClick={() => {
+                                  setNotes((x) => ({ ...x, [k]: `${x[k] ? `${x[k]}\n` : ""}Use this instead: "${a.text}" (${a.source} ${fmt(a.src_in)})` }));
+                                  setOpen((o) => ({ ...o, [k]: true }));
+                                }}
+                              >
+                                Ask for this instead
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          {omitted && omitted.spokenS > 0 && <LeftOut key={p.version} data={omitted} files={files} onAsk={latest ? ask : undefined} />}
+        </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-6" aria-label="Review">
           {p.why.length > 0 && (

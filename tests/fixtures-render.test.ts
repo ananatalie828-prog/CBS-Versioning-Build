@@ -249,4 +249,17 @@ describe("fixture states render", () => {
     expect(words).toContain("go back and revise the plan");
     expect(words).toMatch(/data-testid="words-build"[^>]*disabled/); // not until the name is ticked
   });
+
+  it("Edit shows what the plan leaves out under it, closed until opened", () => {
+    const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
+    const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [] };
+    const words = "The city says a second boat will run by the spring of next year.".split(" ").map((w, i) => ({ t: 2 + i * 0.35, w }));
+    const analyses = new Map([["s1", { sourceId: "s1", words, env: { t0: 0.01, step: 0.02, db: [] }, shots: [] }]]);
+    const job = { input: { brief: brief.brief }, analyses, sources: new Map(), files: new Map(), thumbs: {} };
+    const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "review", brief, job, plans: [plan], delivery: null } as never }));
+    expect(html).toContain('data-testid="plan-left-out"');
+    expect(html).not.toMatch(/data-testid="plan-left-out"[^>]*\bopen\b/);
+    expect(html).toContain("1 soundbite from the footage isn&#x27;t in the reel");
+    expect(html).toContain("The city says a second boat will run by the spring of next year.");
+  });
 });
