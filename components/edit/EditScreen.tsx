@@ -12,6 +12,7 @@ import { deviceNote, loadSpeechModel, onModelProgress, speechDevice, transcribeW
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { cleanFolder, usableFolder } from "@/lib/edit/folder";
 import { buildXml, sequenceRate } from "@/lib/edit/xml";
+import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
@@ -65,6 +66,20 @@ function finalize(plan: Plan, job: Job): Plan {
 
 /** The job's sources as the XML should see them: in the folder the brief names now, which the Files step can correct after the plan. */
 const sourcesIn = (job: Job, folder: string): SourceInfo[] => [...job.sources.values()].map((x) => ({ ...x, originalFolder: folder }));
+
+/**
+ * What each plan version leaves out of the footage, by version. It is extra
+ * reading under the plan, so a failure here leaves it out rather than taking
+ * the plan review down with it.
+ */
+function leftOutOf(plans: Plan[], job: Job): Map<number, LeftOut> | undefined {
+  try {
+    return new Map(plans.map((p) => [p.version, leftOut(p, cutOf(p, job), job.analyses)]));
+  } catch (err) {
+    console.error(err);
+    return undefined;
+  }
+}
 
 /** Spellings corrected in plan rounds made before the Words step existed: expected not to match the transcript. */
 const earlierSpellingsOf = (plans: Plan[]): string[] => plans.flatMap((p) => (p.feedback ? p.feedback.names.map((n) => n.corrected) : []));
@@ -459,6 +474,9 @@ export function EditScreen({
   // The Words step shows the real cards, so it needs the real cut. It depends on the plan and the footage only.
   const wordsCut = useMemo(() => (stage === "words" && job && latest ? cutOf(latest, job) : null), [stage, job, latest]);
   const earlierSpellings = useMemo(() => earlierSpellingsOf(plans), [plans]);
+  // What each plan leaves out of the footage, for the plan review. Worked out here, from the transcript and the cut.
+  const omitted = useMemo(() => (stage === "review" && job ? leftOutOf(plans, job) : undefined), [stage, job, plans]);
+  const fileNames = useMemo(() => Object.fromEntries(sourceList.map((x) => [x.id, x.originalName])), [sourceList]);
 
   if (!view.enabled) {
     return (
@@ -557,7 +575,7 @@ export function EditScreen({
       )}
 
       {stage === "review" && job && (
-        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} handEdits={latest ? handEdits(latest, edits) : 0} />
+        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} />
       )}
 
       {stage === "words" && job && latest && wordsCut && (
