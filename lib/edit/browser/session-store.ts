@@ -34,6 +34,8 @@ export interface EditDelivery {
   warnings: string[];
   xml: string;
   srt: string;
+  /** The captions' font, as the XML names it, so the preview draws the same one. Missing in files made before there was a choice: Arial. */
+  font?: string;
 }
 
 export interface EditSession {

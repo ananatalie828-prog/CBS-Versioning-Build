@@ -5,7 +5,7 @@ import { recentFolders } from "@/lib/edit/browser/folders";
 import { detectFps } from "@/lib/edit/browser/media";
 import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
 import type { Brief } from "@/lib/edit/types";
-import { BRIDGE_GAPS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
+import { BRIDGE_GAPS, CAPTION_FONTS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
 import { Radio } from "../StationSetup";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
@@ -384,6 +384,17 @@ export function BriefForm({
             value={pick("credits")}
             onChange={(v) => setStyle("credits", v)}
           />
+          {/* Shown once there is more than one font to pick. */}
+          {CAPTION_FONTS.length > 1 && (
+            <Radio
+              legend="Caption font"
+              hint="Used in the Premiere XML and the preview. It has to be installed on the computer that opens the XML in Premiere."
+              options={CAPTION_FONTS.map((f) => ({ value: f.value, label: f.label, hint: f.hint }))}
+              value={pick("captionFont")}
+              onChange={(v) => setStyle("captionFont", v)}
+              testId="edit-font"
+            />
+          )}
           {styled && (
             <button type="button" onClick={() => set("style", {})} className="self-start text-sm font-semibold text-blue-ink">
               Back to the defaults

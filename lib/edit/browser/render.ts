@@ -35,6 +35,8 @@ export interface RenderInput {
   cut: Cut;
   captions: Caption[];
   fps: number;
+  /** The captions' font, the same one the XML names. Drawn with this computer's copy of it, or Arial if it hasn't one. */
+  font?: string;
 }
 
 const AUDIO_RATE = 48000;
@@ -156,8 +158,11 @@ export async function mixAudio(files: Map<string, File>, cut: Cut): Promise<Audi
   return out.startRendering();
 }
 
+/** A caption font as a canvas font family: the font itself, then Arial where this computer doesn't have it. */
+export const fontStack = (font: string) => (font === "Arial" ? "Arial, Helvetica, sans-serif" : `"${font.replace(/["\\]/g, "")}", Arial, Helvetica, sans-serif`);
+
 /** Draws one frame of the reel: black, the picture with its framing, then the caption. */
-export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number, image: CanvasImageSource | null, clip: VideoClip | null, src: SourceInfo | undefined, progress: number, caption: string | null) {
+export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number, image: CanvasImageSource | null, clip: VideoClip | null, src: SourceInfo | undefined, progress: number, caption: string | null, font = "Arial") {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   if (image && clip && src) {
@@ -171,7 +176,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
   }
   if (caption) {
     const size = Math.round(64 * (W / SEQUENCE.width));
-    ctx.font = `bold ${size}px Arial, Helvetica, sans-serif`;
+    ctx.font = `bold ${size}px ${fontStack(font)}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
@@ -184,7 +189,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
 }
 
 export async function renderPreview(input: RenderInput, onProgress: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
-  const { files, sources, cut, captions, fps } = input;
+  const { files, sources, cut, captions, fps, font } = input;
   let [W, H] = [720, 1280];
   if (!(await canEncodeVideo("avc", { width: W, height: H }))) {
     [W, H] = [540, 960];
@@ -230,7 +235,7 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
       if (f1 <= f0) continue;
       // Any gap before this clip (there shouldn't be one) is filled with black, never skipped.
       for (; frame < f0; frame++) {
-        drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps));
+        drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font);
         await video.add(frame / fps, 1 / fps);
       }
       const times: number[] = [];
@@ -241,7 +246,7 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
       for await (const wc of sink.canvasesAtTimestamps(times)) {
         if (signal?.aborted) throw new RenderError("Stopped.");
         if (wc) last = wc;
-        drawFrame(ctx, W, H, last?.canvas ?? null, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps));
+        drawFrame(ctx, W, H, last?.canvas ?? null, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font);
         await video.add(j / fps, 1 / fps);
         j++;
         frame = j;
@@ -249,7 +254,7 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
       }
     }
     for (; frame < total; frame++) {
-      drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps));
+      drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font);
       await video.add(frame / fps, 1 / fps);
     }
     await audioDone;

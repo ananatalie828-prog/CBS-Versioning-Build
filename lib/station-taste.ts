@@ -93,10 +93,24 @@ export const ReelStyle = z.object({
   natSound: z.enum(["up", "under", "muted"]).optional().catch(undefined),
   stills: z.enum(["push", "static"]).optional().catch(undefined),
   credits: z.boolean().optional().catch(undefined),
+  /** One of CAPTION_FONTS, by name. Anything else draws in the first of them. */
+  captionFont: z.string().max(80).optional().catch(undefined),
 });
 export type ReelStyle = z.infer<typeof ReelStyle>;
 
-export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap: 2, natSound: "under", stills: "push", credits: true };
+export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap: 2, natSound: "under", stills: "push", credits: true, captionFont: "Arial" };
+
+/**
+ * The fonts a reel's captions can be set in. The name is written into the
+ * Premiere XML, so the font has to be installed on the computer that opens it
+ * there, not just in this browser; Premiere puts a font of its own in place of
+ * one it doesn't have. Arial only, until the newsroom says which fonts its
+ * edit bays have: the picker in the brief appears once there is a choice.
+ */
+export const CAPTION_FONTS: readonly { value: string; label: string; hint?: string }[] = [{ value: "Arial", label: "Arial" }];
+
+/** The reel's caption font: its choice when that is on the list, otherwise the first font. */
+export const captionFontOf = (r?: ReelStyle | null): string => (CAPTION_FONTS.find((f) => f.value === r?.captionFont) ?? CAPTION_FONTS[0]).value;
 
 export const isConfirmed = (t: StationTaste | null | undefined): t is StationTaste => Boolean(t && t.confirmedAt && t.confirmedBy.trim() && t.station.trim());
 

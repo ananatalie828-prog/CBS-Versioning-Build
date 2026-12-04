@@ -11,7 +11,9 @@ import { joinWordPieces, speechSegments } from "@/lib/edit/segments";
 import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
-import { buildXml, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
+import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
+import { drawFrame, fontStack } from "@/lib/edit/browser/render";
+import { CAPTION_FONTS, captionFontOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -832,5 +834,35 @@ describe("what the reel leaves out", () => {
     const one = leftOut(weighed, { beats: [], audio: [], video: [], duration: 0 }, new Map([["s1", a3]])).items;
     expect(one).toHaveLength(1);
     expect(one[0]).toMatchObject({ text: "We stayed. All of us.", considered: "Says the same as beat 2", speaker: "Maria" });
+  });
+});
+
+describe("the caption font", () => {
+  const { info, an } = fakeSource("s1", line(1, "We waited at the dock all night"));
+  const beats = [beat(1, "We waited at the dock all night", 0.9, 3.5, [{ shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.5, shot_start: 0, shot_end: 10, label: "", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 }])];
+  const analyses = new Map([["s1", an]]);
+  const cut = buildCut(beats, analyses, new Map([["s1", info]]));
+  const { captions } = buildCaptions(beats, cut, analyses, 30000 / 1001);
+
+  it("names the reel's font in every caption title of the XML", () => {
+    const fonts = (xml: string) => [...xml.matchAll(/<parameterid>fontname<\/parameterid>[\s\S]*?<value>([^<]*)<\/value>/g)].map((m) => m[1]);
+    expect(fonts(buildXml({ name: "Reel", cut, beats, sources: [info], captions }))).toEqual(captions.map(() => "Arial"));
+    expect(fonts(buildXml({ name: "Reel", cut, beats, sources: [info], captions, captionStyle: { ...CAPTION_TITLE, font: "Georgia" } }))).toEqual(captions.map(() => "Georgia"));
+  });
+
+  it("draws the preview's captions in the same font, falling back to Arial", () => {
+    const fonts: string[] = [];
+    const ctx = { fillRect() {}, drawImage() {}, strokeText() {}, fillText() {}, set font(f: string) { fonts.push(f); } } as unknown as CanvasRenderingContext2D;
+    drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited", "Georgia");
+    drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited");
+    expect(fonts).toEqual(['bold 43px "Georgia", Arial, Helvetica, sans-serif', 'bold 43px Arial, Helvetica, sans-serif']); // the default is drawn exactly as before
+    expect(fontStack('Gill "Sans"')).toBe('"Gill Sans", Arial, Helvetica, sans-serif');
+  });
+
+  it("only offers fonts on the list, since the XML is opened on another computer", () => {
+    expect(captionFontOf(undefined)).toBe("Arial");
+    expect(captionFontOf({ captionFont: "Arial" })).toBe("Arial");
+    expect(captionFontOf({ captionFont: "Papyrus" })).toBe(CAPTION_FONTS[0].value); // not on the list
+    expect(ReelStyle.parse({ captionFont: 12 }).captionFont).toBeUndefined();
   });
 });
