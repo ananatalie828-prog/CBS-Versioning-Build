@@ -1,11 +1,12 @@
 "use client";
 import { Download, LoaderCircle, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
+import { cleanFolder, folderProblem, usableFolder } from "@/lib/edit/folder";
 import { RenderError, renderPreview } from "@/lib/edit/browser/render";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
 import { sequenceRate } from "@/lib/edit/xml";
-import { btn, Notice, Pill } from "../ui";
+import { btn, field, Notice, Pill } from "../ui";
 
 const fmt = (t: number) => {
   const r = Math.round(t * 10) / 10;
@@ -38,6 +39,8 @@ export function Delivery({
   srt,
   sources,
   files,
+  folder,
+  onFolder,
 }: {
   slug: string;
   version: number;
@@ -49,6 +52,10 @@ export function Delivery({
   srt: string;
   sources: SourceInfo[];
   files: Map<string, File>;
+  /** The folder with the originals, from the brief. Blank means the XML can't say where the footage is. */
+  folder: string;
+  /** Sets the folder and rebuilds the XML with it. */
+  onFolder?: (folder: string) => void;
 }) {
   const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
@@ -57,6 +64,8 @@ export function Delivery({
   const [ticks, setTicks] = useState<boolean[]>(CHECKS.map(() => false));
   const base = (slug.trim() || "reel").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + `_v${version}`;
   const srcMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
+  const originalNames = useMemo(() => sources.map((s) => s.originalName), [sources]);
+  const linked = usableFolder(folder, originalNames);
 
   // Build the preview frame by frame as soon as the plan is approved.
   useEffect(() => {
@@ -130,7 +139,12 @@ export function Delivery({
               Files
             </h3>
             <ul className="overflow-hidden rounded-2xl bg-surface">
-              <FileRow type="XML" name={`${base}.xml`} desc="The edit as a Premiere timeline, linked to your original footage. Captions as titles on V2, a marker at each beat." onClick={() => download(`${base}.xml`, new Blob([xml], { type: "application/xml" }))} />
+              <FileRow
+                type="XML"
+                name={`${base}.xml`}
+                desc={`The edit as a Premiere timeline, ${linked ? "pointing at your original footage" : "naming your original footage but not where it is"}. Captions as titles on V2, a marker at each beat.`}
+                onClick={() => download(`${base}.xml`, new Blob([xml], { type: "application/xml" }))}
+              />
               <FileRow type="SRT" name={`${base}.srt`} desc={`${captions.length} captions, timed to the audio. Import into Premiere as a caption track.`} onClick={() => download(`${base}.srt`, new Blob([srt], { type: "text/plain" }))} />
               <FileRow
                 type="MP4"
@@ -149,6 +163,7 @@ export function Delivery({
                 </button>
               </Notice>
             )}
+            <OriginalsFolder key={folder} folder={folder} fileNames={originalNames} onFolder={onFolder} />
             {warnings.length > 0 && <Notice tone="amber">Check by ear: {warnings.join(" ")}</Notice>}
           </section>
 
@@ -186,7 +201,7 @@ export function Delivery({
               Put it in Premiere
             </h3>
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
-              <li>File, Import, and choose the XML. Double-click the new sequence to open it. If Premiere asks where the footage is, point it at the originals.</li>
+              <li>File, Import, and choose the XML. Double-click the new sequence to open it. If the footage comes in offline, or Premiere asks where it is, point it at the originals.</li>
               <li>Import the SRT too. Double-click it so it opens in the Source monitor.</li>
               <li>Open the sequence in the Timeline. Drag the picture from the Source monitor onto the timeline, at the very start, above the video tracks. A caption track appears.</li>
               <li>If you use the SRT captions, hide the V2 caption titles (eye icon) so they don&apos;t show twice.</li>
@@ -208,6 +223,65 @@ export function Delivery({
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Where the XML tells Premiere to find the originals, and a way to set it here.
+ * Its own line, apart from the caption warnings: a folder left blank in the brief
+ * used to pass without a word and show up later as offline media in Premiere.
+ */
+function OriginalsFolder({ folder, fileNames, onFolder }: { folder: string; fileNames: string[]; onFolder?: (folder: string) => void }) {
+  const id = useId();
+  const linked = usableFolder(folder, fileNames);
+  const [open, setOpen] = useState(!linked);
+  const [draft, setDraft] = useState(folder);
+  const next = cleanFolder(draft, fileNames);
+  const issue = folderProblem(next);
+  const form = onFolder && (
+    <form
+      className="flex flex-col gap-2 sm:flex-row sm:items-start"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (next && !issue && next !== linked) onFolder(next);
+      }}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <label htmlFor={id} className="sr-only">
+          Folder with the originals
+        </label>
+        <input id={id} className={field} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="/Volumes/News/2026/Harbor Ferry" autoComplete="off" spellCheck={false} data-testid="delivery-folder" />
+        {issue && <p className="text-xs font-semibold">{issue}</p>}
+      </div>
+      <button type="submit" disabled={!next || Boolean(issue) || next === linked} className={`${btn.base} ${btn.secondary} shrink-0 text-sm`} data-testid="delivery-folder-save">
+        Update the XML
+      </button>
+    </form>
+  );
+  if (linked) {
+    return (
+      <div className="flex flex-col gap-2 rounded-xl bg-surface px-3.5 py-2.5 text-sm text-ink-2" data-testid="delivery-folder-set">
+        <p>
+          The XML looks for your originals in <b className="break-all text-ink">{linked}</b>.{" "}
+          {onFolder && !open && (
+            <button type="button" className="font-semibold text-blue-ink underline" onClick={() => setOpen(true)}>
+              Change
+            </button>
+          )}
+        </p>
+        {open && form}
+        {open && <p className="text-xs">Changing it rebuilds the XML only. Download it again afterwards.</p>}
+      </div>
+    );
+  }
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-xl bg-amber-soft px-3.5 py-3 text-sm text-amber-ink" data-testid="delivery-folder-missing">
+      <p>
+        <b>The XML doesn&apos;t say where your original footage is.</b> {folder.trim() ? "The folder in the brief isn't a full path, so it was left out." : "The folder with the originals was left blank in the brief."} The XML names each original but not its location, so in Premiere you would have to link each clip to its original by hand.
+      </p>
+      {form && <p>Add the folder here instead. Only the XML is rebuilt: no new plan, and no AI request. On a Mac, select the original in Finder and press Option-Command-C to copy its path.</p>}
+      {form}
     </div>
   );
 }
