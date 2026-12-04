@@ -38,6 +38,17 @@ export const BRIDGE_GAPS = [
   { value: 0, label: "Never", hint: "Always cut back to the face, however briefly." },
 ] as const;
 
+/**
+ * What happens to the comma or period that ends a caption card. Keeping it is
+ * the default, because that is what this newsroom asked for; taking it off is a
+ * real broadcast convention, so a station that follows it can say so.
+ */
+export const CAPTION_PUNCTUATION = {
+  keep: { label: "Keep it", hint: "Captions read as written: \"his three children.\"" },
+  strip: { label: "Take it off", hint: "A card never ends on a comma or period: \"his three children\". Question marks and exclamation marks stay." },
+} as const;
+export type CaptionPunctuation = keyof typeof CAPTION_PUNCTUATION;
+
 export const NAT_SOUND = { up: "Up full in the gaps", under: "Low under the voice", muted: "Muted" } as const;
 export const STILLS = { push: "Slow push-in", static: "Static" } as const;
 
@@ -63,6 +74,7 @@ export const StationTaste = z.object({
   pace: z.enum(["quick", "standard", "unhurried"]).catch("standard").default("standard"),
   montage: z.enum(["once", "never"]).catch("once").default("once"),
   longHold: z.enum(["once", "never"]).catch("once").default("once"),
+  captionPunctuation: z.enum(["keep", "strip"]).catch("keep").default("keep"),
   offLimits: text(1000),
   onBrand: text(1000),
 });
@@ -87,6 +99,9 @@ export type ReelStyle = z.infer<typeof ReelStyle>;
 export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap: 2, natSound: "under", stills: "push", credits: true };
 
 export const isConfirmed = (t: StationTaste | null | undefined): t is StationTaste => Boolean(t && t.confirmedAt && t.confirmedBy.trim() && t.station.trim());
+
+/** The station's caption punctuation. Like the rest of the profile, it only counts once someone has confirmed it. */
+export const captionPunctuationOf = (t?: StationTaste | null): CaptionPunctuation => (isConfirmed(t) ? t.captionPunctuation : "keep");
 
 /** What the cutter enforces. With no profile, b-roll-finder's defaults. */
 export interface Pace {
@@ -151,6 +166,10 @@ ${confirmed}
 - When in doubt: fewer, real, obvious. One clearly right shot per idea.
 
 Cut timing and look and sound are chosen per reel in the Editor.
+
+## Captions
+
+- **Punctuation at the end of a caption:** ${t.captionPunctuation === "strip" ? "taken off (commas and periods; question marks and exclamation marks stay)" : "kept, as written"}.
 
 ## Guardrails
 

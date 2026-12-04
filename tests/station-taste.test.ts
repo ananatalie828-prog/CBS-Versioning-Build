@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TASTE, isConfirmed, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, tasteMarkdown, tastePromptBlock } from "@/lib/station-taste";
+import { captionPunctuationOf, DEFAULT_TASTE, isConfirmed, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, tasteMarkdown, tastePromptBlock } from "@/lib/station-taste";
 
 const wbz = StationTaste.parse({ station: "WBZ-TV", market: "Boston", confirmedBy: "Sam Lee", role: "Social lead", confirmedAt: "2026-11-27", pace: "quick", offLimits: "No minors' faces." });
 
@@ -40,6 +40,20 @@ describe("station taste", () => {
     expect(paceOf(wbz, { bridgeGap: 0 })).toMatchObject({ cueLead: 0.2, bridgeGap: 0 });
     expect(reelStyleLines({})).toEqual([]);
     expect(reelStyleLines({ cueLead: 0.5 })).toEqual(["Cut timing for this reel: after the phrase (0.5 s after the cue word starts)"]);
+  });
+
+  it("keeps caption punctuation unless a confirmed profile says to take it off", () => {
+    expect(DEFAULT_TASTE.captionPunctuation).toBe("keep");
+    expect(captionPunctuationOf(null)).toBe("keep");
+    expect(captionPunctuationOf(wbz)).toBe("keep");
+    expect(captionPunctuationOf({ ...wbz, captionPunctuation: "strip" })).toBe("strip");
+    // Not the station's choice until someone has confirmed the profile.
+    expect(captionPunctuationOf({ ...wbz, captionPunctuation: "strip", confirmedAt: "" })).toBe("keep");
+    // A profile saved before this setting existed keeps punctuation, and junk falls back to it.
+    expect(parseTaste(JSON.stringify({ station: "KPIX", pace: "quick" }))).toMatchObject({ captionPunctuation: "keep" });
+    expect(parseTaste(JSON.stringify({ station: "KPIX", captionPunctuation: "sometimes" }))).toMatchObject({ captionPunctuation: "keep" });
+    expect(tasteMarkdown(wbz)).toContain("**Punctuation at the end of a caption:** kept, as written.");
+    expect(tasteMarkdown({ ...wbz, captionPunctuation: "strip" })).toContain("**Punctuation at the end of a caption:** taken off");
   });
 
   it("reads back what it saved and shrugs off junk", () => {
