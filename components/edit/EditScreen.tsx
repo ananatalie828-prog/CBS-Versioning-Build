@@ -16,7 +16,7 @@ import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
-import { captionFontOf, captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
+import { captionBold, captionFontOf, captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
@@ -414,7 +414,7 @@ export function EditScreen({
     const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
     // The font goes into the XML's titles and the preview alike, so the preview shows what Premiere will draw.
     const font = captionFontOf(briefState.brief.style);
-    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font } });
+    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) } });
     const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions), font };
     setDelivery(d);
     setStage("delivery");
@@ -434,7 +434,7 @@ export function EditScreen({
     if (!c || !delivery || !plan) return;
     const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
     const brief = { ...briefState, originalFolder: folder };
-    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font } });
+    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font, bold: captionBold(delivery.font ?? CAPTION_TITLE.font) } });
     const d: EditDelivery = { ...delivery, xml };
     setBriefState(brief);
     setDelivery(d);

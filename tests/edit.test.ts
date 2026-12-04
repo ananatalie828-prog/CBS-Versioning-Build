@@ -13,7 +13,7 @@ import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } f
 import { approveAllNames, buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 import { drawFrame, fontStack } from "@/lib/edit/browser/render";
-import { CAPTION_FONTS, captionFontOf, ReelStyle } from "@/lib/station-taste";
+import { CAPTION_FONTS, captionBold, captionFontOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
 function fakeSource(id: string, spoken: [number, string][], duration = 20): { info: SourceInfo; an: SourceAnalysis } {
@@ -877,5 +877,20 @@ describe("the caption font", () => {
     expect(captionFontOf({ captionFont: "Arial" })).toBe("Arial");
     expect(captionFontOf({ captionFont: "Papyrus" })).toBe(CAPTION_FONTS[0].value); // not on the list
     expect(ReelStyle.parse({ captionFont: 12 }).captionFont).toBeUndefined();
+    // Every font on the list can be picked, and the brief only shows the picker when there's a choice.
+    for (const f of CAPTION_FONTS) expect(captionFontOf({ captionFont: f.value })).toBe(f.value);
+    expect(CAPTION_FONTS.length).toBeGreaterThan(1);
+  });
+
+  it("sets a font with no bold face plain, in the preview and the XML alike", () => {
+    expect(captionBold("Arial")).toBe(true);
+    expect(captionBold("Georgia")).toBe(true);
+    expect(captionBold("Impact")).toBe(false);
+    const fonts: string[] = [];
+    const ctx = { fillRect() {}, drawImage() {}, strokeText() {}, fillText() {}, set font(f: string) { fonts.push(f); } } as unknown as CanvasRenderingContext2D;
+    drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited", "Impact");
+    expect(fonts).toEqual(['43px "Impact", Arial, Helvetica, sans-serif']);
+    const style = (xml: string) => [...xml.matchAll(/<parameterid>fontstyle<\/parameterid>[\s\S]*?<value>([^<]*)<\/value>/g)].map((m) => m[1]);
+    expect(style(buildXml({ name: "Reel", cut, beats, sources: [info], captions, captionStyle: { ...CAPTION_TITLE, font: "Impact", bold: captionBold("Impact") } }))).toEqual(captions.map(() => "1"));
   });
 });

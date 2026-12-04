@@ -26,6 +26,7 @@ import {
 import type { Cut, VideoClip } from "../cut";
 import { SEQUENCE, type Caption, type SourceInfo } from "../types";
 import { placement } from "../xml";
+import { captionBold } from "../../station-taste";
 
 export class RenderError extends Error {}
 
@@ -176,7 +177,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
   }
   if (caption) {
     const size = Math.round(64 * (W / SEQUENCE.width));
-    ctx.font = `bold ${size}px ${fontStack(font)}`;
+    ctx.font = `${captionBold(font) ? "bold " : ""}${size}px ${fontStack(font)}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";

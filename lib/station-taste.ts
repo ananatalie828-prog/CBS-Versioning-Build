@@ -104,13 +104,28 @@ export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap
  * The fonts a reel's captions can be set in. The name is written into the
  * Premiere XML, so the font has to be installed on the computer that opens it
  * there, not just in this browser; Premiere puts a font of its own in place of
- * one it doesn't have. Arial only, until the newsroom says which fonts its
- * edit bays have: the picker in the brief appears once there is a choice.
+ * one it doesn't have.
+ *
+ * Every font here ships with both macOS and Windows, so any edit bay has it
+ * without an install. Each was measured against the 26-character card limit
+ * (CAPTION_STYLE.maxChars) at the 64 px caption size: a long real line sets at
+ * about 720 px in Impact, 850 in Arial Bold and Trebuchet MS Bold, and 920 in
+ * Georgia Bold, inside the 1080 px frame. Arial Black and Verdana Bold run past
+ * 1000 px and are left out. Impact has no bold face, so it is set plain
+ * (`bold: false`): asking for Bold would make Premiere and the browser fake one.
  */
-export const CAPTION_FONTS: readonly { value: string; label: string; hint?: string }[] = [{ value: "Arial", label: "Arial" }];
+export const CAPTION_FONTS: readonly { value: string; label: string; hint?: string; bold?: false }[] = [
+  { value: "Arial", label: "Arial", hint: "Clean and plain. The default." },
+  { value: "Trebuchet MS", label: "Trebuchet MS", hint: "Rounder and friendlier." },
+  { value: "Georgia", label: "Georgia", hint: "A serif, closer to print." },
+  { value: "Impact", label: "Impact", hint: "Tall and heavy, the social-video look.", bold: false },
+];
 
 /** The reel's caption font: its choice when that is on the list, otherwise the first font. */
 export const captionFontOf = (r?: ReelStyle | null): string => (CAPTION_FONTS.find((f) => f.value === r?.captionFont) ?? CAPTION_FONTS[0]).value;
+
+/** Whether a caption font is set bold. Only a font with no bold face of its own (Impact) is set plain. */
+export const captionBold = (font: string): boolean => CAPTION_FONTS.find((f) => f.value === font)?.bold !== false;
 
 export const isConfirmed = (t: StationTaste | null | undefined): t is StationTaste => Boolean(t && t.confirmedAt && t.confirmedBy.trim() && t.station.trim());
 
