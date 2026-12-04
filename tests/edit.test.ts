@@ -12,6 +12,7 @@ import { locate, VERIFIED_SCORE } from "@/lib/edit/text";
 import type { EnvelopeData, Plan, PlanBeat, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { approveAllNames, buildEditedCaptions, captionLines, forNewPlan, handEdits, isEdited, nameStates, NO_EDITS, setLine, setName, type CaptionEdits } from "@/lib/edit/words";
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
+import { canReframe, cropImageStyle, cropWindow, reframe } from "@/lib/edit/framing";
 import { drawFrame, fontStack } from "@/lib/edit/browser/render";
 import { CAPTION_FONTS, captionBold, captionFontOf, paceOf, ReelStyle } from "@/lib/station-taste";
 
@@ -949,5 +950,51 @@ describe("the caption font", () => {
     expect(fonts).toEqual(['43px "Impact", Arial, Helvetica, sans-serif']);
     const style = (xml: string) => [...xml.matchAll(/<parameterid>fontstyle<\/parameterid>[\s\S]*?<value>([^<]*)<\/value>/g)].map((m) => m[1]);
     expect(style(buildXml({ name: "Reel", cut, beats, sources: [info], captions, captionStyle: { ...CAPTION_TITLE, font: "Impact", bold: captionBold("Impact") } }))).toEqual(captions.map(() => "1"));
+  });
+});
+
+describe("moving the 9:16 crop by hand", () => {
+  const hd = { width: 1920, height: 1080 };
+
+  it("draws the crop from the same arithmetic as the XML, edges and zoom included", () => {
+    for (const zoom of [1, PUNCH_IN, 1.5])
+      for (const cx of [0, 0.1, 0.3, 0.5, 0.72, 0.95, 1]) {
+        const w = cropWindow(cx, zoom, hd);
+        const scale = fillScale({ ...hd } as SourceInfo, zoom);
+        // horiz() is the XML's Center offset: (0.5 - center) * scale. The box's center must give the same.
+        expect(0.5 - w.center).toBeCloseTo(horiz(cx, scale, { ...hd } as SourceInfo) / (scale / 100), 5);
+      }
+    // A 16:9 frame filled to 9:16 shows about 32% of its width, less when punched in.
+    expect(cropWindow(0.5, 1, hd).width).toBeCloseTo(0.3164, 3);
+    expect(cropWindow(0.5, PUNCH_IN, hd).width).toBeLessThan(cropWindow(0.5, 1, hd).width);
+  });
+
+  it("only offers a move when there is room: a vertical source fills the frame edge to edge", () => {
+    expect(canReframe(cropWindow(0.5, 1, hd))).toBe(true);
+    expect(canReframe(cropWindow(0.5, 1, { width: 1080, height: 1920 }))).toBe(false);
+  });
+
+  it("moves a pan with the crop, keeping its length, and keeps both inside the picture", () => {
+    expect(reframe({ cx: 0.5, cx_end: null, zoom: 1 }, 0.3, hd)).toEqual({ cx: 0.3, cx_end: null });
+    const moved = reframe({ cx: 0.4, cx_end: 0.6, zoom: 1 }, 0.3, hd);
+    expect(moved.cx).toBeCloseTo(0.3, 4);
+    expect(moved.cx_end).toBeCloseTo(0.5, 4);
+    // Pushed to the right edge, both ends stop where the picture ends.
+    const edge = reframe({ cx: 0.4, cx_end: 0.6, zoom: 1 }, 0.99, hd);
+    const half = cropWindow(0.5, 1, hd).width / 2;
+    expect(edge.cx).toBeCloseTo(1 - half, 4);
+    expect(edge.cx_end).toBeCloseTo(1 - half, 4);
+  });
+
+  it("the thumbnail shows exactly the crop: the image's crop center lands on the box's center", () => {
+    for (const cx of [0.2, 0.5, 0.8]) {
+      const w = cropWindow(cx, 1, hd);
+      const st = cropImageStyle(w);
+      const left = parseFloat(st.left) / 100;
+      const width = parseFloat(st.width) / 100;
+      // In box units: the image spans [left, left + width]; the source point at `center` sits at the box's middle.
+      expect(left + w.center * width).toBeCloseTo(0.5, 3);
+      expect(parseFloat(st.height)).toBeCloseTo(100, 3); // filled by height at zoom 1
+    }
   });
 });

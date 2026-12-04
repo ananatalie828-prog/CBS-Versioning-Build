@@ -1,9 +1,11 @@
 "use client";
 import { Check, LoaderCircle, MessageSquarePlus, TriangleAlert, Info } from "lucide-react";
 import { useMemo, useState } from "react";
+import { canReframe, cropImageStyle, cropWindow } from "@/lib/edit/framing";
 import type { LeftOut as LeftOutData } from "@/lib/edit/omitted";
-import type { Feedback, Plan, PlanBeat, ShotFit } from "@/lib/edit/types";
+import type { Feedback, Plan, PlanBeat, PlanShot, ShotFit } from "@/lib/edit/types";
 import { btn, Pill } from "../ui";
+import { CropEditor } from "./CropEditor";
 import { DictationBox } from "./DictationField";
 import { askFor, LeftOut } from "./LeftOut";
 
@@ -35,6 +37,8 @@ export function PlanReview({
   onApprove,
   remaining,
   onSetFit,
+  onSetFrame,
+  sizes = {},
   handEdits = 0,
   leftOut,
   files = {},
@@ -49,6 +53,10 @@ export function PlanReview({
   remaining: number;
   /** Switches one shot between cropped and whole frame, right away and without an AI request. */
   onSetFit?: (beat: number, shot: number, fit: ShotFit) => void;
+  /** Moves one shot's 9:16 crop, right away and without an AI request. */
+  onSetFrame?: (beat: number, shot: number, cx: number, cx_end: number | null) => void;
+  /** Each source's frame size, by source id: the crop is drawn from it. */
+  sizes?: Record<string, { width: number; height: number }>;
   /** Caption lines the reviewer changed by hand in the Words step for the current plan. A new plan can't keep them. */
   handEdits?: number;
   /** The speech each plan version leaves out, by version (lib/edit/omitted.ts). */
@@ -60,6 +68,8 @@ export function PlanReview({
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [alts, setAlts] = useState<Record<string, boolean>>({});
+  // The shot whose crop is being moved, as "version:beat:shot".
+  const [cropping, setCropping] = useState<string | null>(null);
   const v = Math.min(viewing, plans.length - 1);
   const p = plans[v];
   const latest = v === plans.length - 1;
@@ -164,35 +174,54 @@ export function PlanReview({
                     </span>
                   </div>
                   <div className="flex flex-col gap-3 border-line px-4 py-4 sm:border-r sm:border-dashed">
-                    {b.video.map((s, i) => (
-                      <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
-                        <div className="flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file */}
-                          {thumbs[s.shot] && <img src={thumbs[s.shot]} alt={s.label} className={s.fit === "fit" ? "w-full object-contain" : "size-full object-cover"} style={s.fit === "fit" ? undefined : { objectPosition: `${Math.round(s.cx * 100)}% 50%` }} />}
-                        </div>
-                        <div className="min-w-0 text-sm">
-                          <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
-                          <p className="font-semibold">{s.label}</p>
-                          <p className="text-xs text-ink-3 tabular-nums">
-                            {fmt(s.src_in)} to {fmt(s.src_out)}
-                            {s.fit === "fit" ? " · whole frame" : ""}
-                            {s.fit !== "fit" && s.zoom > 1.01 ? " · punch-in" : ""}
-                            {s.fit !== "fit" && s.cx_end != null ? " · pan" : ""}
-                          </p>
-                          {s.framing && <p className="text-xs text-ink-2">{s.framing}</p>}
-                          {latest && onSetFit && s.source !== "" && (
-                            <button
-                              type="button"
-                              onClick={() => onSetFit(b.n, i, s.fit === "fit" ? "fill" : "fit")}
-                              className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
-                              data-testid="shot-fit"
-                            >
-                              {s.fit === "fit" ? "Crop to fill" : "Show whole frame"}
-                            </button>
+                    {b.video.map((s, i) => {
+                      const size = sizes[s.source];
+                      const reframable = Boolean(latest && onSetFrame && s.fit !== "fit" && thumbs[s.shot] && size && canReframe(cropWindow(s.cx, s.zoom, size)));
+                      const ck = `${p.version}:${b.n}:${i}`;
+                      return (
+                        <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
+                          <div className="relative flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
+                            <ShotThumb src={thumbs[s.shot]} shot={s} size={size} />
+                          </div>
+                          <div className="min-w-0 text-sm">
+                            <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
+                            <p className="font-semibold">{s.label}</p>
+                            <p className="text-xs text-ink-3 tabular-nums">
+                              {fmt(s.src_in)} to {fmt(s.src_out)}
+                              {s.fit === "fit" ? " · whole frame" : ""}
+                              {s.fit !== "fit" && s.zoom > 1.01 ? " · punch-in" : ""}
+                              {s.fit !== "fit" && s.cx_end != null ? " · pan" : ""}
+                            </p>
+                            {s.framing && <p className="text-xs text-ink-2">{s.framing}</p>}
+                            {latest && onSetFit && s.source !== "" && (
+                              <button
+                                type="button"
+                                onClick={() => onSetFit(b.n, i, s.fit === "fit" ? "fill" : "fit")}
+                                className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+                                data-testid="shot-fit"
+                              >
+                                {s.fit === "fit" ? "Crop to fill" : "Show whole frame"}
+                              </button>
+                            )}
+                            {reframable && cropping !== ck && (
+                              <button
+                                type="button"
+                                onClick={() => setCropping(ck)}
+                                className="mt-1 min-h-8 rounded-full px-2 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+                                data-testid="shot-crop"
+                              >
+                                Move crop
+                              </button>
+                            )}
+                          </div>
+                          {reframable && cropping === ck && (
+                            <div className="col-span-2">
+                              <CropEditor thumb={thumbs[s.shot]} shot={s} size={size!} onFrame={(cx, cx_end) => onSetFrame!(b.n, i, cx, cx_end)} onDone={() => setCropping(null)} />
+                            </div>
                           )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   <div className="flex flex-col gap-2 px-4 py-4">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -327,4 +356,23 @@ export function PlanReview({
       </div>
     </div>
   );
+}
+
+/**
+ * A shot as the vertical video will show it. A cropped shot is drawn from the
+ * same arithmetic as the XML (lib/edit/framing.ts), zoom included. Without the
+ * source's size it falls back to the old CSS position, which is close but not exact.
+ */
+function ShotThumb({ src, shot, size }: { src?: string; shot: PlanShot; size?: { width: number; height: number } }) {
+  if (!src) return null;
+  if (shot.fit === "fit") {
+    // eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file
+    return <img src={src} alt={shot.label} className="w-full object-contain" />;
+  }
+  if (!size) {
+    // eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file
+    return <img src={src} alt={shot.label} className="size-full object-cover" style={{ objectPosition: `${Math.round(shot.cx * 100)}% 50%` }} />;
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- local frame from the journalist's own file
+  return <img src={src} alt={shot.label} className="absolute max-w-none" style={cropImageStyle(cropWindow(shot.cx, shot.zoom, size))} data-testid="shot-thumb" />;
 }

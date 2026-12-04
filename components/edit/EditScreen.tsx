@@ -391,6 +391,21 @@ export function EditScreen({
   }
 
   /**
+   * The 9:16 crop moved by hand: like the fit, a framing choice, so it changes
+   * the current plan directly. A drag can land many times, so it is saved a
+   * moment after the last move.
+   */
+  function setFrame(beatN: number, shotIndex: number, cx: number, cx_end: number | null) {
+    if (!job || !plans.length) return;
+    const last = plans[plans.length - 1];
+    const beats = last.beats.map((b) => (b.n !== beatN ? b : { ...b, video: b.video.map((s, i) => (i === shotIndex ? { ...s, cx, cx_end } : s)) }));
+    const all = [...plans.slice(0, -1), { ...last, beats }];
+    setPlans(all);
+    setDelivery(null); // files built before the framing changed are no longer this plan's
+    persistSoon({ stage: "review", brief: briefState, job, plans: all, delivery: null, edits });
+  }
+
+  /**
    * A change in the Words step: a spelling, a tick, a caption line. It is an
    * overlay on the plan, so nothing is sent anywhere and the cut can't move.
    * Files built from the old words are cleared, so the Files step never shows
@@ -479,6 +494,7 @@ export function EditScreen({
   // What each plan leaves out of the footage, for the plan review. Worked out here, from the transcript and the cut.
   const omitted = useMemo(() => (stage === "review" && job ? leftOutOf(plans, job) : undefined), [stage, job, plans]);
   const fileNames = useMemo(() => Object.fromEntries(sourceList.map((x) => [x.id, x.originalName])), [sourceList]);
+  const sourceSizes = useMemo(() => Object.fromEntries(sourceList.filter((x) => x.hasVideo && x.width > 0 && x.height > 0).map((x) => [x.id, { width: x.width, height: x.height }])), [sourceList]);
 
   if (!view.enabled) {
     return (
@@ -577,7 +593,7 @@ export function EditScreen({
       )}
 
       {stage === "review" && job && (
-        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} />
+        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} onSetFrame={setFrame} sizes={sourceSizes} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} />
       )}
 
       {stage === "words" && job && latest && wordsCut && (
