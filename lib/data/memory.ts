@@ -57,6 +57,8 @@ export interface MemoryState {
   removedWriteIns: (RemovedWriteIn & { date: string })[];
   chatUsage: Map<string, number>;
   lastIngestAt: number;
+  /** The pull in progress, so every read in the same page view waits for it. */
+  ingesting?: Promise<void>;
 }
 
 const INGEST_EVERY_MS = 10 * 60 * 1000;
@@ -174,16 +176,22 @@ export class MemoryRepo implements Repo {
    * pulls the top pages (real ones when configured, otherwise fake) and tags
    * new ones light/serious from their sections. A failed pull keeps the last list.
    */
-  private async maybeIngest() {
-    if (Date.now() - this.s.lastIngestAt < INGEST_EVERY_MS) return;
+  private maybeIngest(): Promise<void> {
+    if (this.s.ingesting) return this.s.ingesting;
+    if (Date.now() - this.s.lastIngestAt < INGEST_EVERY_MS) return Promise.resolve();
     this.s.lastIngestAt = Date.now();
     const service = new MemoryServiceRepo(this.s);
-    try {
-      await service.ingestChartbeat(await activeSource().fetchStories());
-      await service.setAiTones(mapTones(await service.listUntaggedChartbeat(200)));
-    } catch (err) {
-      console.error("chartbeat refresh failed", err);
-    }
+    this.s.ingesting = (async () => {
+      try {
+        await service.ingestChartbeat(await activeSource().fetchStories());
+        await service.setAiTones(mapTones(await service.listUntaggedChartbeat(200)));
+      } catch (err) {
+        console.error("chartbeat refresh failed", err);
+      } finally {
+        this.s.ingesting = undefined;
+      }
+    })();
+    return this.s.ingesting;
   }
 
   async listProfiles() {
