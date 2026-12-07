@@ -28,7 +28,8 @@ describe("fixture states render", () => {
 
   it("opens on the project list: pick a project or start a new one, no sign-in", () => {
     const empty = render(createElement(ProjectList, { rows: [], onOpen: () => {}, onCreate: () => {}, onRemove: () => {} }));
-    expect(empty).toContain("Which project do you want to open?");
+    expect(empty).toContain("MSJ Hub");
+    expect(empty).not.toContain("Which project do you want to open?");
     expect(empty).toContain('data-testid="new-project"');
     expect(empty).toContain("No projects yet");
     expect(empty).not.toMatch(/sign in|log in/i);

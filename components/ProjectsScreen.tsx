@@ -8,6 +8,7 @@ import { Loading } from "./Loading";
 import { useProjects } from "./ProjectProvider";
 import { useStationTaste } from "./useStationTaste";
 import { btn, EmptyState } from "./ui";
+import { LogoMark } from "./Logo";
 
 /** The front door: pick a project, or start a new one. */
 export function ProjectsScreen() {
@@ -67,10 +68,12 @@ export function ProjectList({
 }) {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-8 lg:pt-8" data-testid="projects">
-      <header className="flex flex-col items-center gap-1 text-center">
-        <p className="text-sm font-semibold text-blue">CBS Stations</p>
-        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">MSJ Hub</h1>
-        <p className="text-ink-2 text-pretty">Which project do you want to open? Each project is one story, and everything you make for it is saved here.</p>
+      <header className="flex flex-col items-center gap-3 text-center">
+        <LogoMark size={64} />
+        <div className="flex flex-col items-center gap-1">
+          <h1 className="text-[2.5rem] leading-none font-bold uppercase">MSJ Hub</h1>
+          <p className="text-xs font-bold tracking-[0.14em] text-ink-2 uppercase">CBS News Boston</p>
+        </div>
       </header>
 
       <section aria-labelledby="about-h" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="about-hub">

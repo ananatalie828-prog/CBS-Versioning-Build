@@ -1,22 +1,24 @@
 @import "tailwindcss";
 
 /*
- * MSJ Hub design tokens, taken from the Oct 28 "MSJ Hub" deck: Apple-style
- * neutrals, CBS-blue accent, green for "built into the hub", blue for "links
- * out to a tool CBS already has". Components use these tokens, never raw hex.
+ * MSJ Hub design tokens, in CBS News Boston's look (its YouTube channel and
+ * on-air graphics): the CBS News blue, near-black ink, plain grays, black pill
+ * buttons, Roboto with condensed bold headings. Green still marks "built into
+ * the hub", blue "links out to a tool CBS already has". Components use these
+ * tokens, never raw hex.
  */
 :root {
   --bg: #ffffff;
-  --surface: #f5f5f7;
-  --surface-2: #f0f0f3;
-  --border: #e5e5ea;
-  --border-strong: #d2d2d7;
-  --ink: #1d1d1f;
-  --ink-2: #6e6e73;
-  --ink-3: #86868b;
-  --blue: #0072d5;
-  --blue-ink: #005bb0;
-  --blue-soft: #e8f1fb;
+  --surface: #f2f2f2;
+  --surface-2: #e9e9e9;
+  --border: #e5e5e5;
+  --border-strong: #cfcfcf;
+  --ink: #0f0f0f;
+  --ink-2: #5f5f5f;
+  --ink-3: #717171;
+  --blue: #1a55d6;
+  --blue-ink: #1243b0;
+  --blue-soft: #e9effc;
   --green: #1e7b34;
   --green-soft: #e6f4ea;
   --amber-ink: #8a5a00;
@@ -25,23 +27,23 @@
   --red-soft: #fdecea;
   --score-low: #e0443a;
   --score-high: #1e9a46;
-  --focus: #0072d5;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  --focus: #1a55d6;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px rgb(0 0 0 / 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --surface: #1c1c1e;
-    --surface-2: #2c2c2e;
-    --border: #38383a;
-    --border-strong: #48484a;
-    --ink: #f5f5f7;
-    --ink-2: #a1a1a6;
-    --ink-3: #8e8e93;
-    --blue: #3b9bff;
-    --blue-ink: #6cb4ff;
-    --blue-soft: #0a2a4a;
+    --bg: #0f0f0f;
+    --surface: #1f1f1f;
+    --surface-2: #2a2a2a;
+    --border: #303030;
+    --border-strong: #444444;
+    --ink: #f1f1f1;
+    --ink-2: #aaaaaa;
+    --ink-3: #909090;
+    --blue: #5b8ff5;
+    --blue-ink: #8fb2fa;
+    --blue-soft: #14244a;
     --green: #4cc46b;
     --green-soft: #12301b;
     --amber-ink: #f5c451;
@@ -50,7 +52,7 @@
     --red-soft: #3d1210;
     --score-low: #ff6b5e;
     --score-high: #4cc46b;
-    --focus: #3b9bff;
+    --focus: #5b8ff5;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
   }
 }
@@ -73,7 +75,8 @@
   --color-amber-soft: var(--amber-soft);
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-roboto), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-roboto-condensed), "Arial Narrow", var(--font-roboto), sans-serif;
   --shadow-card: var(--shadow);
 }
 
@@ -92,6 +95,14 @@ body {
 
 /* In the base layer so link utilities (text-blue-ink, underline) can override it. */
 @layer base {
+  /* Headings in the station's condensed bold, like its channel and on-air titles. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.005em;
+  }
   a {
     color: inherit;
     text-decoration: none;
@@ -122,8 +133,8 @@ label:has(input) {
 
 /* Long-form guide pages */
 .prose-hub h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
-.prose-hub h2 { margin-top: 1.25rem; font-size: 1.125rem; font-weight: 600; }
-.prose-hub h3 { margin-top: 1rem; font-weight: 600; }
+.prose-hub h2 { margin-top: 1.25rem; font-size: 1.25rem; font-weight: 700; }
+.prose-hub h3 { margin-top: 1rem; font-size: 1.0625rem; font-weight: 700; }
 .prose-hub p, .prose-hub li { color: var(--ink); }
 .prose-hub ul { list-style: disc; padding-left: 1.25rem; }
 .prose-hub ol { list-style: decimal; padding-left: 1.25rem; }
