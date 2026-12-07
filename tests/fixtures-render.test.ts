@@ -173,6 +173,8 @@ describe("fixture states render", () => {
     // Target length is a slider up to 3 minutes, shown as 30s, 1min30s and so on.
     expect(html).toMatch(/type="range"[^>]*min="15"[^>]*max="180"[^>]*step="5"[^>]*value="30"/);
     expect(html).toMatch(/data-testid="edit-length-value"[^>]*>30s</);
+    const marks = html.slice(html.indexOf('data-testid="edit-length-marks"'), html.indexOf('data-testid="edit-length-fit"'));
+    expect([...marks.matchAll(/>(\d+(?:min)?(?:\d+s)?)</g)].map((m) => m[1])).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]);
     expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);

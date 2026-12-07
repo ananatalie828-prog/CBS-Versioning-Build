@@ -3,7 +3,7 @@ import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
-import { LENGTH_MAX_S, LENGTH_MIN_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
+import { LENGTH_MARKS_S, LENGTH_MAX_S, LENGTH_MIN_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import { PlanRequest } from "@/lib/edit/request";
 import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { normalizePlan } from "@/lib/edit/plan";
@@ -846,6 +846,7 @@ describe("the target length", () => {
 
   it("runs from 15 seconds to 3 minutes, and a plan request takes the whole range", () => {
     expect([LENGTH_MIN_S, LENGTH_MAX_S]).toEqual([15, 180]);
+    expect(LENGTH_MARKS_S.map(lengthLabel)).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]); // marked every 30 seconds
     const lengthS = PlanRequest.shape.brief.shape.lengthS;
     expect(lengthS.safeParse(180).success).toBe(true);
     expect(lengthS.safeParse(120).success).toBe(true);
