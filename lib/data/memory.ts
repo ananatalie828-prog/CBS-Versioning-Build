@@ -5,7 +5,8 @@
 import { DEMO_PEOPLE } from "../fixtures/people";
 import { BEAT_SECTION_MAP, DEFAULT_RANKING, TOOL_LINKS } from "../fixtures/reference";
 import { FIXTURE_STORIES } from "../fixtures/stories";
-import { fixtureSource } from "../sources/fixture";
+import { activeSource, isLiveSource } from "../sources";
+import { mapTones } from "../tone-map";
 import { stationDate } from "../time";
 import type {
   ActionResult,
@@ -82,7 +83,12 @@ export function createMemoryState(now = new Date()): MemoryState {
     lastIngestAt: 0,
   };
 
-  // Fake trending stories, tagged as if the AI tagger had run.
+  // Fake trending stories, tagged as if the AI tagger had run. With real
+  // Chartbeat data configured they're still seeded (the demo assignments point
+  // at them) but dated outside the feed's window, and the first visit pulls
+  // the real list straight away.
+  const live = isLiveSource();
+  const fixtureCapturedAt = live ? new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString() : now.toISOString();
   const ids: string[] = [];
   for (const s of FIXTURE_STORIES) {
     const id = seedId();
@@ -94,12 +100,12 @@ export function createMemoryState(now = new Date()): MemoryState {
       title: s.title,
       sections: s.sections,
       concurrents: s.concurrents,
-      capturedAt: now.toISOString(),
+      capturedAt: fixtureCapturedAt,
       tone: s.tone,
       toneSource: "ai",
     });
   }
-  state.lastIngestAt = now.getTime();
+  state.lastIngestAt = live ? 0 : now.getTime();
 
   // The editorial-meeting list starts empty: the social team types it in each
   // morning. Nothing feeds it.
@@ -163,11 +169,21 @@ export class MemoryRepo implements Repo {
   private log(pickupId: string, event: PickupEvent["event"]) {
     this.s.events.push({ pickupId, actorId: this.viewer.id, event, at: nowIso() });
   }
-  /** Simulates the 10-minute Chartbeat cron so the demo feed never goes stale. */
+  /**
+   * Stands in for the Chartbeat cron: every 10 minutes, the next page view
+   * pulls the top pages (real ones when configured, otherwise fake) and tags
+   * new ones light/serious from their sections. A failed pull keeps the last list.
+   */
   private async maybeIngest() {
     if (Date.now() - this.s.lastIngestAt < INGEST_EVERY_MS) return;
     this.s.lastIngestAt = Date.now();
-    await new MemoryServiceRepo(this.s).ingestChartbeat(await fixtureSource().fetchStories());
+    const service = new MemoryServiceRepo(this.s);
+    try {
+      await service.ingestChartbeat(await activeSource().fetchStories());
+      await service.setAiTones(mapTones(await service.listUntaggedChartbeat(200)));
+    } catch (err) {
+      console.error("chartbeat refresh failed", err);
+    }
   }
 
   async listProfiles() {
