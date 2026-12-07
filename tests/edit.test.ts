@@ -3,6 +3,8 @@ import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, capSpans, findTrims, PUNCH_IN, shotSpans, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
+import { LENGTH_MAX_S, LENGTH_MIN_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
+import { PlanRequest } from "@/lib/edit/request";
 import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { normalizePlan } from "@/lib/edit/plan";
 import { fileTime, leftOut, LONG_S } from "@/lib/edit/omitted";
@@ -832,5 +834,28 @@ describe("what the reel leaves out", () => {
     const one = leftOut(weighed, { beats: [], audio: [], video: [], duration: 0 }, new Map([["s1", a3]])).items;
     expect(one).toHaveLength(1);
     expect(one[0]).toMatchObject({ text: "We stayed. All of us.", considered: "Says the same as beat 2", speaker: "Maria" });
+  });
+});
+
+describe("the target length", () => {
+  it("shows lengths as 45s, 1min, 1min30s and 3min", () => {
+    expect([15, 45, 60, 90, 125, 180].map(lengthLabel)).toEqual(["15s", "45s", "1min", "1min30s", "2min5s", "3min"]);
+    // A screen reader gets words, not "1min30s" read out letter by letter.
+    expect([45, 60, 61, 90].map(lengthSpoken)).toEqual(["45 seconds", "1 minute", "1 minute 1 second", "1 minute 30 seconds"]);
+  });
+
+  it("runs from 15 seconds to 3 minutes, and a plan request takes the whole range", () => {
+    expect([LENGTH_MIN_S, LENGTH_MAX_S]).toEqual([15, 180]);
+    const lengthS = PlanRequest.shape.brief.shape.lengthS;
+    expect(lengthS.safeParse(180).success).toBe(true);
+    expect(lengthS.safeParse(120).success).toBe(true);
+    expect(lengthS.safeParse(185).success).toBe(false);
+  });
+
+  it("says which platforms a length suits, and when it's past all of them", () => {
+    expect(lengthFit(30)).toBe("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
+    expect(lengthFit(70)).toBe("Suits Instagram Reels and TikTok.");
+    expect(lengthFit(15)).toBe("Shorter than the short-video platforms suggest (30s or more).");
+    expect(lengthFit(180)).toBe("Longer than the short-video platforms suggest (up to 1min10s).");
   });
 });

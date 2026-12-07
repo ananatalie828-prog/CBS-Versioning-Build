@@ -170,7 +170,10 @@ describe("fixture states render", () => {
     expect(html).toContain("Did the reporter record anything new for this reel?");
     expect(html).toContain("Nothing new");
     expect(html).toContain("On-camera recap");
-    expect(html).toContain("Suitable for Instagram Reels, TikTok and YouTube Shorts");
+    // Target length is a slider up to 3 minutes, shown as 30s, 1min30s and so on.
+    expect(html).toMatch(/type="range"[^>]*min="15"[^>]*max="180"[^>]*step="5"[^>]*value="30"/);
+    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>30s</);
+    expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
     expect(render(createElement(EditScreen, { view: F.editDisabled, onPlan: ok as never, onRevise: ok as never }))).toContain("Edit isn&#x27;t set up yet");
