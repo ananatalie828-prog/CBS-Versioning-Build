@@ -1,5 +1,6 @@
 "use client";
 import { Check, Copy, LoaderCircle, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "./Accountability";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { MAX_DIRECTIONS } from "@/lib/story-input";
@@ -187,6 +188,7 @@ export function WriteScreen({
       )}
 
       {drafts.length > 0 && (
+        <AccountabilityProvider>
         <section aria-labelledby="drafts" className="flex flex-col gap-3" data-testid="write-drafts">
           <div className="flex items-center justify-between gap-2">
             <h2 id="drafts" className="text-lg font-semibold tracking-tight">
@@ -196,10 +198,12 @@ export function WriteScreen({
               <ShieldCheck aria-hidden size={14} /> You approve every version before it posts
             </span>
           </div>
+          <AccountabilityCheck testId="write-accountability" />
           {drafts.map((d) => (
             <DraftCard key={d.platform} draft={d} />
           ))}
         </section>
+        </AccountabilityProvider>
       )}
     </div>
   );
@@ -254,10 +258,13 @@ export function DraftCard({ draft }: { draft: PlatformDraftVM }) {
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  const accountable = useAccountable();
   return (
     <button
       type="button"
       aria-label={label}
+      disabled={!accountable}
+      title={accountable ? undefined : "Tick the box above first"}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -267,7 +274,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
           /* clipboard blocked: the text is still selectable */
         }
       }}
-      className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft"
+      className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
     >
       {copied ? <Check aria-hidden size={14} /> : <Copy aria-hidden size={14} />}
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>

@@ -11,6 +11,7 @@ import { PLATFORM_URL, toolDestination } from "@/lib/destinations";
 import { DestinationLink, LinkedText } from "./LinkedText";
 import { btn, field, Kicker, Notice } from "./ui";
 import { CopyButton } from "./WriteScreen";
+import { AccountabilityCheck, AccountabilityProvider } from "./Accountability";
 
 type Draft = { text: string; checks: string[] };
 type Phase = "idle" | "thinking" | "writing";
@@ -247,6 +248,7 @@ export function PieceScreen({
       </section>
 
       {draft && (
+        <AccountabilityProvider>
         <section aria-labelledby="result" className="flex flex-col gap-3" data-testid="piece-result">
           <div className="flex items-center justify-between gap-2">
             <h2 id="result" className="text-lg font-semibold tracking-tight">
@@ -255,6 +257,7 @@ export function PieceScreen({
             {phase === "writing" ? <span className="text-xs font-semibold text-ink-3">Writing…</span> : <CopyButton text={draft.text} label={`Copy ${piece.label.toLowerCase()}`} />}
           </div>
           <p className="rounded-2xl bg-surface p-4 whitespace-pre-wrap">{draft.text}</p>
+          {phase !== "writing" && <AccountabilityCheck testId="piece-accountability" />}
           {phase !== "writing" && draft.checks.length > 0 && (
             <div className="flex gap-2 rounded-xl bg-amber-soft px-3 py-2.5 text-sm text-amber-ink">
               <TriangleAlert aria-hidden size={16} className="mt-0.5 shrink-0" />
@@ -267,6 +270,7 @@ export function PieceScreen({
           )}
           <p className="text-xs text-ink-3">A draft. Check every name, number and quote against your script.{remaining !== null ? ` ${remaining} AI requests left today.` : ""}</p>
         </section>
+        </AccountabilityProvider>
       )}
     </div>
   );
