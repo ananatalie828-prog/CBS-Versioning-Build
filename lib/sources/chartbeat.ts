@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { IncomingStory } from "../types";
 import { normalizeUrl } from "../url";
+
+/** "Headline - CBS Boston" → "Headline". */
+const stripSite = (t: string) => t.replace(/\s+[-|–]\s+CBS\b[\w .]*$/, "");
 import type { StorySource } from "./types";
 
 const ENDPOINT = "https://api.chartbeat.com/live/toppages/v3/";
@@ -49,7 +52,7 @@ export function parseTopPages(json: unknown, host: string): IncomingStory[] {
     if (!url || !title.trim()) continue;
     out.push({
       url,
-      title: title.trim().slice(0, 300),
+      title: stripSite(title.trim()).slice(0, 300),
       sections: lower.filter((s) => !STRUCTURAL.some((re) => re.test(s))),
       concurrents: Math.max(0, Math.round(stats.people)),
     });

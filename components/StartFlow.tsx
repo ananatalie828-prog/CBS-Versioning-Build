@@ -33,7 +33,8 @@ export function StartFlow({ seed }: { seed: StoryInput | null }) {
   const { project } = useOpenProject();
   if (missing) return <NoProject />;
   if (!ready || !story || !project) return <Loading />;
-  return <Flow story={story} projectName={project.name} onChange={update} />;
+  // A Chartbeat pick opens on the first question, so the MSJ reviews what was filled in.
+  return <Flow story={story} projectName={project.name} onChange={update} initialStep={seed ? "story" : undefined} />;
 }
 
 const STEPS = [
@@ -124,7 +125,14 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
         )}
 
         {step === "platform" && (
-          <Question title="What platform is this for?" hint="The short video version. Pick one or more; nothing is picked for you.">
+          <Question
+            title="What platform is this for?"
+            hint={
+              story.source === "chartbeat" && story.platforms.length > 0
+                ? "The short video version. Pre-picked from the station's posting rules for this story; change any."
+                : "The short video version. Pick one or more; nothing is picked for you."
+            }
+          >
             <div role="group" aria-labelledby="q" className="grid gap-3 sm:grid-cols-2">
               {SHORT_VIDEO_PLATFORMS.map((p) => {
                 const on = story.platforms.includes(p.id);
@@ -165,6 +173,15 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
               placeholder={story.material === "package" ? "Paste the script as it aired, including soundbites." : "e.g. Town council votes tonight on the cell tower. Neighbors worried about property values…"}
               className={`${field} py-2`}
             />
+            {story.source === "chartbeat" && story.url && (
+              <p className="rounded-xl bg-blue-soft px-3 py-2 text-sm text-blue-ink" data-testid="prefilled-note">
+                Filled in from the{" "}
+                <a href={story.url} target="_blank" rel="noreferrer" className="underline">
+                  published story
+                </a>
+                . Swap in your aired script, or edit and delete anything that doesn&apos;t match what you reported.
+              </p>
+            )}
             <p className="text-xs text-ink-3">Approved or aired material only. No unaired plans or source names.</p>
 
             <fieldset className="flex flex-col gap-4 rounded-2xl bg-surface p-4" data-testid="editorial">

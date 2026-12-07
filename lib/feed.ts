@@ -1,7 +1,8 @@
 import "server-only";
 import type { Repo } from "./data/repo";
 import { rankRecommendations } from "./ranking";
-import { newStoryInput, topicsFromSections, type StoryInput } from "./story-input";
+import { cleanHeadline, fetchPublishedStory } from "./published-story";
+import { MAX_STORY_SCRIPT, newStoryInput, planFor, SHORT_VIDEO_PLATFORMS, topicsFromSections, type StoryInput } from "./story-input";
 import { CANDIDATE_WINDOW_MS, chartbeatFreshness } from "./time";
 import type { ChartbeatStoryVM, HomeView, RecommendationsState } from "./view-models";
 
@@ -24,10 +25,37 @@ export async function buildHomeView(repo: Repo, now = new Date()): Promise<HomeV
   return { chartbeat, state, updatedAt: latest };
 }
 
-/** A Chartbeat story as a starting point for the versioning questions. */
-export async function chartbeatSeed(repo: Repo, storyId: string): Promise<StoryInput | null> {
+/** Cuts text to the limit at a paragraph (or sentence) break. */
+function fitScript(text: string, max = MAX_STORY_SCRIPT): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const at = Math.max(cut.lastIndexOf("\n\n"), cut.lastIndexOf(". ") + 1);
+  return (at > max / 2 ? cut.slice(0, at) : cut).trim();
+}
+
+/**
+ * A Chartbeat story as a starting point for the versioning questions, filled
+ * in as far as we can, all editable: the headline, tone and topics; the short
+ * video platforms the station's posting rules give for that tone and those
+ * topics; and the published story's text as the material. Chartbeat's own
+ * numbers (readers, referrers) stay out, since the material goes to the AI.
+ */
+export async function chartbeatSeed(repo: Repo, storyId: string, fetchImpl?: typeof fetch): Promise<StoryInput | null> {
   if (!/^[0-9a-f-]{36}$/i.test(storyId)) return null;
   const s = await repo.getStory(storyId);
   if (!s || s.source !== "chartbeat") return null;
-  return newStoryInput({ id: `cb-${s.id}`, source: "chartbeat", chartbeatId: s.id, url: s.url, title: s.title, tone: s.tone, topics: topicsFromSections(s.sections) });
+  const published = await fetchPublishedStory(s.url, fetchImpl);
+  const base = newStoryInput({
+    id: `cb-${s.id}`,
+    source: "chartbeat",
+    chartbeatId: s.id,
+    url: s.url,
+    title: published?.headline || cleanHeadline(s.title),
+    tone: s.tone,
+    topics: topicsFromSections(s.sections),
+    script: published?.body ? fitScript(published.body) : published?.description ?? "",
+  });
+  const short = new Set(SHORT_VIDEO_PLATFORMS.map((p) => p.id));
+  const platforms = [...new Set(planFor(base).accounts.map((a) => a.platform))].filter((p) => short.has(p));
+  return { ...base, platforms };
 }
