@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { heldPackage, heldWords, holdPackage } from "@/lib/edit/browser/handoff";
 import { isDeviceLost } from "@/lib/edit/browser/gpu";
-import { findCuts, frameShots, isSilent, pickFrames, SAME_PICTURE, sharpestChange, shotsFromCuts } from "@/lib/edit/browser/media";
+import { findCuts, frameShots, isSilent, pickFrames, SAME_PICTURE, sharpChanges, sharpestChange, shotsFromCuts } from "@/lib/edit/browser/media";
 import { speechError } from "@/lib/edit/browser/whisper";
 
 const gray = (v: number) => new Uint8Array(48 * 27).fill(v);
@@ -135,6 +135,39 @@ describe("shot changes found to the frame", () => {
   });
   it("hands each straight cut on with the samples either side, for the look frame by frame", () => {
     const samples = [0.125, 0.375, 0.625, 0.875, 1.125].map((t) => ({ t, g: gray(t < 0.5 ? 40 : 160) }));
-    expect(findCuts(samples).filter((c) => c.hard)).toEqual([{ at: 0.5, from: 0.375, to: 0.625, jump: 120, hard: true }]);
+    // Found once: the dissolve test, which spans two samples, doesn't find the same cut again.
+    expect(findCuts(samples)).toEqual([{ at: 0.5, from: 0.375, to: 0.625, jump: 120, hard: true }]);
+  });
+
+  it("finds a shot of a few frames that falls between two samples: two cuts, not one", () => {
+    // Old shot, then 5 frames of another (10.1917-10.325), then the new shot; the samples only saw old and new.
+    const frames = ts.map((t) => ({ t, g: moving(t, t < 10.19 ? 40 : t < 10.32 ? 220 : 130) }));
+    expect(sharpChanges(frames, { from: 10.125, to: 10.375, jump: 90 })).toEqual([10.1917, 10.325]);
+    expect(sharpestChange(frames, { from: 10.125, to: 10.375, jump: 90 })).toBeNull(); // not one cut
+  });
+
+  it("finds both cuts around a shot only one sample long, and marks the smaller one to confirm", () => {
+    const at = [0.125, 0.375, 0.625, 0.875, 1.125, 1.375];
+    // 40, then a shot seen by one sample (200), then 120.
+    const samples = at.map((t, i) => ({ t, g: gray(i < 2 ? 40 : i === 2 ? 200 : 120) }));
+    const cuts = findCuts(samples);
+    expect(cuts.map((c) => [c.at, Boolean(c.unconfirmed)])).toEqual([[0.5, false], [0.75, true]]);
+    // A cutaway and back to the same shot (40, 200, 50) is two cuts as well: the look frame by frame decides.
+    const back = at.map((t, i) => ({ t, g: gray(i < 2 ? 40 : i === 2 ? 200 : 50) }));
+    expect(findCuts(back).map((c) => [c.at, Boolean(c.unconfirmed)])).toEqual([[0.5, false], [0.75, true]]);
+    // A single jump is never doubled.
+    expect(findCuts(at.map((t, i) => ({ t, g: gray(i < 2 ? 40 : 200) })))).toHaveLength(1);
+  });
+
+  it("keeps a short shot as its own shot instead of folding it into the next", () => {
+    const shots = shotsFromCuts(
+      [
+        { at: 4.2583, from: 4.125, to: 4.375, jump: 90, hard: true, exact: true },
+        { at: 4.4583, from: 4.375, to: 4.625, jump: 90, hard: true, exact: true },
+      ],
+      "s1",
+      10,
+    );
+    expect(shots.map((s) => [s.start, s.end])).toEqual([[0, 4.2583], [4.2583, 4.4583], [4.4583, 10]]);
   });
 });
