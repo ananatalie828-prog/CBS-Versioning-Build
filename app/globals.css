@@ -1,34 +1,35 @@
 @import "tailwindcss";
 
 /*
- * MSJ Hub design tokens, in CBS News Boston's look (its YouTube channel and
- * on-air graphics): the CBS News blue, near-black ink, plain grays, black pill
- * buttons, Roboto with condensed bold headings. Green still marks "built into
- * the hub", blue "links out to a tool CBS already has". Components use these
- * tokens, never raw hex.
+ * MSJ Hub design tokens, in the look of cbsnews.com/boston: black ink on
+ * white, gray hairlines, small 4px corners, a serif bold for headlines and a
+ * clean sans for everything else, red only for what's live. CBS's own fonts
+ * are licensed, so Source Serif 4 stands in for TT Norms Pro Serif and
+ * Figtree for Proxima Nova. Green still marks "built into the hub".
+ * Components use these tokens, never raw hex.
  */
 :root {
   --bg: #ffffff;
-  --surface: #f2f2f2;
-  --surface-2: #e9e9e9;
-  --border: #e5e5e5;
-  --border-strong: #cfcfcf;
-  --ink: #0f0f0f;
+  --surface: #f5f5f5;
+  --surface-2: #ebebeb;
+  --border: #e8e8e8;
+  --border-strong: #c8c8c8;
+  --ink: #101010;
   --ink-2: #5f5f5f;
-  --ink-3: #717171;
-  --blue: #1a55d6;
-  --blue-ink: #1243b0;
-  --blue-soft: #e9effc;
+  --ink-3: #707070;
+  --blue: #101010;
+  --blue-ink: #101010;
+  --blue-soft: #f2f2f2;
   --green: #1e7b34;
   --green-soft: #e6f4ea;
   --amber-ink: #8a5a00;
   --amber-soft: #fff1c7;
-  --red: #c4291c;
+  --red: #b60505;
   --red-soft: #fdecea;
   --score-low: #e0443a;
   --score-high: #1e9a46;
-  --focus: #1a55d6;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px rgb(0 0 0 / 0.07);
+  --focus: #101010;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,18 +42,18 @@
     --ink: #f1f1f1;
     --ink-2: #aaaaaa;
     --ink-3: #909090;
-    --blue: #5b8ff5;
-    --blue-ink: #8fb2fa;
-    --blue-soft: #14244a;
+    --blue: #f2f2f2;
+    --blue-ink: #f2f2f2;
+    --blue-soft: #262626;
     --green: #4cc46b;
     --green-soft: #12301b;
     --amber-ink: #f5c451;
     --amber-soft: #3a2c05;
-    --red: #ff6b5e;
+    --red: #ff5a52;
     --red-soft: #3d1210;
     --score-low: #ff6b5e;
     --score-high: #4cc46b;
-    --focus: #5b8ff5;
+    --focus: #f2f2f2;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
   }
 }
@@ -75,8 +76,13 @@
   --color-amber-soft: var(--amber-soft);
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
-  --font-sans: var(--font-roboto), "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font-roboto-condensed), "Arial Narrow", var(--font-roboto), sans-serif;
+  --font-sans: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-serif), Georgia, serif;
+  /* cbsnews.com keeps corners small. */
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+  --radius-3xl: 8px;
   --shadow-card: var(--shadow);
 }
 
@@ -95,13 +101,13 @@ body {
 
 /* In the base layer so link utilities (text-blue-ink, underline) can override it. */
 @layer base {
-  /* Headings in the station's condensed bold, like its channel and on-air titles. */
+  /* Headlines in a serif bold, as on cbsnews.com. */
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
     font-weight: 700;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
   }
   a {
     color: inherit;

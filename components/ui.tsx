@@ -7,7 +7,7 @@ export function PageHeader({ eyebrow, title, subtitle, aside }: { eyebrow?: stri
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           {eyebrow && <p className="text-sm font-semibold text-blue">{eyebrow}</p>}
-          <h1 className="text-[2rem] leading-[1.1] font-bold text-balance sm:text-[2.375rem]">{title}</h1>
+          <h1 className="text-[2rem] leading-[1.15] font-bold text-balance sm:text-[2.25rem]">{title}</h1>
         </div>
         {aside}
       </div>
@@ -53,7 +53,7 @@ export function Kicker({ tone = "neutral", children }: { tone?: "neutral" | "gre
 
 export function Card({ children, className = "", as: As = "div", ...rest }: { children: ReactNode; className?: string; as?: "div" | "article" | "section" | "li" } & Record<string, unknown>) {
   return (
-    <As className={`rounded-2xl bg-surface p-4 ${className}`} {...rest}>
+    <As className={`rounded border border-line bg-bg p-4 ${className}`} {...rest}>
       {children}
     </As>
   );
@@ -78,7 +78,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 }
 
 export const btn = {
-  base: "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50",
+  base: "inline-flex min-h-11 items-center justify-center gap-2 rounded px-4 text-[0.9375rem] font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50",
   primary: "bg-ink text-bg hover:bg-ink/85",
   secondary: "bg-surface-2 text-ink hover:bg-line",
   ghost: "text-blue-ink hover:bg-blue-soft",

@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Roboto, Roboto_Condensed } from "next/font/google";
+import { Figtree, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Suspense } from "react";
 import { AppNav } from "@/components/AppNav";
 import { ProjectBar } from "@/components/ProjectBar";
 import { ProjectProvider } from "@/components/ProjectProvider";
 
-const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700"], variable: "--font-roboto", display: "swap" });
-const robotoCondensed = Roboto_Condensed({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-roboto-condensed", display: "swap" });
+const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-figtree", display: "swap" });
+const serif = Source_Serif_4({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-serif", display: "swap" });
 
 export const metadata: Metadata = {
   title: "MSJ Hub",
@@ -21,13 +21,13 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f0f0f" },
+    { media: "(prefers-color-scheme: dark)", color: "#101010" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${roboto.variable} ${robotoCondensed.variable}`}>
+    <html lang="en" className={`${figtree.variable} ${serif.variable}`}>
       <body className="min-h-dvh overflow-x-hidden">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-blue focus:px-4 focus:py-2 focus:text-white">
           Skip to content

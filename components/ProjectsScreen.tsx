@@ -71,7 +71,7 @@ export function ProjectList({
       <header className="flex flex-col items-center gap-3 text-center">
         <LogoMark size={64} />
         <div className="flex flex-col items-center gap-1">
-          <h1 className="text-[2.5rem] leading-none font-bold uppercase">MSJ Hub</h1>
+          <h1 className="text-[2.5rem] leading-none font-bold">MSJ Hub</h1>
           <p className="text-xs font-bold tracking-[0.14em] text-ink-2 uppercase">CBS News Boston</p>
         </div>
       </header>
