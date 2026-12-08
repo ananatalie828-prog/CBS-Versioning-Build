@@ -80,7 +80,7 @@ Cut timing: a shot lands on or just after the word it illustrates, never before.
 
 Gaps between cutaways: if two cutaways sit closer than about half a sentence apart, extend the first to the second's start; a flash of the speaker's face under about 2 seconds (or the brief's setting) between them reads as an error. Extend the earlier shot; never start the next one before its word. This never applies to the start of a soundbite, which always shows who is talking.
 
-Long pauses and ums are taken out automatically after you plan. Set keep_pauses to true only when the journalist asks to keep a pause in that beat, or when the pause is the moment (above).
+Long pauses and ums are taken out automatically after you plan, but only in VO beats: a SOT or CAM beat plays exactly as spoken, so pick lines that run tight on their own. Set keep_pauses to true only when the journalist asks to keep a pause in that beat, or when the pause is the moment (above).
 
 Also return:
 - why: 2 to 4 short reasons for the order.

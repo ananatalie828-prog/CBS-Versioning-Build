@@ -272,7 +272,10 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
   for (const beat of beats) {
     const an = analyses.get(beat.audio.source);
     const [a, b] = snapLine(beat, an);
-    const { cuts, trims } = beat.keep_pauses ? { cuts: [], trims: [] } : findTrims(a, b, an);
+    // Pauses and ums come out only under voice-over, where the picture is b-roll and the trim
+    // doesn't show. Over a speaker on camera every trim is a visible jump, so the answer plays
+    // as spoken; the reel is tightened by choosing lines, not by cutting inside them.
+    const { cuts, trims } = beat.keep_pauses || beat.audio.kind !== "VO" ? { cuts: [], trims: [] } : findTrims(a, b, an);
     const segs = subtract(a, b, cuts);
     const D = segs.reduce((acc, [s, e]) => acc + (e - s), 0);
     const label = `${beat.n} ${beat.audio.speaker}`;
