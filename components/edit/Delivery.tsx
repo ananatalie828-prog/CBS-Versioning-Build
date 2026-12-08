@@ -6,6 +6,7 @@ import { cleanFolder, folderProblem, usableFolder } from "@/lib/edit/folder";
 import { RenderError, renderPreview } from "@/lib/edit/browser/render";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
 import { sequenceRate } from "@/lib/edit/xml";
+import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "../Accountability";
 import { btn, field, Notice, Pill } from "../ui";
 
 const fmt = (t: number) => {
@@ -92,6 +93,7 @@ export function Delivery({
   }, [files, srcMap, sources, cut, captions, font, attempt]);
 
   return (
+    <AccountabilityProvider>
     <div className="flex flex-col gap-8" data-wide>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -141,6 +143,7 @@ export function Delivery({
             <h3 id="files-h" className="text-lg font-semibold tracking-tight">
               Files
             </h3>
+            <AccountabilityCheck testId="delivery-accountability" />
             <ul className="overflow-hidden rounded-2xl bg-surface">
               <FileRow
                 type="XML"
@@ -227,6 +230,7 @@ export function Delivery({
         </div>
       </div>
     </div>
+    </AccountabilityProvider>
   );
 }
 
@@ -290,6 +294,7 @@ function OriginalsFolder({ folder, fileNames, onFolder }: { folder: string; file
 }
 
 function FileRow({ type, name, desc, onClick, disabled, busyLabel }: { type: string; name: string; desc: string; onClick: () => void; disabled?: boolean; busyLabel?: string }) {
+  const accountable = useAccountable();
   return (
     <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 border-line px-4 py-3 sm:grid-cols-[3.25rem_minmax(0,1fr)_auto] [&+&]:border-t">
       <span className="rounded-lg bg-surface-2 py-2 text-center text-xs font-bold">{type}</span>
@@ -297,7 +302,7 @@ function FileRow({ type, name, desc, onClick, disabled, busyLabel }: { type: str
         <p className="font-semibold break-all">{name}</p>
         <p className="text-sm text-ink-2">{desc}</p>
       </div>
-      <button type="button" disabled={disabled} className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`} onClick={onClick}>
+      <button type="button" disabled={disabled || !accountable} title={accountable ? undefined : "Tick the box above first"} className={`${btn.base} ${btn.secondary} col-span-2 min-h-9 text-sm sm:col-span-1`} onClick={onClick}>
         {busyLabel ? <LoaderCircle aria-hidden size={16} className="animate-spin" /> : <Download aria-hidden size={16} />}
         {busyLabel ?? "Download"}
       </button>

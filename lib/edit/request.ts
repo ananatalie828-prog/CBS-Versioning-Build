@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ReelStyle, StationTaste } from "../station-taste";
 import { MAX_SHOTS, MAX_SOURCES, MAX_WORDS } from "./plan";
+import { LENGTH_MAX_S } from "./length";
 
 /**
  * What the browser may send to draft or revise an Edit plan: text and small
@@ -24,7 +25,7 @@ const Source = z.object({
 const Shot = z.object({ id: z.string().max(16), sourceId: z.string().max(8), start: z.number(), end: z.number(), frame: z.string().max(80_000).startsWith("data:image/jpeg;base64,").optional(), sameAs: z.string().max(16).optional() });
 const Brief = z.object({
   slug: z.string().max(120),
-  lengthS: z.number().int().min(10).max(120),
+  lengthS: z.number().int().min(10).max(LENGTH_MAX_S),
   source: z.enum(["package", "clips"]),
   reporter: z.enum(["none", "voiceover", "recap_video"]),
   reporterName: z.string().max(120),

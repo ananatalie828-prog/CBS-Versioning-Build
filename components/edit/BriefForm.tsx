@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { recentFolders } from "@/lib/edit/browser/folders";
 import { detectFps } from "@/lib/edit/browser/media";
 import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
+import { LENGTH_MAX_S, LENGTH_MIN_S, LENGTH_STEP_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import type { Brief } from "@/lib/edit/types";
 import { BRIDGE_GAPS, CAPTION_FONTS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
 import { Radio } from "../StationSetup";
@@ -20,7 +21,6 @@ export interface FileRow {
 
 export const RES = ["3840x2160", "1920x1080", "1280x720"];
 export const FPS = ["23.976", "24", "25", "29.97", "30", "50", "59.94", "60"];
-const LENGTHS = [15, 30, 45, 60, 90];
 
 let seq = 0;
 export const newRow = (file: File): FileRow => ({ key: `f${++seq}`, file, originalName: file.name.replace(/[_ -]?(proxy|720p?|lowres)(?=\.[^.]+$)/i, ""), res: "1920x1080", fps: "29.97" });
@@ -68,7 +68,7 @@ export function BriefForm({
   }, [b, rows, reporterFile, folder]);
   const [errors, setErrors] = useState<string[]>([]);
   const [over, setOver] = useState(false);
-  const ids = { slug: useId(), media: useId(), rep: useId(), repName: useId(), folder: useId(), folders: useId() };
+  const ids = { slug: useId(), length: useId(), media: useId(), rep: useId(), repName: useId(), folder: useId(), folders: useId() };
   // A pasted path may end in the file itself (Finder's Option-Command-C copies it that way): keep the folder.
   const fileNames = () => rows.flatMap((r) => [r.originalName, r.file.name]);
   const tidyFolder = (raw: string) => {
@@ -129,18 +129,38 @@ export function BriefForm({
           <input id={ids.slug} className={field} value={b.slug} onChange={(e) => set("slug", e.target.value)} placeholder="e.g. HARBOR FERRY STRIKE" data-testid="edit-slug" autoComplete="off" />
           <p className="text-xs text-ink-2">The short story name your newsroom uses. Files are named after it.</p>
         </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold">Target length</legend>
-          <div role="radiogroup" aria-label="Target length" className="flex flex-wrap gap-2">
-            {LENGTHS.map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={b.lengthS === l} onClick={() => set("lengthS", l)} className={segBtn(b.lengthS === l)} data-testid={`edit-length-${l}`}>
-                {b.lengthS === l && <Check aria-hidden size={16} />}
-                {l} s
-              </button>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor={ids.length} className="text-sm font-semibold">
+              Target length
+            </label>
+            <output htmlFor={ids.length} className="text-base font-semibold tabular-nums text-blue-ink" data-testid="edit-length-value">
+              {lengthLabel(b.lengthS)}
+            </output>
+          </div>
+          <input
+            id={ids.length}
+            type="range"
+            min={LENGTH_MIN_S}
+            max={LENGTH_MAX_S}
+            step={LENGTH_STEP_S}
+            value={Math.min(LENGTH_MAX_S, Math.max(LENGTH_MIN_S, b.lengthS))}
+            onChange={(e) => set("lengthS", Number(e.target.value))}
+            aria-valuetext={lengthSpoken(b.lengthS)}
+            className="h-6 w-full cursor-pointer accent-[var(--blue)]"
+            data-testid="edit-length"
+          />
+          <div aria-hidden className="relative h-4 text-xs tabular-nums text-ink-3">
+            {[LENGTH_MIN_S, 60, 120, LENGTH_MAX_S].map((t, i, all) => (
+              <span key={t} className="absolute top-0" style={i === 0 ? { left: 0 } : i === all.length - 1 ? { right: 0 } : { left: `${((t - LENGTH_MIN_S) / (LENGTH_MAX_S - LENGTH_MIN_S)) * 100}%`, transform: "translateX(-50%)" }}>
+                {lengthLabel(t)}
+              </span>
             ))}
           </div>
-          <p className="text-xs text-ink-2">Suitable for Instagram Reels, TikTok and YouTube Shorts. The plan lands within about 2 seconds of this. With an on-camera recap from the reporter, the whole recap is used, so the reel can run longer.</p>
-        </fieldset>
+          <p className="text-xs text-ink-2" data-testid="edit-length-fit">
+            {lengthFit(b.lengthS)} The plan lands within about 2 seconds of this. With an on-camera recap from the reporter, the whole recap is used, so the reel can run longer.
+          </p>
+        </div>
       </section>
 
       <section className="flex flex-col gap-5" aria-labelledby="src-h">

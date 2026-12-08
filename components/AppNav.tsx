@@ -3,6 +3,7 @@ import { ArrowLeftRight, BookOpen, Clapperboard, GraduationCap, House, MessageCi
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProjects } from "./ProjectProvider";
+import { Logo, LogoMark } from "./Logo";
 
 interface NavItem {
   href: string;
@@ -52,10 +53,10 @@ function Sidebar({ pathname }: { pathname: string }) {
           data-testid={`tab-${t.label.toLowerCase()}`}
           title={t.hint}
           className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[0.625rem] leading-tight transition-colors duration-200 lg:min-h-11 lg:flex-row lg:gap-3 lg:px-3 lg:py-0 lg:text-[0.9375rem] ${
-            active ? "bg-blue-soft font-semibold text-blue-ink" : "text-ink hover:bg-surface-2"
+            active ? "bg-surface-2 font-semibold text-ink" : "text-ink-2 hover:bg-surface hover:text-ink"
           }`}
         >
-          <Icon aria-hidden size={20} strokeWidth={2} className={`shrink-0 lg:size-[18px] ${active ? "" : tone === "green" ? "text-green" : "text-blue"}`} />
+          <Icon aria-hidden size={20} strokeWidth={2} className={`shrink-0 lg:size-[18px] ${active ? "text-blue" : tone === "green" ? "text-green" : "text-blue"}`} />
           <span className="max-w-full truncate text-center lg:text-left">{t.label === "Station style" ? <><span className="lg:hidden">Station</span><span className="hidden lg:inline">Station style</span></> : t.label}</span>
         </Link>
       </li>
@@ -63,8 +64,11 @@ function Sidebar({ pathname }: { pathname: string }) {
   };
   return (
     <nav aria-label="Main" data-app-nav className="fixed inset-y-0 left-0 z-20 flex w-[4.5rem] flex-col border-r border-line bg-bg px-1.5 py-4 lg:w-64 lg:px-4 lg:py-6">
-      <Link href="/home" className="hidden px-3 text-xl font-bold tracking-tight break-words lg:block" data-testid="project-title">
-        MSJ Hub{project && <span className="font-semibold text-ink-2"> – {project.name}</span>}
+      <Link href="/home" aria-label="MSJ Hub home" className="mb-3 flex justify-center lg:hidden">
+        <LogoMark size={40} />
+      </Link>
+      <Link href="/home" className="hidden px-2 lg:block" data-testid="project-title">
+        <Logo project={project?.name} />
       </Link>
       <Link
         href="/"
