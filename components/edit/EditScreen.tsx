@@ -11,12 +11,12 @@ import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/brows
 import { deviceNote, loadSpeechModel, onModelProgress, speechDevice, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
 import { cleanFolder, usableFolder } from "@/lib/edit/folder";
-import { buildXml, sequenceRate } from "@/lib/edit/xml";
+import { buildXml, CAPTION_TITLE, sequenceRate } from "@/lib/edit/xml";
 import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
-import { captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
+import { captionBold, captionFontOf, captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
@@ -391,6 +391,21 @@ export function EditScreen({
   }
 
   /**
+   * The 9:16 crop moved by hand: like the fit, a framing choice, so it changes
+   * the current plan directly. A drag can land many times, so it is saved a
+   * moment after the last move.
+   */
+  function setFrame(beatN: number, shotIndex: number, cx: number, cx_end: number | null) {
+    if (!job || !plans.length) return;
+    const last = plans[plans.length - 1];
+    const beats = last.beats.map((b) => (b.n !== beatN ? b : { ...b, video: b.video.map((s, i) => (i === shotIndex ? { ...s, cx, cx_end } : s)) }));
+    const all = [...plans.slice(0, -1), { ...last, beats }];
+    setPlans(all);
+    setDelivery(null); // files built before the framing changed are no longer this plan's
+    persistSoon({ stage: "review", brief: briefState, job, plans: all, delivery: null, edits });
+  }
+
+  /**
    * A change in the Words step: a spelling, a tick, a caption line. It is an
    * overlay on the plan, so nothing is sent anywhere and the cut can't move.
    * Files built from the old words are cleared, so the Files step never shows
@@ -412,8 +427,10 @@ export function EditScreen({
     const { fps } = sequenceRate(sources);
     // One set of captions, made once, for the SRT, the XML's titles and the preview alike.
     const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
-    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines });
-    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions) };
+    // The font goes into the XML's titles and the preview alike, so the preview shows what Premiere will draw.
+    const font = captionFontOf(briefState.brief.style);
+    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) } });
+    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions), font };
     setDelivery(d);
     setStage("delivery");
     persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d, edits });
@@ -432,7 +449,7 @@ export function EditScreen({
     if (!c || !delivery || !plan) return;
     const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
     const brief = { ...briefState, originalFolder: folder };
-    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits) });
+    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font, bold: captionBold(delivery.font ?? CAPTION_TITLE.font) } });
     const d: EditDelivery = { ...delivery, xml };
     setBriefState(brief);
     setDelivery(d);
@@ -477,6 +494,7 @@ export function EditScreen({
   // What each plan leaves out of the footage, for the plan review. Worked out here, from the transcript and the cut.
   const omitted = useMemo(() => (stage === "review" && job ? leftOutOf(plans, job) : undefined), [stage, job, plans]);
   const fileNames = useMemo(() => Object.fromEntries(sourceList.map((x) => [x.id, x.originalName])), [sourceList]);
+  const sourceSizes = useMemo(() => Object.fromEntries(sourceList.filter((x) => x.hasVideo && x.width > 0 && x.height > 0).map((x) => [x.id, { width: x.width, height: x.height }])), [sourceList]);
 
   if (!view.enabled) {
     return (
@@ -575,7 +593,7 @@ export function EditScreen({
       )}
 
       {stage === "review" && job && (
-        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} />
+        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} onSetFrame={setFrame} sizes={sourceSizes} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} />
       )}
 
       {stage === "words" && job && latest && wordsCut && (
@@ -596,6 +614,7 @@ export function EditScreen({
           files={job.files}
           folder={briefState.originalFolder}
           onFolder={changeFolder}
+          font={delivery.font}
         />
       )}
     </div>

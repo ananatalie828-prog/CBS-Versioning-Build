@@ -209,10 +209,16 @@ function grayOf(ctx: CanvasRenderingContext2D): Uint8Array {
  * can't falls back to seeking, as this did throughout before. Either way only
  * the frames the plan uses, about one per shot, become JPEGs: the pass itself
  * keeps nothing bigger than a 48x27 grayscale thumbnail per sample.
+ *
+ * Four samples a second only say a cut is somewhere in a quarter second, so
+ * each straight cut is then found to the frame (toTheFrame): that is what lets
+ * the cut use a shot up to its last frame without the next shot flashing up.
  */
 export async function detectShots(file: File, sourceId: string, duration: number, onProgress: (f: number) => void, frameWidth = 256, quality = 0.6): Promise<FramedShot[]> {
-  const samples = (await grayByDecoding(file, duration, onProgress)) ?? (await grayBySeeking(file, duration, onProgress));
-  const picks = pickFrames(shotsFromSamples(samples, sourceId, duration), samples);
+  const pass = (f: number) => onProgress(f * PASS_SHARE);
+  const samples = (await grayByDecoding(file, duration, pass)) ?? (await grayBySeeking(file, duration, pass));
+  const cuts = await toTheFrame(file, findCuts(samples), (f) => onProgress(PASS_SHARE + f * (1 - PASS_SHARE)));
+  const picks = pickFrames(shotsFromCuts(cuts, sourceId, duration), samples);
   const frames = await stills(
     file,
     picks.map((p) => samples[p.index].t),
@@ -343,8 +349,23 @@ export const CUT_HARD = 30;
 export const CUT_RELATIVE = 3;
 export const CUT_DISSOLVE = 40;
 
-export function shotsFromSamples(samples: { t: number; g: Uint8Array }[], sourceId: string, duration: number): Shot[] {
-  const cuts: number[] = [];
+/** A shot change found by the pass. */
+export interface ShotChange {
+  /** Where the new shot starts, seconds. */
+  at: number;
+  /** The samples either side: the change comes after the frame shown at `from` and by `to`. */
+  from: number;
+  to: number;
+  /** How different the pictures either side are (the same measure as CUT_HARD). */
+  jump: number;
+  /** A straight cut, which can be found to the frame. A dissolve has no one frame to find. */
+  hard: boolean;
+  /** `at` is the first frame of the new shot, not an estimate. */
+  exact?: boolean;
+}
+
+export function findCuts(samples: { t: number; g: Uint8Array }[]): ShotChange[] {
+  const cuts: ShotChange[] = [];
   const d1 = samples.map((s, i) => (i ? diff(s.g, samples[i - 1].g) : 0));
   const d2 = samples.map((s, i) => (i >= 2 ? diff(s.g, samples[i - 2].g) : 0));
   const median = (arr: number[]) => [...arr].sort((a, b) => a - b)[Math.floor(arr.length / 2)] ?? 0;
@@ -353,13 +374,105 @@ export function shotsFromSamples(samples: { t: number; g: Uint8Array }[], source
     const peak = d1[i] >= Math.max(d1[i - 1], d1[i + 1] ?? 0);
     const hard = peak && (d1[i] > CUT_HARD || (d1[i] > 8 && d1[i] > CUT_RELATIVE * median(around)));
     const soft = !hard && d1[i] < CUT_HARD && d2[i] > CUT_DISSOLVE && d2[i] >= Math.max(...d2.slice(Math.max(2, i - 2), i + 3));
-    if (hard) cuts.push((samples[i - 1].t + samples[i].t) / 2);
-    else if (soft) cuts.push(samples[i - 1].t);
+    if (hard) cuts.push({ at: (samples[i - 1].t + samples[i].t) / 2, from: samples[i - 1].t, to: samples[i].t, jump: d1[i], hard: true });
+    else if (soft) cuts.push({ at: samples[i - 1].t, from: samples[i - 2].t, to: samples[i].t, jump: d2[i], hard: false });
   }
-  const bounds = [0];
-  for (const c of cuts.sort((a, b) => a - b)) if (c - bounds[bounds.length - 1] >= 0.6 && duration - c >= 0.4) bounds.push(c);
-  bounds.push(duration);
-  return bounds.slice(0, -1).map((start, k) => ({ id: `${sourceId}-V${String(k + 1).padStart(2, "0")}`, sourceId, start: Math.round(start * 100) / 100, end: Math.round(bounds[k + 1] * 100) / 100 }));
+  return cuts;
+}
+
+/** The shots between the changes. A change too close to the last one, or to the end, is dropped. */
+export function shotsFromCuts(cuts: ShotChange[], sourceId: string, duration: number): Shot[] {
+  const bounds: { t: number; exact: boolean }[] = [{ t: 0, exact: false }];
+  for (const c of [...cuts].sort((a, b) => a.at - b.at)) if (c.at - bounds[bounds.length - 1].t >= 0.6 && duration - c.at >= 0.4) bounds.push({ t: c.at, exact: Boolean(c.exact) });
+  bounds.push({ t: duration, exact: false });
+  // An exact edge keeps its frame time (4 places: a frame is about 0.033 s); an estimate needs no more than 2.
+  const time = (b: { t: number; exact: boolean }, k: number) => (b.exact || k === 0 || k === bounds.length - 1 ? Math.round(b.t * 1e4) / 1e4 : Math.round(b.t * 100) / 100);
+  return bounds.slice(0, -1).map((b, k) => {
+    const e = bounds[k + 1];
+    return {
+      id: `${sourceId}-V${String(k + 1).padStart(2, "0")}`,
+      sourceId,
+      start: time(b, k),
+      end: time(e, k + 1),
+      ...(b.exact || e.exact ? { exact: { start: b.exact, end: e.exact } } : {}),
+    };
+  });
+}
+
+export function shotsFromSamples(samples: { t: number; g: Uint8Array }[], sourceId: string, duration: number): Shot[] {
+  return shotsFromCuts(findCuts(samples), sourceId, duration);
+}
+
+/** Share of the shot step's progress bar the 4-a-second pass takes; finding the cuts to the frame is the rest. */
+const PASS_SHARE = 0.9;
+/** How far before the earlier sample the frame-by-frame look starts: more than a frame at 24 fps. */
+const LOOK_BACK = 0.05;
+
+/**
+ * The frame where a straight cut happens, from every frame between the two
+ * samples either side of it: the biggest change from one frame to the next.
+ * Null when that isn't clearly one frame (a whip pan, a flash, a dissolve the
+ * pass took for a cut): the estimate stands, and the cut keeps clear of it.
+ */
+export function sharpestChange(frames: { t: number; g: Uint8Array }[], change: Pick<ShotChange, "from" | "to" | "jump">): number | null {
+  let best = -1;
+  let top = 0;
+  let next = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const d = diff(frames[i].g, frames[i - 1].g);
+    if (d > top) {
+      next = top;
+      top = d;
+      best = i;
+    } else if (d > next) next = d;
+  }
+  if (best < 0 || top < 0.5 * change.jump || next > 0.5 * top) return null;
+  const at = frames[best].t;
+  // The sample at `from` still showed the old shot and the one at `to` the new one.
+  return at > change.from && at <= change.to + 1e-3 ? at : null;
+}
+
+/**
+ * Finds each straight cut to the frame. Only the few frames between the two
+ * samples around a cut are decoded (plus what the decoder needs to reach them),
+ * so this costs a fraction of the pass. Where the browser can't decode the
+ * picture this way, or a cut isn't clearly one frame, the estimate stands.
+ */
+async function toTheFrame(file: File, cuts: ShotChange[], onProgress: (f: number) => void): Promise<ShotChange[]> {
+  const hard = cuts.filter((c) => c.hard).length;
+  if (!hard) return cuts;
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || !(await track.canDecode())) return cuts;
+    const ctx = grayCanvas();
+    const sink = new CanvasSink(track, { width: GRAY_W, height: GRAY_H, fit: "fill" });
+    const out: ShotChange[] = [];
+    let done = 0;
+    for (const c of cuts) {
+      if (!c.hard) {
+        out.push(c);
+        continue;
+      }
+      const frames: { t: number; g: Uint8Array }[] = [];
+      try {
+        for await (const wc of sink.canvases(Math.max(0, c.from - LOOK_BACK), c.to + 1e-3)) {
+          ctx.drawImage(wc.canvas, 0, 0, GRAY_W, GRAY_H);
+          frames.push({ t: wc.timestamp, g: grayOf(ctx) });
+        }
+      } catch {
+        // This cut stays an estimate.
+      }
+      const at = sharpestChange(frames, c);
+      out.push(at == null ? c : { ...c, at, exact: true });
+      onProgress(++done / hard);
+    }
+    return out;
+  } catch {
+    return cuts;
+  } finally {
+    input.dispose?.();
+  }
 }
 
 /** Small JPEG frames at the given times: 320 px wide for the model, the same files for the plan's thumbnails. */

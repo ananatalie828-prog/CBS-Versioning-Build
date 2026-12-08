@@ -47,6 +47,18 @@ export interface Shot {
   sourceId: string;
   start: number;
   end: number;
+  /**
+   * Which edges were found to the frame: start or end is then the time of the
+   * first frame of the new shot. Without it an edge is an estimate, up to 1/8 s
+   * off (a dissolve, a browser that can't decode the picture, or a shot list
+   * saved before this existed). The file's own start and end are always real.
+   */
+  exact?: ShotEdges;
+}
+
+export interface ShotEdges {
+  start?: boolean;
+  end?: boolean;
 }
 
 /** What the browser learned about one source. Thumbnails stay in the browser; frames sent to the model are separate. */

@@ -119,9 +119,12 @@ class X {
   }
 }
 
+/** How the caption titles are set: the reel's font, at the 64 px the preview draws. */
+export const CAPTION_TITLE = { font: "Arial", size: 64, bold: true, vert: 0.18 } as const;
+
 export function buildXml(input: XmlInput): string {
   const { cut, sources } = input;
-  const style = input.captionStyle ?? { font: "Arial", size: 64, bold: true, vert: 0.18 };
+  const style = input.captionStyle ?? CAPTION_TITLE;
   const seq = sequenceRate(sources);
   const { fps } = seq;
   const byId = new Map(sources.map((s) => [s.id, s]));

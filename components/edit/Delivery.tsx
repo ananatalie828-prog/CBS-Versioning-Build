@@ -42,6 +42,7 @@ export function Delivery({
   files,
   folder,
   onFolder,
+  font,
 }: {
   slug: string;
   version: number;
@@ -57,6 +58,8 @@ export function Delivery({
   folder: string;
   /** Sets the folder and rebuilds the XML with it. */
   onFolder?: (folder: string) => void;
+  /** The captions' font, the one the XML names. */
+  font?: string;
 }) {
   const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
@@ -72,7 +75,7 @@ export function Delivery({
   useEffect(() => {
     const abort = new AbortController();
     let url = "";
-    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps }, setProgress, abort.signal)
+    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font }, setProgress, abort.signal)
       .then((blob) => {
         if (abort.signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -87,7 +90,7 @@ export function Delivery({
       abort.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [files, srcMap, sources, cut, captions, attempt]);
+  }, [files, srcMap, sources, cut, captions, font, attempt]);
 
   return (
     <AccountabilityProvider>

@@ -78,6 +78,15 @@ export function setName(edits: CaptionEdits, n: PlanName, patch: { to?: string; 
   return { ...edits, names: [...edits.names.filter((e) => e !== cur), next] };
 }
 
+/**
+ * Ticks every name as correct, each in the spelling now in its box: one click
+ * when the reviewer has read the list and every name is right. It never changes
+ * a spelling, and a name retyped afterwards loses its tick as usual.
+ */
+export function approveAllNames(plan: Plan, edits: CaptionEdits): CaptionEdits {
+  return plan.names.reduce((e, n) => (nameEditFor(n, e)?.ok ? e : setName(e, n, { ok: true })), edits);
+}
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A whole word or name: not inside a longer run of letters or digits ("Lee" but not "Leeds"; "Kathryn's" still matches). */
