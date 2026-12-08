@@ -54,7 +54,7 @@ function LineEditor({ beat, line, onChange }: { beat: number; line: string; onCh
  *
  * The reviewer edits each beat's line, not its cards. The cards under the line
  * are the real ones, re-split and re-timed as they type, so what they see is
- * what the SRT, the preview and the XML titles will say.
+ * what the preview and the XML titles will say.
  */
 export function WordsReview({
   plan,

@@ -10,7 +10,7 @@ import type { PlanBeat, PlanShot, ShotEdges, ShotFit, SourceAnalysis, SourceInfo
  * inside a shot of someone talking gets a punch-in so it doesn't jump.
  *
  * Pace, cut timing and gaps follow b-roll-finder by Louise de Sadeleer (MIT):
- * no shot under the readable minimum except in one quick montage, each shot
+ * no shot under the readable minimum except in a quick montage, each shot
  * lands just after its cue word, and a face that would flash briefly between
  * two cutaways is covered by the first. The numbers come from the station's
  * style profile (lib/station-taste.ts).
@@ -338,8 +338,8 @@ export function keepWholePieces(a: number, b: number, cuts: [number, number][], 
 export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>, pace: Pace = paceOf()): Cut {
   const out: Cut = { beats: [], audio: [], video: [], duration: 0 };
   let reel = 0;
-  // One quick montage per reel at most: the first beat that plans 3 or more shots under the minimum.
-  const montageBeat = pace.montage ? beats.find((b) => b.video.filter((v) => v.src_out - v.src_in < pace.minShot).length >= 3)?.n : undefined;
+  // A quick montage is a beat that plans 3 or more shots under the minimum. A reel may have as many as its story needs.
+  const montageBeats = new Set(beats.filter((b) => b.video.filter((v) => v.src_out - v.src_in < pace.minShot).length >= 3).map((b) => b.n));
   for (const beat of beats) {
     const an = analyses.get(beat.audio.source);
     const [a, b] = snapLine(beat, an);
@@ -360,7 +360,7 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
       pos += e - s;
     }
 
-    const minShot = beat.n === montageBeat ? MONTAGE_MIN : pace.minShot;
+    const minShot = montageBeats.has(beat.n) ? MONTAGE_MIN : pace.minShot;
     const usableOf = (s: PlanShot) => usableShot(s.shot_start!, s.shot_end!, sources.get(s.source)?.duration ?? Infinity, edgesOf(s, analyses));
     const known = (s: PlanShot) => !isSync(s, beat) && s.shot_start != null && s.shot_end != null;
     // B-roll too short to show for MIN_PICTURE is left out: any use of it would be a flash.

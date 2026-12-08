@@ -3,10 +3,8 @@ import { ChevronRight, FolderOpen, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { progressLine, projectProgress, type Project, type ProjectProgress } from "@/lib/projects";
-import { isConfirmed } from "@/lib/station-taste";
 import { Loading } from "./Loading";
 import { useProjects } from "./ProjectProvider";
-import { useStationTaste } from "./useStationTaste";
 import { btn, EmptyState } from "./ui";
 import { LogoMark } from "./Logo";
 
@@ -14,19 +12,13 @@ import { LogoMark } from "./Logo";
 export function ProjectsScreen() {
   const { ready, projects, open, create, remove, refresh } = useProjects();
   const router = useRouter();
-  // No confirmed station profile yet: set up the station first (b-roll-finder's onboarding gate).
-  const taste = useStationTaste();
-  const station = taste === undefined ? "checking" : isConfirmed(taste) ? "ok" : "missing";
-  useEffect(() => {
-    if (station === "missing") router.replace("/login");
-  }, [station, router]);
   // The list's order and progress change while you work in a project.
   useEffect(() => {
     if (ready) refresh();
   }, [ready, refresh]);
   const rows = useMemo(() => (ready ? projects.map((p) => ({ project: p, progress: projectProgress(p.id) })) : []), [ready, projects]);
 
-  if (!ready || station !== "ok") return <Loading label="Loading your projects…" />;
+  if (!ready) return <Loading label="Loading your projects…" />;
   return (
     <ProjectList
       rows={rows}

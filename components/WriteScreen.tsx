@@ -3,12 +3,13 @@ import { Check, Copy, LoaderCircle, ShieldCheck, Sparkles, TriangleAlert } from 
 import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "./Accountability";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
+import { loadTaste, type StationTaste } from "@/lib/station-taste";
 import { MAX_DIRECTIONS } from "@/lib/story-input";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader, Pill } from "./ui";
 
-type Version = (script: string, platforms: Platform[], tone: Tone | null, directions?: string) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
+type Version = (script: string, platforms: Platform[], tone: Tone | null, directions?: string, station?: StationTaste | null) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
 
 export interface WriteState {
   script: string;
@@ -94,7 +95,7 @@ export function WriteScreen({
           if (tooShort || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(script, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"));
+            const r = await onVersion(script, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"), loadTaste());
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);

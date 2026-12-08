@@ -17,6 +17,7 @@ import { LearnScreen } from "@/components/LearnScreen";
 import { MoreScreen } from "@/components/MoreScreen";
 import { PieceScreen } from "@/components/PieceScreen";
 import { EditScreen } from "@/components/edit/EditScreen";
+import { Delivery } from "@/components/edit/Delivery";
 
 const ok = async () => ({ ok: true as const });
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
@@ -202,7 +203,7 @@ describe("fixture states render", () => {
     const at = (delivery: unknown) => render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: session(delivery) as never }));
 
     // Files already made: the step goes back to them, so reading the plan again costs nothing.
-    const made = at({ version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>", srt: "" });
+    const made = at({ version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>" });
     expect(made).toContain('data-testid="edit-step-delivery"');
     expect(made).toContain("Back to the files");
 
@@ -220,7 +221,7 @@ describe("fixture states render", () => {
     const brief = { brief: { slug: "musk_starlink", lengthS: 30, source: "package", reporter: "none", reporterName: "", reporterWords: "", mustInclude: "", mustAvoid: "", direction: "" }, rows: [], reporterFile: null, originalFolder: "" };
     const plan = { version: 4, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], beats: [], checks: [], names: [] };
     const job = { input: {}, analyses: new Map(), sources: new Map(), files: new Map(), thumbs: {} };
-    const delivery = { version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>", srt: "" };
+    const delivery = { version: 4, at: new Date(), cut: { duration: 24.6, video: [], audio: [] }, captions: [], warnings: [], xml: "<xmeml/>" };
     const html = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialSession: { stage: "brief", brief, job, plans: [plan], delivery } as never }));
 
     expect(html).toContain('data-testid="edit-step-review"');
@@ -267,5 +268,13 @@ describe("fixture states render", () => {
     expect(html).not.toMatch(/data-testid="plan-left-out"[^>]*\bopen\b/);
     expect(html).toContain("1 soundbite from the footage isn&#x27;t in the reel");
     expect(html).toContain("The city says a second boat will run by the spring of next year.");
+  });
+
+  it("Edit's Files step offers the Premiere XML and the MP4, and no SRT", () => {
+    const cut = { duration: 24.6, video: [], audio: [], beats: [] };
+    const html = render(createElement(Delivery, { slug: "Musk Starlink", version: 4, approvedAt: new Date(), cut, captions: [], warnings: [], xml: "<xmeml/>", sources: [], files: new Map(), folder: "" }));
+    expect(html).toContain("musk_starlink_v4.xml");
+    expect(html).toContain("musk_starlink_v4_preview.mp4");
+    expect(html).not.toMatch(/\.srt|SRT/);
   });
 });

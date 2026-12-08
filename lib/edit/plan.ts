@@ -75,7 +75,7 @@ Reframing 16:9 to 9:16: the vertical frame shows only about a third of the sourc
 - For a slow pan across a photo or wide shot with "fill", set cx and cx_end.
 - zoom is 1, or 1.12 for a punch-in that hides a cut in one continuous take.
 
-Pace: follow <station_style> when it's given; without it, b-roll shots run about 2 to 4 seconds. Anything under about 1.2 seconds is unreadable: no shot that short except inside one deliberate quick montage. At most one quick montage per reel (3 to 4 quick shots on a list), and at most one long hold over 5 seconds, only on a genuine explainer shot. When in doubt: fewer, real, obvious. The strongest edits use one clearly right shot per idea, not the most shots.
+Pace: follow <station_style> when it's given; without it, b-roll shots run about 2 to 4 seconds. Anything under about 1.2 seconds is unreadable: no shot that short except inside a deliberate quick montage (3 to 4 quick shots on a list). Use a quick montage or a long hold over 5 seconds wherever the story calls for one; there is no limit on how many. When in doubt: fewer, real, obvious. The strongest edits use one clearly right shot per idea, not the most shots.
 
 Cut timing: a shot lands on or just after the word it illustrates, never before. For every shot after the first in a beat, set cue to that word, copied from the beat's line; the cut is placed just after it is spoken. Bias later when unsure: late reads as intentional, early reads as a mistake. For a punchline, land on the beat after the punchline. Leave cue empty for the first shot of a beat.
 

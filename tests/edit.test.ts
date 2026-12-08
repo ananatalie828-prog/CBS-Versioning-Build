@@ -403,7 +403,7 @@ describe("b-roll pace, cut timing and gaps", () => {
   const sources = new Map([["s1", info], ["s2", broll]]);
   const analyses = new Map([["s1", an]]);
   const shot = (id: string, src_in: number, src_out: number, cue = "") => ({ shot: id, source: "s2", src_in, src_out, label: id, framing: "", cx: 0.5, cx_end: null, zoom: 1, cue });
-  const pace = { minShot: 1.2, cueLead: 0.2, bridgeGap: 2, montage: true };
+  const pace = { minShot: 1.2, cueLead: 0.2, bridgeGap: 2 };
 
   it("lands a b-roll shot just after its cue word, never before", () => {
     const cut = buildCut([beat(1, text, 0.9, 6.6, [shot("s2-V1", 0, 4), shot("s2-V2", 10, 13, "ferry")], { audio: { kind: "VO", speaker: "Reporter", text, source: "s1", src_in: 0.9, src_out: 6.6, verified: true }, keep_pauses: true })], analyses, sources, pace);
@@ -422,11 +422,17 @@ describe("b-roll pace, cut timing and gaps", () => {
     expect(spans[spans.length - 1].r1).toBe(4);
   });
 
-  it("lets one quick montage run under the minimum, and only when the station allows it", () => {
+  it("lets every quick montage run under the minimum, however many the reel has", () => {
     const quick = [shot("m1", 0, 0.5), shot("m2", 2, 2.5), shot("m3", 4, 4.5), shot("m4", 6, 6.5)];
-    const b = beat(1, "We waited at the dock all night", 0.9, 3.2, quick, { keep_pauses: true });
-    expect(buildCut([b], analyses, sources, pace).video).toHaveLength(4);
-    expect(buildCut([b], analyses, sources, { ...pace, montage: false }).video.length).toBeLessThan(4);
+    const b = (n: number) => beat(n, "We waited at the dock all night", 0.9, 3.2, quick, { keep_pauses: true });
+    expect(buildCut([b(1)], analyses, sources, pace).video).toHaveLength(4);
+    // There used to be one per reel: the second montage was held to the minimum and lost shots.
+    const two = buildCut([b(1), b(2)], analyses, sources, pace).video;
+    expect(two.filter((v) => v.beat === 1)).toHaveLength(4);
+    expect(two.filter((v) => v.beat === 2)).toHaveLength(4);
+    // A beat with only a shot or two under the minimum isn't a montage: those still fold.
+    const one = beat(3, "We waited at the dock all night", 0.9, 3.2, [shot("a", 0, 2), shot("b", 4, 4.4), shot("c", 8, 10)], { keep_pauses: true });
+    expect(buildCut([one], analyses, sources, pace).video.length).toBeLessThan(3);
   });
 
   const clip = (over: Partial<VideoClip>): VideoClip => ({ beat: 1, label: "", source: "s2", src_in: 0, reel_in: 0, reel_out: 1, cx: 0.5, cx_end: null, zoom: 1, face: false, opens: false, fit: "fill", ...over });

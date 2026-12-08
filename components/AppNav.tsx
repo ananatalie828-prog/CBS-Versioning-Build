@@ -31,7 +31,7 @@ const isActive = (pathname: string, href: string) =>
 export function AppNav() {
   const pathname = usePathname();
   // The project list is the front door: no project is open there yet, so no nav.
-  if (pathname === "/" || pathname === "/login") return null;
+  if (pathname === "/") return null;
   return <Sidebar pathname={pathname} />;
 }
 
