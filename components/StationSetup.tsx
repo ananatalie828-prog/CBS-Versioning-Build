@@ -1,12 +1,11 @@
 "use client";
 import { Check, ChevronRight, Download, Lock } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { saveStationLogo } from "@/lib/edit/browser/session-store";
 import { CAPTION_PUNCTUATION, DEFAULT_TASTE, FIXED_RULES, PACES, saveTaste, tasteMarkdown, type StationTaste } from "@/lib/station-taste";
 import { Loading } from "./Loading";
-import { LogoSettings, type LogoUpload } from "./LogoSettings";
-import { btn, field, Notice, PageHeader } from "./ui";
-import { useStationLogo } from "./useStationLogo";
+import { LogoSettings } from "./LogoSettings";
+import { btn, field, PageHeader } from "./ui";
+import { logoActions, settingsOf, useStationLogos, type LogoActions, type StationLogoSet } from "./useStationLogos";
 import { useStationTaste } from "./useStationTaste";
 
 const segBtn = (on: boolean) =>
@@ -14,22 +13,12 @@ const segBtn = (on: boolean) =>
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Loads the saved profile and logo, then shows the questions. */
+/** Loads the saved profile, then shows the questions. The logos load on their own and save as they change. */
 export function StationSetupRoute() {
   const saved = useStationTaste();
-  const logo = useStationLogo();
-  if (saved === undefined || logo === undefined) return <Loading />;
-  return (
-    <StationSetup
-      initial={saved}
-      logoUrl={logo?.url ?? null}
-      onSave={async (t, upload) => {
-        // The image first: settings that point at a logo that didn't save would draw nothing.
-        if (upload !== undefined) await saveStationLogo(upload?.blob ?? null);
-        saveTaste(t);
-      }}
-    />
-  );
+  const logos = useStationLogos();
+  if (saved === undefined) return <Loading />;
+  return <StationSetup initial={saved} logos={logos} logoActions={logoActions} onSave={saveTaste} />;
 }
 
 /**
@@ -39,13 +28,22 @@ export function StationSetupRoute() {
  * required and nothing waits on it: the hub opens on the projects page, and
  * this page is in the side menu. Anything left alone uses the defaults.
  */
-export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTaste | null; logoUrl: string | null; onSave: (t: StationTaste, upload?: LogoUpload) => Promise<void> }) {
+export function StationSetup({
+  initial,
+  logos,
+  logoActions,
+  onSave,
+}: {
+  initial: StationTaste | null;
+  /** The station's logos, undefined while they're read. They save as they change, apart from the answers. */
+  logos: StationLogoSet | undefined;
+  logoActions: LogoActions;
+  onSave: (t: StationTaste) => void;
+}) {
   const [t, setT] = useState<StationTaste>(() => initial ?? DEFAULT_TASTE);
   // "Saved" shows until the next change.
   const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  // A logo picked or removed here and not saved yet. undefined: the saved one stands.
-  const [upload, setUpload] = useState<LogoUpload | undefined>(undefined);
+  const md = () => tasteMarkdown(t, logos && settingsOf(logos));
   const ids = { station: useId(), market: useId(), name: useId(), role: useId(), off: useId(), brand: useId() };
   const set = <K extends keyof StationTaste>(k: K, v: StationTaste[K]) => {
     setSaved(false);
@@ -53,7 +51,7 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
   };
 
   function download() {
-    const url = URL.createObjectURL(new Blob([tasteMarkdown(t)], { type: "text/markdown" }));
+    const url = URL.createObjectURL(new Blob([md()], { type: "text/markdown" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "TASTE.md";
@@ -65,19 +63,11 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
     <form
       className="flex flex-col gap-10"
       noValidate
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const next = { ...t, station: t.station.trim(), market: t.market.trim(), confirmedBy: t.confirmedBy.trim(), role: t.role.trim(), confirmedAt: today(), logo: t.logo && { ...t.logo, folder: t.logo.folder.trim() } };
-        setSaveError("");
-        try {
-          await onSave(next, upload);
-        } catch (err) {
-          console.error(err);
-          setSaveError("The logo couldn't be saved in this browser, so nothing was saved. Try again, or try a smaller logo.");
-          return;
-        }
+        const next = { ...t, station: t.station.trim(), market: t.market.trim(), confirmedBy: t.confirmedBy.trim(), role: t.role.trim(), confirmedAt: today() };
+        onSave(next);
         setT(next);
-        setUpload(undefined);
         setSaved(true);
       }}
     >
@@ -100,7 +90,7 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
               <b className="text-ink">Pace:</b> how long a shot usually stays on screen.
             </li>
             <li>
-              <b className="text-ink">Editor:</b> how the reel looks: whether a caption keeps the comma or period it ends on, and your station&apos;s logo, where it goes and how big and faint it is.
+              <b className="text-ink">Editor:</b> how the reel looks: whether a caption keeps the comma or period it ends on, and your station&apos;s logos, where they go and how big and faint they are.
             </li>
             <li>
               <b className="text-ink">Guardrails:</b> what your station never shows (off-limits) and how it wants to come across (on-brand).
@@ -125,7 +115,7 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
         <p className="text-sm text-ink-2">No shot runs under 1.2 seconds outside a quick montage. Shorter can&apos;t be read on a phone.</p>
       </Section>
 
-      <Section title="Editor" n={3} hint="How the Editor's reels look: their captions and your logo.">
+      <Section title="Editor" n={3} hint="How the Editor's reels look: their captions and your logos.">
         <Sub title="Captions" n={3}>
           <Radio
             legend="Punctuation at the end of a caption"
@@ -136,21 +126,8 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
             testId="taste-punctuation"
           />
         </Sub>
-        <Sub title="Logo" n={3}>
-          <LogoSettings
-            logo={t.logo}
-            src={upload !== undefined ? (upload?.url ?? null) : logoUrl}
-            missing={upload === undefined && !logoUrl}
-            onChange={(logo, next) => {
-              set("logo", logo);
-              if (next === undefined) return;
-              // A logo picked here and then replaced or removed is never needed again.
-              setUpload((prev) => {
-                if (prev?.url) URL.revokeObjectURL(prev.url);
-                return next;
-              });
-            }}
-          />
+        <Sub title="Logos" n={3}>
+          <LogoSettings value={logos} actions={logoActions} />
         </Sub>
       </Section>
 
@@ -173,7 +150,7 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
       <details className="rounded-2xl bg-surface p-4">
         <summary className="cursor-pointer text-sm font-semibold">Preview your TASTE.md</summary>
         <pre className="mt-3 overflow-x-auto text-xs whitespace-pre-wrap text-ink-2" data-testid="taste-preview">
-          {tasteMarkdown(t)}
+          {md()}
         </pre>
       </details>
 
@@ -186,11 +163,6 @@ export function StationSetup({ initial, logoUrl, onSave }: { initial: StationTas
           <Download aria-hidden size={18} />
           Download TASTE.md
         </button>
-        {saveError && (
-          <Notice tone="red" role="alert">
-            {saveError}
-          </Notice>
-        )}
         <p role="status" className="text-sm font-semibold text-ink-2" data-testid="taste-saved">
           {saved ? "Saved. The Writer and Editor use it from now on." : ""}
         </p>

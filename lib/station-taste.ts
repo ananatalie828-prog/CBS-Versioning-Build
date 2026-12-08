@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Logo, logoLines } from "./station-logo";
+import { logoLines, type StationLogos } from "./station-logo";
 
 /**
  * A station's style profile: the editing choices that are a matter of taste
@@ -78,8 +78,6 @@ export const StationTaste = z.object({
   confirmedAt: text(10),
   pace: z.enum(["quick", "standard", "unhurried"]).catch("standard").default("standard"),
   captionPunctuation: z.enum(["keep", "strip"]).catch("keep").default("keep"),
-  /** The logo on every reel: where, how big, how faint. The image is kept apart (loadStationLogo). */
-  logo: Logo.nullable().catch(null).default(null),
   offLimits: text(1000),
   onBrand: text(1000),
 });
@@ -98,7 +96,7 @@ export const ReelStyle = z.object({
   natSound: z.enum(["up", "under", "muted"]).optional().catch(undefined),
   stills: z.enum(["push", "static"]).optional().catch(undefined),
   credits: z.boolean().optional().catch(undefined),
-  /** false hides the station's logo on this reel. Unset: shown whenever the station has one. */
+  /** false hides the station's logos on this reel, all of them. Unset: shown whenever the station has any. */
   logo: z.boolean().optional().catch(undefined),
   /** One of CAPTION_FONTS, by name. Anything else draws in the first of them. */
   captionFont: z.string().max(80).optional().catch(undefined),
@@ -134,8 +132,8 @@ export const captionFontOf = (r?: ReelStyle | null): string => (CAPTION_FONTS.fi
 /** Whether a caption font is set bold. Only a font with no bold face of its own (Impact) is set plain. */
 export const captionBold = (font: string): boolean => CAPTION_FONTS.find((f) => f.value === font)?.bold !== false;
 
-/** The station's logo for this reel: its settings when it has one and the reel hasn't turned it off, otherwise null. */
-export const reelLogo = (t?: StationTaste | null, reel?: ReelStyle | null): Logo | null => (t?.logo && reel?.logo !== false ? t.logo : null);
+/** The station's logos on this reel: all of them, unless the reel has turned them off. */
+export const reelLogos = <T>(logos: readonly T[], reel?: ReelStyle | null): T[] => (reel?.logo !== false ? [...logos] : []);
 
 /** The station's caption punctuation, once a profile is saved; until then captions keep it. */
 export const captionPunctuationOf = (t?: StationTaste | null): CaptionPunctuation => t?.captionPunctuation ?? "keep";
@@ -192,8 +190,8 @@ export function reelStyleLines(r?: ReelStyle | null): string[] {
   ].filter(Boolean);
 }
 
-/** The profile written out as a TASTE.md, the file the station keeps and edits. */
-export function tasteMarkdown(t: StationTaste): string {
+/** The profile written out as a TASTE.md, the file the station keeps and edits. The logos are kept apart (lib/station-logo) and written in with it. */
+export function tasteMarkdown(t: StationTaste, logos?: StationLogos | null): string {
   const p = PACES[t.pace];
   const by = t.confirmedBy.trim() ? `${t.confirmedBy.trim()}${t.role.trim() ? `, ${t.role.trim()}` : ""} ` : "";
   const saved = t.confirmedAt ? `Saved: ${by}(${t.confirmedAt})` : "Not saved yet: the defaults below apply until someone saves the Station style page.";
@@ -218,9 +216,9 @@ Cut timing and look and sound are chosen per reel in the Editor.
 
 - **Punctuation at the end of a caption:** ${t.captionPunctuation === "strip" ? "taken off (commas and periods; question marks and exclamation marks stay)" : "kept, as written"}.
 
-### Logo
+### Logos
 
-${logoLines(t.logo).join("\n")}
+${logoLines(logos).join("\n")}
 
 ## Guardrails
 

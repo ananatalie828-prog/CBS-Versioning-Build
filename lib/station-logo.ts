@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 /**
- * The station's logo, set on the Station style page and put on every reel the
- * Editor makes: drawn into the preview MP4, and on its own track in the
- * Premiere XML. The image itself is a PNG kept in this browser (see
- * loadStationLogo); this file holds where it goes, how big and how faint.
+ * The station's logos, set on the Station style page and put on every reel the
+ * Editor makes: drawn into the preview MP4, and each on its own track in the
+ * Premiere XML. A reel turns them all on or off together in Plan review.
+ *
+ * Each logo is saved the moment it's added, moved or removed, and stays until
+ * it's removed: its settings here in localStorage (saveLogos), its image as a
+ * PNG in this browser's IndexedDB (saveLogoImage), both under the logo's id.
  *
  * Positions are shares of the 9:16 frame, so they hold at any size the frame
  * is drawn: x and y are the logo's centre, size is its width.
@@ -19,10 +22,19 @@ export const LOGO_ACCEPT = ".png,.jpg,.jpeg,image/png,image/jpeg";
 export const LOGO_MAX_BYTES = 20 * 1024 * 1024;
 /** The longest side kept. The frame is 1080 wide, so a logo never needs more. */
 export const LOGO_MAX_PX = 1080;
-export const LOGO_SIZE = { min: 0.05, max: 0.5, default: 0.125 } as const;
+/**
+ * A logo's width as a share of the frame's. No cap but the frame itself: it can
+ * be as wide as the frame, so long as all of it fits (clampLogo). The smallest
+ * keeps it big enough to see and grab.
+ */
+export const LOGO_SIZE = { min: 0.05, max: 1, default: 0.125 } as const;
 export const LOGO_OPACITY = { min: 0.1, max: 1, default: 0.7 } as const;
+/** The most logos a station keeps. */
+export const LOGO_MAX = 5;
 
 export const Logo = z.object({
+  /** Joins the settings to the image saved under the same id. */
+  id: z.string().min(1).max(64),
   /** The PNG's name: the uploaded file's name ending in .png. The XML names it, so it's what Premiere looks for. */
   fileName: z.string().min(1).max(120),
   /** The PNG's size in pixels, which gives its shape. */
@@ -36,10 +48,30 @@ export const Logo = z.object({
   /** Its width, as a share of the frame's width. */
   size: z.number().min(LOGO_SIZE.min).max(LOGO_SIZE.max),
   opacity: z.number().min(LOGO_OPACITY.min).max(LOGO_OPACITY.max),
-  /** The folder on the edit computer the PNG is kept in, for the XML. Blank: the XML names the file only. */
-  folder: z.string().max(400).catch(""),
 });
 export type Logo = z.infer<typeof Logo>;
+
+/** The station's logos, in the order they were added (a later one draws over an earlier one). */
+export const StationLogos = z.object({
+  version: z.literal(1).catch(1).default(1),
+  /** The folder on the edit computer the PNGs are kept in, for the XML. Blank: the XML names the files only. */
+  folder: z.string().max(400).catch("").default(""),
+  /** A logo whose settings don't read is dropped, not the others with it. */
+  logos: z
+    .array(z.unknown())
+    .catch([])
+    .default([])
+    .transform((a) =>
+      a
+        .flatMap((v) => {
+          const r = Logo.safeParse(v);
+          return r.success ? [r.data] : [];
+        })
+        .slice(0, LOGO_MAX),
+    ),
+});
+export type StationLogos = z.infer<typeof StationLogos>;
+export const NO_LOGOS: StationLogos = StationLogos.parse({});
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -83,6 +115,13 @@ export function underAppButtons(l: Pick<Logo, "x" | "y" | "size" | "width" | "he
   return APP_ZONES.some((z) => b.left < z.left + z.width - e && b.left + b.width > z.left + e && b.top < z.top + z.height - e && b.top + b.height > z.top + e);
 }
 
+/** The logo at a new size: at a spot it stays at that spot, placed by hand it keeps its centre, and all of it stays in the frame. */
+export function resizeLogo<T extends Pick<Logo, "x" | "y" | "size" | "width" | "height">>(l: T, size: number): T {
+  const spot = spotOf(l);
+  const sized = clampLogo({ ...l, size });
+  return spot ? clampLogo({ ...sized, ...atSpot(sized, spot) }) : sized;
+}
+
 /** The spots offered on the sample frame, all just inside the apps' buttons. The station drags from there. */
 export const LOGO_SPOTS = { top_left: "Top left", top_middle: "Top middle", top_right: "Top right" } as const;
 export type LogoSpot = keyof typeof LOGO_SPOTS;
@@ -97,18 +136,30 @@ export function atSpot(l: Pick<Logo, "size" | "width" | "height">, spot: LogoSpo
   return { x, y };
 }
 
-/** The spot the logo is at, or null once it's been dragged somewhere else. */
+/**
+ * The spot the logo is at, or null once it's been dragged somewhere else. A
+ * logo 86% of the frame wide is at all three at once; the middle wins then, so
+ * resizing it from there keeps it centred instead of sliding it to one side.
+ */
 export function spotOf(l: Pick<Logo, "x" | "y" | "size" | "width" | "height">): LogoSpot | null {
-  return (Object.keys(LOGO_SPOTS) as LogoSpot[]).find((s) => {
+  return (["top_middle", "top_left", "top_right"] as const).find((s) => {
     const p = atSpot(l, s);
     return Math.abs(p.x - l.x) < 0.002 && Math.abs(p.y - l.y) < 0.002;
   }) ?? null;
 }
 
-/** A new logo's settings: top right, an eighth of the frame's width, at 70%. */
-export function newLogo(img: { fileName: string; width: number; height: number; opaque: boolean }, folder = ""): Logo {
-  const base = { ...img, size: LOGO_SIZE.default, opacity: LOGO_OPACITY.default, folder, x: 0.5, y: 0.5 };
-  return clampLogo({ ...base, ...atSpot(base, "top_right") });
+const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+/**
+ * A new logo's settings: an eighth of the frame's width, at 70%, in the first
+ * spot no other logo is at: top right, then top left, then top middle. With all
+ * three taken it starts in the middle of the frame, to be dragged from there.
+ */
+export function newLogo(img: { fileName: string; width: number; height: number; opaque: boolean }, others: Logo[] = [], id = newId()): Logo {
+  const base = { ...img, id, size: LOGO_SIZE.default, opacity: LOGO_OPACITY.default, x: 0.5, y: 0.5 };
+  const taken = new Set(others.map(spotOf));
+  const spot = (["top_right", "top_left", "top_middle"] as const).find((s) => !taken.has(s));
+  return clampLogo(spot ? { ...base, ...atSpot(base, spot) } : base);
 }
 
 /** The PNG's name: the uploaded name with its ending changed to .png, and only characters every computer accepts. */
@@ -124,15 +175,59 @@ export function pngName(uploaded: string): string {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** The logo as TASTE.md says it. */
-export function logoLines(l: Logo | null): string[] {
-  if (!l) return ["- **Logo:** none."];
+/** One logo as TASTE.md says it. */
+export function logoLine(l: Logo): string {
   const spot = spotOf(l);
   const where = spot ? LOGO_SPOTS[spot].toLowerCase() : `placed by hand, its centre ${pct(l.x)} across and ${pct(l.y)} down`;
+  return `- **${l.fileName}:** ${where}, ${pct(l.size)} of the frame's width, at ${pct(l.opacity)} opacity.`;
+}
+
+/** The logos as TASTE.md says them. */
+export function logoLines(s: StationLogos | null | undefined): string[] {
+  if (!s?.logos.length) return ["- **Logos:** none."];
   return [
-    `- **Logo:** ${l.fileName}, ${where}, ${pct(l.size)} of the frame's width, at ${pct(l.opacity)} opacity. On every reel unless a reel turns it off.`,
-    `- **Where Premiere finds it:** ${l.folder.trim() ? l.folder.trim() : "not given, so Premiere looks for it by name"}.`,
+    ...s.logos.map(logoLine),
+    `- On every reel unless a reel turns ${s.logos.length > 1 ? "them" : "it"} off.`,
+    `- **Where Premiere finds ${s.logos.length > 1 ? "them" : "it"}:** ${s.folder.trim() || "not given, so Premiere looks by name"}.`,
   ];
+}
+
+/* ---------- Kept in this browser ---------- */
+
+export const LOGOS_KEY = "msjhub:station-logos";
+/** Sent on this page when the logos change, so what shows them updates. Other tabs hear of it from the storage event. */
+export const LOGO_EVENT = "msjhub:station-logos";
+
+/** The saved logos as stored text, or null. Stable between calls, so React can subscribe to it. */
+export function rawLogos(): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(LOGOS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseLogos(raw: string | null): StationLogos {
+  if (!raw) return NO_LOGOS;
+  try {
+    const parsed = StationLogos.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : NO_LOGOS;
+  } catch {
+    return NO_LOGOS;
+  }
+}
+
+export const loadLogos = (): StationLogos => parseLogos(rawLogos());
+
+/** Saves the logos' settings and tells this page. False when the browser won't keep them. */
+export function saveLogos(s: StationLogos): boolean {
+  try {
+    localStorage.setItem(LOGOS_KEY, JSON.stringify(s));
+  } catch {
+    return false;
+  }
+  window.dispatchEvent(new Event(LOGO_EVENT));
+  return true;
 }
 
 /**

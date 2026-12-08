@@ -15,14 +15,14 @@ import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
-import { captionBold, captionFontOf, captionPunctuationOf, loadTaste, paceOf, reelLogo } from "@/lib/station-taste";
+import { captionBold, captionFontOf, captionPunctuationOf, loadTaste, paceOf, reelLogos } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
 import { Delivery } from "./Delivery";
 import { PlanReview } from "./PlanReview";
 import { WordsReview } from "./WordsReview";
-import { useStationLogo } from "../useStationLogo";
+import { useStationLogos } from "../useStationLogos";
 import { useStationTaste } from "../useStationTaste";
 
 const EMPTY: BriefState = {
@@ -129,8 +129,10 @@ export function EditScreen({
   const [edits, setEdits] = useState<CaptionEdits>(initialSession?.edits ?? NO_EDITS);
   const taste = useStationTaste();
   const punctuation = captionPunctuationOf(taste);
-  // The station's logo image. The reel uses it unless it's turned off in Plan review.
-  const stationLogo = useStationLogo();
+  // The station's logos. The reel uses them unless they're turned off in Plan review.
+  const stationLogos = useStationLogos();
+  // Only the logos whose pictures are on this computer: settings alone would put an empty track in the XML.
+  const logosHere = useMemo(() => (stationLogos?.logos ?? []).flatMap((p) => (p.image ? [{ logo: p.logo, image: p.image }] : [])), [stationLogos]);
 
   const save = useRef(onSession);
   useEffect(() => {
@@ -432,10 +434,11 @@ export function EditScreen({
     const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
     // The font goes into the XML's titles and the preview alike, so the preview shows what Premiere will draw.
     const font = captionFontOf(briefState.brief.style);
-    // So does the logo, and only when its image is on this computer: settings alone would put an empty track in the XML.
-    const logo = stationLogo ? reelLogo(taste, briefState.brief.style) : null;
-    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) }, logo });
-    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, font, logo };
+    // So do the logos, unless this reel has turned them off.
+    const logos = reelLogos(logosHere.map((p) => p.logo), briefState.brief.style);
+    const logoFolder = stationLogos?.folder ?? "";
+    const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) }, logos, logoFolder });
+    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, font, logos, logoFolder };
     setDelivery(d);
     setStage("delivery");
     persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d, edits });
@@ -454,7 +457,7 @@ export function EditScreen({
     if (!c || !delivery || !plan) return;
     const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
     const brief = { ...briefState, originalFolder: folder };
-    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font, bold: captionBold(delivery.font ?? CAPTION_TITLE.font) }, logo: delivery.logo });
+    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font, bold: captionBold(delivery.font ?? CAPTION_TITLE.font) }, logos: delivery.logos, logoFolder: delivery.logoFolder });
     const d: EditDelivery = { ...delivery, xml };
     setBriefState(brief);
     setDelivery(d);
@@ -463,7 +466,7 @@ export function EditScreen({
   }
 
   /**
-   * The station's logo on or off for this reel, from Plan review. It's a look
+   * The station's logos on or off for this reel, all together, from Plan review. It's a look
    * choice like the font, so no new plan; files already made had the old
    * choice, so they're cleared, as when a shot's framing changes.
    */
@@ -514,9 +517,16 @@ export function EditScreen({
   // What each plan leaves out of the footage, for the plan review. Worked out here, from the transcript and the cut.
   const omitted = useMemo(() => (stage === "review" && job ? leftOutOf(plans, job) : undefined), [stage, job, plans]);
   const fileNames = useMemo(() => Object.fromEntries(sourceList.map((x) => [x.id, x.originalName])), [sourceList]);
-  // One object for as long as the files and the logo stay the same: the preview starts over whenever it changes.
-  const placedLogo = delivery?.logo;
-  const deliveryLogo = useMemo(() => (placedLogo && stationLogo ? { blob: stationLogo.blob, placement: placedLogo } : null), [placedLogo, stationLogo]);
+  // One array for as long as the files and the logos stay the same: the preview starts over whenever it changes.
+  const placedLogos = delivery?.logos;
+  const deliveryLogos = useMemo(
+    () =>
+      (placedLogos ?? []).flatMap((placement) => {
+        const here = logosHere.find((p) => p.logo.id === placement.id);
+        return here ? [{ blob: here.image.blob, placement }] : [];
+      }),
+    [placedLogos, logosHere],
+  );
   const sourceSizes = useMemo(() => Object.fromEntries(sourceList.filter((x) => x.hasVideo && x.width > 0 && x.height > 0).map((x) => [x.id, { width: x.width, height: x.height }])), [sourceList]);
 
   if (!view.enabled) {
@@ -616,15 +626,15 @@ export function EditScreen({
       )}
 
       {stage === "review" && job && (
-        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} onSetFrame={setFrame} sizes={sourceSizes} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} logo={stationLogo && taste?.logo ? { src: stationLogo.url, placement: taste.logo, on: briefState.brief.style?.logo !== false, onToggle: setLogoOn } : null} />
+        <PlanReview key={plans.length} plans={plans} thumbs={job.thumbs} busy={busy} busyText={busyText} onSend={send} onApprove={() => goTo("words")} remaining={remaining} onSetFit={setFit} onSetFrame={setFrame} sizes={sourceSizes} handEdits={latest ? handEdits(latest, edits) : 0} leftOut={omitted} files={fileNames} logos={logosHere.length ? { items: logosHere.map((p) => ({ src: p.image.url, placement: p.logo })), on: briefState.brief.style?.logo !== false, onToggle: setLogoOn } : null} />
       )}
 
       {stage === "words" && job && latest && wordsCut && (
         <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} />
       )}
 
-      {/* The preview draws the logo, so it waits the moment it takes to read it. */}
-      {stage === "delivery" && delivery && job && stationLogo !== undefined && (
+      {/* The preview draws the logos, so it waits the moment it takes to read them. */}
+      {stage === "delivery" && delivery && job && stationLogos !== undefined && (
         <Delivery
           slug={briefState.brief.slug}
           version={delivery.version}
@@ -638,7 +648,7 @@ export function EditScreen({
           folder={briefState.originalFolder}
           onFolder={changeFolder}
           font={delivery.font}
-          logo={deliveryLogo}
+          logos={deliveryLogos}
         />
       )}
     </div>

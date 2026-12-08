@@ -43,7 +43,7 @@ export function PlanReview({
   handEdits = 0,
   leftOut,
   files = {},
-  logo,
+  logos,
 }: {
   plans: Plan[];
   thumbs: Record<string, string>;
@@ -65,8 +65,8 @@ export function PlanReview({
   leftOut?: Map<number, LeftOutData>;
   /** Each source's file name, by source id. */
   files?: Record<string, string>;
-  /** The station's logo, when it has one: shown on the frames while it's on, with a switch to turn it off for this reel. */
-  logo?: { src: string; placement: Logo; on: boolean; onToggle: (on: boolean) => void } | null;
+  /** The station's logos, when it has any: shown on the frames while they're on, with one switch to turn them all off for this reel. */
+  logos?: { items: { src: string; placement: Logo }[]; on: boolean; onToggle: (on: boolean) => void } | null;
 }) {
   const [viewing, setViewing] = useState(plans.length - 1);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -127,7 +127,7 @@ export function PlanReview({
           </span>
           <span>All audio from the footage</span>
         </p>
-        {logo && <LogoSwitch logo={logo} first={p.beats[0]?.video[0]} thumbs={thumbs} sizes={sizes} />}
+        {logos && logos.items.length > 0 && <LogoSwitch logos={logos} first={p.beats[0]?.video[0]} thumbs={thumbs} sizes={sizes} />}
         {p.changed && (
           <div className="flex flex-col gap-1 rounded-2xl bg-green-soft px-4 py-3 text-sm">
             <p className="font-semibold">What changed from v{p.version - 1}</p>
@@ -187,7 +187,7 @@ export function PlanReview({
                         <div key={`${s.shot}-${i}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
                           <div className="relative flex h-[5.75rem] w-[3.25rem] items-center overflow-hidden rounded-md bg-ink">
                             <ShotThumb src={thumbs[s.shot]} shot={s} size={size} />
-                            {logo?.on && <LogoOver src={logo.src} placement={logo.placement} />}
+                            {logos?.on && <LogosOver items={logos.items} />}
                           </div>
                           <div className="min-w-0 text-sm">
                             <p className="text-xs font-semibold text-ink-3">{s.shot}</p>
@@ -364,43 +364,49 @@ export function PlanReview({
   );
 }
 
-/** The station's logo over a frame, where the reel will have it. */
-function LogoOver({ src, placement }: { src: string; placement: Logo }) {
-  const b = logoBox(placement);
+/** The station's logos over a frame, where the reel will have them. */
+function LogosOver({ items }: { items: { src: string; placement: Logo }[] }) {
   const pct = (v: number) => `${v * 100}%`;
-  // eslint-disable-next-line @next/next/no-img-element -- the station's own logo, a local blob URL
-  return <img src={src} alt="" aria-hidden className="pointer-events-none absolute max-w-none" style={{ left: pct(b.left), top: pct(b.top), width: pct(b.width), height: pct(b.height), opacity: placement.opacity }} data-testid="plan-logo-over" />;
+  return items.map(({ src, placement }) => {
+    const b = logoBox(placement);
+    // eslint-disable-next-line @next/next/no-img-element -- the station's own logo, a local blob URL
+    return <img key={placement.id} src={src} alt="" aria-hidden className="pointer-events-none absolute max-w-none" style={{ left: pct(b.left), top: pct(b.top), width: pct(b.width), height: pct(b.height), opacity: placement.opacity }} data-testid="plan-logo-over" />;
+  });
 }
 
-/** The switch for the station's logo on this reel, beside the reel's first frame with the logo on it. */
-function LogoSwitch({ logo, first, thumbs, sizes }: { logo: NonNullable<Parameters<typeof PlanReview>[0]["logo"]>; first?: PlanShot; thumbs: Record<string, string>; sizes: Record<string, { width: number; height: number }> }) {
-  const spot = spotOf(logo.placement);
+/** The one switch for the station's logos on this reel, beside the reel's first frame with them on it. */
+function LogoSwitch({ logos, first, thumbs, sizes }: { logos: NonNullable<Parameters<typeof PlanReview>[0]["logos"]>; first?: PlanShot; thumbs: Record<string, string>; sizes: Record<string, { width: number; height: number }> }) {
+  const many = logos.items.length > 1;
+  const one = logos.items[0].placement;
+  const spot = spotOf(one);
   const where = spot ? LOGO_SPOTS[spot].toLowerCase() : "where your station placed it";
   return (
     <div className="flex items-start gap-4 rounded-2xl bg-surface p-4" data-testid="plan-logo">
       <div className="relative flex aspect-[9/16] w-20 shrink-0 items-center overflow-hidden rounded-lg bg-ink">
         {first && <ShotThumb src={thumbs[first.shot]} shot={first} size={sizes[first.source]} />}
-        {logo.on && <LogoOver src={logo.src} placement={logo.placement} />}
+        {logos.on && <LogosOver items={logos.items} />}
       </div>
       <div className="flex min-w-0 flex-col gap-2 text-sm">
         <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
           <button
             type="button"
             role="switch"
-            aria-checked={logo.on}
-            onClick={() => logo.onToggle(!logo.on)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${logo.on ? "bg-blue" : "bg-line-strong"}`}
+            aria-checked={logos.on}
+            onClick={() => logos.onToggle(!logos.on)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${logos.on ? "bg-blue" : "bg-line-strong"}`}
             data-testid="plan-logo-switch"
           >
-            <span aria-hidden className={`inline-block size-5 rounded-full bg-white shadow transition-transform duration-200 ${logo.on ? "translate-x-5.5" : "translate-x-0.5"}`} />
+            <span aria-hidden className={`inline-block size-5 rounded-full bg-white shadow transition-transform duration-200 ${logos.on ? "translate-x-5.5" : "translate-x-0.5"}`} />
           </button>
-          Station logo on this reel
+          {many ? "Station logos on this reel" : "Station logo on this reel"}
         </label>
         <p className="text-ink-2">
-          {logo.on
-            ? `On: ${where}, at ${Math.round(logo.placement.opacity * 100)}% opacity, in the preview and the Premiere XML. Turn it off if the footage already shows your logo.`
-            : "Off for this reel. The preview and the Premiere XML leave it out."}{" "}
-          Its place and size are set on the Station style page.
+          {logos.on
+            ? many
+              ? `On: all ${logos.items.length}, where your station placed them, in the preview and the Premiere XML. Turn them off if the footage already shows your logo.`
+              : `On: ${where}, at ${Math.round(one.opacity * 100)}% opacity, in the preview and the Premiere XML. Turn it off if the footage already shows your logo.`
+            : `Off for this reel. The preview and the Premiere XML leave ${many ? "them" : "it"} out.`}{" "}
+          {many ? "Their places and sizes are" : "Its place and size are"} set on the Station style page.
         </p>
       </div>
     </div>

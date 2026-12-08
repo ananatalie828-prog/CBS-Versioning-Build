@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { APP_ZONES, atSpot, clampLogo, Logo, LOGO_SIZE, logoBox, logoHeight, logoLines, logoMotion, newLogo, pngName, spotOf, underAppButtons } from "@/lib/station-logo";
-import { DEFAULT_TASTE, parseTaste, reelLogo, StationTaste, tasteMarkdown } from "@/lib/station-taste";
+import { APP_ZONES, atSpot, clampLogo, Logo, LOGO_MAX, LOGO_SIZE, logoBox, logoHeight, logoLines, logoMotion, newLogo, NO_LOGOS, parseLogos, pngName, resizeLogo, spotOf, StationLogos, underAppButtons } from "@/lib/station-logo";
+import { DEFAULT_TASTE, parseTaste, reelLogos, StationTaste, tasteMarkdown } from "@/lib/station-taste";
 import { LogoError, logoToPng } from "@/lib/edit/browser/logo-image";
 
 // A wide logo, 400 x 200, like most station bugs.
@@ -10,10 +10,11 @@ const inside = (l: Logo) => {
   return b.left >= -1e-9 && b.top >= -1e-9 && b.left + b.width <= 1 + 1e-9 && b.top + b.height <= 1 + 1e-9;
 };
 
-describe("the station's logo", () => {
+describe("the station's logos", () => {
   it("starts top right, an eighth of the frame wide, at 70%, clear of the apps' buttons", () => {
     const l = newLogo(img);
-    expect(l).toMatchObject({ size: 0.125, opacity: 0.7, folder: "" });
+    expect(l).toMatchObject({ size: 0.125, opacity: 0.7 });
+    expect(l.id).not.toBe("");
     expect(spotOf(l)).toBe("top_right");
     expect(inside(l)).toBe(true);
     expect(underAppButtons(l)).toBe(false);
@@ -31,15 +32,50 @@ describe("the station's logo", () => {
     expect(spotOf({ ...l, x: l.x - 0.05 })).toBeNull();
   });
 
-  it("keeps all of the logo in the frame and its size within limits, however it's dragged", () => {
+  it("starts each new logo at the next free spot, then in the middle once all three are taken", () => {
+    const a = newLogo(img);
+    const b = newLogo(img, [a]);
+    const c = newLogo(img, [a, b]);
+    const d = newLogo(img, [a, b, c]);
+    expect([a, b, c].map(spotOf)).toEqual(["top_right", "top_left", "top_middle"]);
+    expect(d).toMatchObject({ x: 0.5, y: 0.5 });
+    expect(new Set([a, b, c, d].map((l) => l.id)).size).toBe(4);
+    // A spot freed by moving a logo off it is offered again.
+    expect(spotOf(newLogo(img, [{ ...a, x: 0.4, y: 0.4 }, b]))).toBe("top_right");
+  });
+
+  it("keeps all of the logo in the frame, however it's dragged, and lets it grow to the frame's whole width", () => {
     const l = newLogo(img);
     expect(inside(clampLogo({ ...l, x: 1.5, y: -0.3 }))).toBe(true);
-    expect(clampLogo({ ...l, size: 0.9 }).size).toBe(LOGO_SIZE.max);
+    // No cap short of the frame: 90% stays 90%, and the most is the whole width.
+    expect(clampLogo({ ...l, size: 0.9 }).size).toBe(0.9);
+    expect(LOGO_SIZE.max).toBe(1);
+    const whole = clampLogo({ ...l, size: 1.5 });
+    expect(whole.size).toBe(1);
+    expect(inside(whole)).toBe(true);
     expect(clampLogo({ ...l, size: 0.01 }).size).toBe(LOGO_SIZE.min);
+    // A big size still reads back, rather than dropping the logo.
+    expect(parseLogos(JSON.stringify({ logos: [{ ...l, size: 0.8 }] })).logos[0].size).toBe(0.8);
     // A very tall logo can't be as wide, or it would run off the top and bottom.
     const tall = clampLogo({ ...l, width: 100, height: 1000, size: 0.5 });
     expect(logoHeight(tall)).toBeLessThanOrEqual(1 + 1e-9);
     expect(inside(tall)).toBe(true);
+  });
+
+  it("resizes from the keyboard the way the corners can't: at a spot it stays there, placed by hand it keeps its centre", () => {
+    const l = newLogo(img);
+    const bigger = resizeLogo(l, 0.3);
+    expect(bigger.size).toBe(0.3);
+    expect(spotOf(bigger)).toBe("top_right");
+    const byHand = { ...l, x: 0.4, y: 0.5 };
+    expect(resizeLogo(byHand, 0.2)).toMatchObject({ size: 0.2, x: 0.4, y: 0.5 });
+    expect(inside(resizeLogo(byHand, 3))).toBe(true);
+    // Shrunk step by step from the whole width, it stays centred: at 86% wide all three spots meet, and the middle wins.
+    let l2 = clampLogo({ ...l, size: 1 });
+    l2 = { ...l2, ...atSpot(l2, "top_middle") };
+    for (let i = 0; i < 40; i++) l2 = resizeLogo(l2, l2.size - 0.01);
+    expect(l2.x).toBeCloseTo(0.5, 9);
+    expect(spotOf(l2)).toBe("top_middle");
   });
 
   it("says when the logo is where Instagram or TikTok put their buttons", () => {
@@ -74,24 +110,42 @@ describe("the station's logo", () => {
     expect(r.vert).toBeCloseTo((-0.25 * 1920) / 200, 6); // 480 px up, over the PNG's height
   });
 
-  it("is part of TASTE.md, and a profile saved before there was a logo still loads", () => {
-    const t = StationTaste.parse({ station: "WBZ-TV", confirmedAt: "2026-12-08", logo: newLogo(img, "/Volumes/Graphics/Logos") });
-    const md = tasteMarkdown(t);
-    expect(md).toContain("### Logo\n\n- **Logo:** WBZ News.png, top right, 13% of the frame's width, at 70% opacity.");
-    expect(md).toContain("- **Where Premiere finds it:** /Volumes/Graphics/Logos.");
-    expect(tasteMarkdown(DEFAULT_TASTE)).toContain("- **Logo:** none.");
-    expect(logoLines({ ...newLogo(img), x: 0.4, y: 0.3 })[0]).toContain("placed by hand, its centre 40% across and 30% down");
-    expect(parseTaste(JSON.stringify({ station: "KPIX" }))?.logo).toBeNull();
-    // A broken logo setting drops the logo rather than the whole profile.
-    expect(parseTaste(JSON.stringify({ station: "KPIX", logo: { fileName: "x.png", size: "big" } }))).toMatchObject({ station: "KPIX", logo: null });
+  it("are part of TASTE.md, every logo with its place, and the folder Premiere looks in", () => {
+    const a = newLogo(img);
+    const b = { ...newLogo({ ...img, fileName: "CBS Eye.png" }, [a]), x: 0.4, y: 0.3 };
+    const md = tasteMarkdown(StationTaste.parse({ station: "WBZ-TV" }), StationLogos.parse({ folder: "/Volumes/Graphics/Logos", logos: [a, b] }));
+    expect(md).toContain("### Logos\n\n- **WBZ News.png:** top right, 13% of the frame's width, at 70% opacity.");
+    expect(md).toContain("- **CBS Eye.png:** placed by hand, its centre 40% across and 30% down");
+    expect(md).toContain("- On every reel unless a reel turns them off.");
+    expect(md).toContain("- **Where Premiere finds them:** /Volumes/Graphics/Logos.");
+    expect(logoLines(StationLogos.parse({ logos: [a] }))).toContain("- **Where Premiere finds it:** not given, so Premiere looks by name.");
+    expect(tasteMarkdown(DEFAULT_TASTE)).toContain("- **Logos:** none.");
+    expect(tasteMarkdown(DEFAULT_TASTE, NO_LOGOS)).toContain("- **Logos:** none.");
   });
 
-  it("goes on every reel unless that reel turns it off", () => {
-    const t = StationTaste.parse({ logo: newLogo(img) });
-    expect(reelLogo(t, {})).toEqual(t.logo);
-    expect(reelLogo(t, { logo: true })).toEqual(t.logo);
-    expect(reelLogo(t, { logo: false })).toBeNull();
-    expect(reelLogo(DEFAULT_TASTE, {})).toBeNull();
-    expect(reelLogo(null, {})).toBeNull();
+  it("are kept apart from the profile, so a profile saved with the old single logo still loads", () => {
+    const old = parseTaste(JSON.stringify({ station: "KPIX", logo: { fileName: "x.png", size: 0.2 } }));
+    expect(old).toMatchObject({ station: "KPIX" });
+    expect(old).not.toHaveProperty("logo");
+  });
+
+  it("read back from this browser, dropping only a logo whose settings don't read, and never more than the limit", () => {
+    const a = newLogo(img);
+    const saved = JSON.stringify({ version: 1, folder: "/Logos", logos: [a, { id: "x", fileName: "broken.png", size: "big" }] });
+    expect(parseLogos(saved)).toEqual({ version: 1, folder: "/Logos", logos: [a] });
+    const many = Array.from({ length: LOGO_MAX + 2 }, () => newLogo(img));
+    expect(parseLogos(JSON.stringify({ logos: many })).logos).toHaveLength(LOGO_MAX);
+    expect(parseLogos(null)).toEqual(NO_LOGOS);
+    expect(parseLogos("not json")).toEqual(NO_LOGOS);
+    expect(parseLogos(JSON.stringify({ logos: "nope", folder: 7 }))).toEqual(NO_LOGOS);
+  });
+
+  it("go on every reel unless that reel turns them all off", () => {
+    const logos = [newLogo(img), newLogo(img)];
+    expect(reelLogos(logos, {})).toEqual(logos);
+    expect(reelLogos(logos, { logo: true })).toEqual(logos);
+    expect(reelLogos(logos, { logo: false })).toEqual([]);
+    expect(reelLogos(logos, null)).toEqual(logos);
+    expect(reelLogos([], {})).toEqual([]);
   });
 });

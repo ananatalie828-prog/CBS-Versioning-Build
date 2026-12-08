@@ -23,8 +23,10 @@ export interface XmlInput {
   lines?: Record<number, string>;
   /** size is the font size in sequence pixels, the same 64 the preview draws. */
   captionStyle?: { font: string; size: number; bold: boolean; vert: number };
-  /** The station's logo, on its own track above the captions for the whole reel. */
-  logo?: Logo | null;
+  /** The station's logos, each on its own track above the captions for the whole reel, a later one above an earlier one. */
+  logos?: Logo[];
+  /** The folder on the edit computer the logos' PNGs are in. Blank: the XML names the files only. */
+  logoFolder?: string;
 }
 
 /**
@@ -128,17 +130,17 @@ class X {
 }
 
 /**
- * The logo: one still, the whole length of the reel, on the top video track,
- * with Basic Motion for its size and place and Opacity for how faint it is.
- * The file is the PNG from the Station style page, named as it was downloaded.
- * None of this has been checked in Premiere yet: whether it takes the still
- * this way, places and fades it as the preview does, and where it looks when
- * there's no folder.
+ * A logo: one still, the whole length of the reel, on its own video track
+ * above the captions, with Basic Motion for its size and place and Opacity for
+ * how faint it is. The file is the PNG from the Station style page, named as
+ * it was downloaded. None of this has been checked in Premiere yet: whether it
+ * takes the still this way, places and fades it as the preview does, and where
+ * it looks when there's no folder.
  */
-function logoTrack(x: X, logo: Logo, total: number, rate: () => void) {
+function logoTrack(x: X, logo: Logo, n: number, folder: string, total: number, rate: () => void) {
   const { scale, horiz, vert } = logoMotion(logo, SEQUENCE);
   x.open("track");
-  x.open("clipitem", { id: "clipitem-logo" });
+  x.open("clipitem", { id: `clipitem-logo-${n}` });
   x.leaf("name", logo.fileName);
   x.leaf("enabled", "TRUE");
   x.leaf("duration", total);
@@ -147,9 +149,9 @@ function logoTrack(x: X, logo: Logo, total: number, rate: () => void) {
   x.leaf("end", total);
   x.leaf("in", 0);
   x.leaf("out", total);
-  x.open("file", { id: "file-logo" });
+  x.open("file", { id: `file-logo-${n}` });
   x.leaf("name", logo.fileName);
-  const url = fileUrl(logo.folder, logo.fileName);
+  const url = fileUrl(folder, logo.fileName);
   if (url) x.leaf("pathurl", url);
   rate();
   x.leaf("duration", total);
@@ -472,7 +474,7 @@ export function buildXml(input: XmlInput): string {
     });
     x.close("track");
   }
-  if (input.logo && total > 0) logoTrack(x, input.logo, total, rate);
+  if (total > 0) (input.logos ?? []).forEach((l, i) => logoTrack(x, l, i + 1, input.logoFolder ?? "", total, rate));
   x.close("video");
 
   // Audio: channel 1 and 2 on their own tracks, as in the first test reel's XML

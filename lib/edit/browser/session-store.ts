@@ -36,8 +36,10 @@ export interface EditDelivery {
   xml: string;
   /** The captions' font, as the XML names it, so the preview draws the same one. Missing in files made before there was a choice: Arial. */
   font?: string;
-  /** The station's logo as the XML placed it, so the preview draws it the same. Missing or null: no logo. */
-  logo?: Logo | null;
+  /** The station's logos as the XML placed them, so the preview draws them the same. Missing or empty: none. */
+  logos?: Logo[];
+  /** The folder the XML says the logos are in, so a new footage folder keeps it. */
+  logoFolder?: string;
 }
 
 export interface EditSession {
@@ -211,33 +213,39 @@ export async function deleteEditSession(projectId: string): Promise<void> {
   }
 }
 
-/* ---------- The station's logo ---------- */
+/* ---------- The station's logos ---------- */
 
 /**
- * The logo PNG from the Station style page, kept with the footage. Its key has
- * no project's prefix, so no project's save or delete ever reaches it.
+ * Each logo's PNG from the Station style page, kept with the footage under the
+ * logo's id. The keys have no project's prefix, so no project's save or delete
+ * ever reaches them. Their settings are kept apart (lib/station-logo).
  */
-const LOGO_KEY = "@station/logo";
-export const LOGO_EVENT = "msjhub:station-logo";
+const logoKey = (id: string) => `@station/logo/${id}`;
 
-/** The station's logo PNG, or null if it has none (or it can't be read). */
-export async function loadStationLogo(): Promise<Blob | null> {
+/** A logo's PNG, or null if it isn't in this browser (or can't be read). */
+export async function loadLogoImage(id: string): Promise<Blob | null> {
   try {
     const d = await db();
-    const blob = (await result(d.transaction(FILES, "readonly").objectStore(FILES).get(LOGO_KEY))) as Blob | undefined;
+    const blob = (await result(d.transaction(FILES, "readonly").objectStore(FILES).get(logoKey(id)))) as Blob | undefined;
     return blob ?? null;
   } catch (err) {
-    console.warn("Couldn't read the station's logo", err);
+    console.warn("Couldn't read a station logo", err);
     return null;
   }
 }
 
-/** Saves the station's logo PNG, or removes it (null), then tells open pages. Throws if it can't be saved. */
-export async function saveStationLogo(blob: Blob | null): Promise<void> {
+/** Saves a logo's PNG. Throws if the browser won't keep it. */
+export async function saveLogoImage(id: string, blob: Blob): Promise<void> {
   const d = await db();
   const tx = d.transaction(FILES, "readwrite");
-  if (blob) tx.objectStore(FILES).put(blob, LOGO_KEY);
-  else tx.objectStore(FILES).delete(LOGO_KEY);
+  tx.objectStore(FILES).put(blob, logoKey(id));
   await done(tx);
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(LOGO_EVENT));
+}
+
+/** Removes a logo's PNG. */
+export async function deleteLogoImage(id: string): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(FILES, "readwrite");
+  tx.objectStore(FILES).delete(logoKey(id));
+  await done(tx);
 }
