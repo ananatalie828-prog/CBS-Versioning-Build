@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { completeJson, editModel, extractJson, LlmError, streamText, type LlmPart } from "../llm";
+import { MIN_PICTURE } from "./cut";
 import { locate, VERIFIED_SCORE, wordEnd } from "./text";
 import { reelStyleLines, tastePromptBlock, type StationTaste } from "../station-taste";
 import type { Brief, Feedback, Plan, PlanBeat, PlanCheck, Shot, SourceInfo, Word } from "./types";
@@ -183,6 +184,10 @@ function briefText(b: Brief, sources: SourceInfo[]): string {
 }
 
 function userContent(input: PlanInput, withFrames: boolean, extra: string): LlmPart[] {
+  // A shot too short to show cleanly (a few frames between two cuts) is kept for its edges but not offered:
+  // the cutter would leave it out (MIN_PICTURE). A shot pointing at one of them for its picture gets its own frame.
+  const shots = input.shots.filter((s) => s.end - s.start >= MIN_PICTURE);
+  const offered = new Set(shots.map((s) => s.id));
   const parts: LlmPart[] = [
     { type: "text", text: `<brief>\n${briefText(input.brief, input.sources)}\n</brief>` },
     ...(input.station ? [{ type: "text" as const, text: `<station_style>\n${tastePromptBlock(input.station)}\n</station_style>` }] : []),
@@ -193,12 +198,12 @@ function userContent(input: PlanInput, withFrames: boolean, extra: string): LlmP
         .map((s) => transcriptLines(s.id, input.words[s.id]))
         .join("\n")}\n</transcript>`,
     },
-    { type: "text", text: `<shots>\n${input.shots.map((s) => `${s.id}: ${s.sourceId} ${fmt(s.start)}-${fmt(s.end)}`).join("\n")}\n</shots>` },
+    { type: "text", text: `<shots>\n${shots.map((s) => `${s.id}: ${s.sourceId} ${fmt(s.start)}-${fmt(s.end)}`).join("\n")}\n</shots>` },
   ];
   if (withFrames) {
     parts.push({ type: "text", text: "One frame from the middle of each shot follows." });
-    for (const s of input.shots) {
-      if (s.sameAs) {
+    for (const s of shots) {
+      if (s.sameAs && offered.has(s.sameAs)) {
         parts.push({ type: "text", text: `Frame of ${s.id}: same picture as ${s.sameAs}.` });
         continue;
       }
