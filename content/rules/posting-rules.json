@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updated": "2026-11-06",
-  "note": "Which accounts a story should post to. Rules are checked top to bottom; a story gets every account from every rule it matches. Conditions: tone, sectionsAny (story topics), and the yes/no story details longMaterial, onCamera and strongVisuals. Edit this file to change the rules. No AI decides this.",
+  "updated": "2026-12-07",
+  "note": "Which accounts a story should post to. Reach first: every story goes to the short-video platforms where people find news, and accounts are listed in reach order (TikTok, Instagram, YouTube Shorts, Facebook, YouTube, X). Rules are checked top to bottom; a story gets every account from every rule it matches. Conditions: tone, sectionsAny (story topics), and the yes/no story details onCamera and strongVisuals. No YouTube long-form: the YouTube channel gets the aired package. Edit this file to change the rules. No AI decides this.",
   "accounts": [
     {
       "id": "station_facebook",
@@ -49,16 +49,18 @@
   ],
   "rules": [
     {
-      "id": "always-monetized",
+      "id": "every-story-reach",
       "label": "Every story",
       "when": {
         "always": true
       },
       "accounts": [
-        "station_facebook",
-        "station_youtube_shorts"
+        "station_tiktok",
+        "instagram_collab",
+        "station_youtube_shorts",
+        "station_facebook"
       ],
-      "why": "Facebook and YouTube pay on every video, so every story goes there first."
+      "why": "Reach first: every story goes where people find news on their phones (TikTok, Instagram Reels, YouTube Shorts), and to Facebook. The aired package can go up as-is if it looks right on social."
     },
     {
       "id": "hard-news",
@@ -70,7 +72,7 @@
         "station_youtube",
         "station_x"
       ],
-      "why": "Hard news performs best; the full package goes to YouTube and the facts go to X."
+      "why": "Hard news performs best on every platform. The aired package goes to the YouTube channel as-is (cleaned up, not long-form) and the facts go to X."
     },
     {
       "id": "breaking-sections",
@@ -96,22 +98,9 @@
         "tone": "light"
       },
       "accounts": [
-        "instagram_collab",
-        "station_tiktok",
         "reporter_tiktok"
       ],
-      "why": "Light stories travel on Instagram and TikTok, and a reporter's own on-location voice does best there."
-    },
-    {
-      "id": "long-material",
-      "label": "Long interview or extra footage",
-      "when": {
-        "longMaterial": true
-      },
-      "accounts": [
-        "station_youtube"
-      ],
-      "why": "A long interview or extra footage makes a YouTube video of 8+ minutes, which earns mid-roll ads."
+      "why": "Light stories travel on your own TikTok as well as the station's; your on-location voice does best there."
     },
     {
       "id": "on-camera",
@@ -123,7 +112,7 @@
         "instagram_collab",
         "reporter_tiktok"
       ],
-      "why": "When you're on camera, your own account and the Instagram collab carry your voice."
+      "why": "A selfie debrief from the scene is the default for most stories, so your own account and the Instagram collab carry your voice. Say you won't be on camera and they drop off."
     },
     {
       "id": "strong-visuals",
@@ -134,7 +123,7 @@
       "accounts": [
         "instagram_collab"
       ],
-      "why": "Strong photos or several key facts make an Instagram carousel, which beats video there on engagement."
+      "why": "Strong photos or several key facts make an Instagram carousel, which beats video there on engagement. For the biggest stories, post both the video and a carousel."
     }
   ]
 }

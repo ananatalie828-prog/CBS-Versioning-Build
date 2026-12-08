@@ -55,9 +55,9 @@ Pick one. Asking for everything gets nothing.
 
 **Instagram Reels.** 9:16, 1080 x 1920, 30 fps or more. Instagram's tips that fit news: relatable ("that's my street"), your own perspective, your take on what's happening now, a reveal. Shown less: watermarks, borders, low resolution, muted, mostly text, reposts.
 
-**YouTube Shorts.** Make it as a Short, not a trimmed long video. It can tease the long-form or the newscast but needs its own hook. End on a frame that loops.
+**YouTube Shorts.** Make it as a Short, not a trimmed long video. It can tease the newscast but needs its own hook. End on a frame that loops.
 
-**YouTube long-form.** Judged on satisfaction. The first 30 seconds must match the title and thumbnail. Hook in 5 to 10 seconds. Chapters, with a new visual, SOT or fact every 20 to 30 seconds. No still image under long narration. Title, thumbnail and opening make one honest promise.
+**YouTube (feed).** Post the aired package, not a long-form cut: the feed is close to broadcast. Clean it up for social (no TV banners or lower thirds, no faces cut off). Title, thumbnail and opening make one honest promise.
 
 **Facebook and X.** No platform-specific rules in the guide yet. Use the vertical rules above and check with the social team.
 

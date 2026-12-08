@@ -1,10 +1,10 @@
 "use client";
 import { Check, FileVideo, Info, Upload, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { recentFolders } from "@/lib/edit/browser/folders";
 import { detectFps } from "@/lib/edit/browser/media";
 import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
-import { LENGTH_MAX_S, LENGTH_MIN_S, LENGTH_STEP_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
+import { LENGTH_MARKS_S, LENGTH_MAX_S, LENGTH_MIN_S, LENGTH_STEP_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import type { Brief } from "@/lib/edit/types";
 import { BRIDGE_GAPS, CAPTION_FONTS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
 import { Radio } from "../StationSetup";
@@ -33,6 +33,9 @@ export interface BriefState {
   reporterFile: File | null;
   originalFolder: string;
 }
+
+/** The width of the length slider's thumb, roughly, in Chrome and Safari: the marks under the slider allow for it. */
+const THUMB_PX = 16;
 
 export function BriefForm({
   initial,
@@ -150,12 +153,22 @@ export function BriefForm({
             className="h-6 w-full cursor-pointer accent-[var(--blue)]"
             data-testid="edit-length"
           />
-          <div aria-hidden className="relative h-4 text-xs tabular-nums text-ink-3">
-            {[LENGTH_MIN_S, 60, 120, LENGTH_MAX_S].map((t, i, all) => (
-              <span key={t} className="absolute top-0" style={i === 0 ? { left: 0 } : i === all.length - 1 ? { right: 0 } : { left: `${((t - LENGTH_MIN_S) / (LENGTH_MAX_S - LENGTH_MIN_S)) * 100}%`, transform: "translateX(-50%)" }}>
-                {lengthLabel(t)}
-              </span>
-            ))}
+          <div aria-hidden className="relative h-6 text-xs tabular-nums text-ink-3" data-testid="edit-length-marks">
+            {LENGTH_MARKS_S.map((t, i, all) => {
+              const f = (t - LENGTH_MIN_S) / (LENGTH_MAX_S - LENGTH_MIN_S);
+              // The thumb's centre runs from half a thumb in from each end, so a mark sits where the thumb would be at that length.
+              const at = `calc(${f * 100}% + ${(0.5 - f) * THUMB_PX}px)`;
+              // 30s, 1min30s and 2min30s would crowd on a phone, so they show from a wider screen up.
+              const half = i > 0 && i < all.length - 1 && t % 60 !== 0 ? "hidden sm:block" : "";
+              return (
+                <Fragment key={t}>
+                  <span className={`absolute top-0 h-1.5 w-px bg-ink-3 ${half}`} style={{ left: at }} />
+                  <span className={`absolute top-2 ${half}`} style={i === 0 ? { left: 0 } : i === all.length - 1 ? { right: 0 } : { left: at, transform: "translateX(-50%)" }}>
+                    {lengthLabel(t)}
+                  </span>
+                </Fragment>
+              );
+            })}
           </div>
           <p className="text-xs text-ink-2" data-testid="edit-length-fit">
             {lengthFit(b.lengthS)} The plan lands within about 2 seconds of this. With an on-camera recap from the reporter, the whole recap is used, so the reel can run longer.

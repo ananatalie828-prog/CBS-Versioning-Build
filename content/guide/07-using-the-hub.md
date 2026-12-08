@@ -15,17 +15,16 @@ How the hub works: tell it the story you're versioning, and it says where the st
 
 ## How it decides where the story goes
 The plan updates as you answer. The station's posting rules decide it, not AI:
-- **Every story:** Facebook and YouTube Shorts, because they pay on every video.
-- **Serious:** adds the YouTube channel and X.
-- **Light:** adds Instagram (station post, you as collaborator), TikTok and your own TikTok.
+- **Every story (reach first):** TikTok, Instagram (station post, you as collaborator), YouTube Shorts and Facebook.
+- **Serious:** adds the YouTube channel (the aired package, cleaned up) and X.
+- **Light:** adds your own TikTok.
 - **Crime, courts, weather or traffic:** adds X.
-- **Long interview or extra footage:** adds a YouTube video of 8+ minutes.
-- **On camera:** adds your own account and a selfie video. Say no and they drop off.
-- **Strong photos or key facts:** adds an Instagram carousel.
-Until you pick serious or light, the plan shows only Facebook and YouTube Shorts. Each account in the plan says why it's there.
+- **Selfie debrief:** the default for most stories. It adds your own account and a selfie video. Say no and they drop off.
+- **Strong photos or key facts:** adds an Instagram carousel. The biggest stories get both a video and a carousel.
+Accounts are listed in reach order. Until you pick serious or light, the plan shows only the every-story accounts. Each account in the plan says why it's there.
 
 ## What to make
-Each story gets a list of pieces, first to last: **Hook options**, vertical video, selfie video, YouTube video, carousel, captions, X post (only the ones its platforms need). Open a piece for:
+Each story gets a list of pieces, first to last: **Hook options**, vertical video, selfie video, YouTube video (the aired package), carousel, captions, X post (only the ones its platforms need). Open a piece for:
 - **Best practices** for that piece on those platforms.
 - **How to film it**, for video pieces, with links to Mimir and Premiere.
 - **Hook styles** your story's tone allows. Serious stories get plain, fact-first hooks only (see **Hook examples**).

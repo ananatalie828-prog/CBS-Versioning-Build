@@ -27,6 +27,7 @@ import type { Cut, VideoClip } from "../cut";
 import { SEQUENCE, type Caption, type SourceInfo } from "../types";
 import { placement } from "../xml";
 import { captionBold } from "../../station-taste";
+import { once, videoFor } from "./media";
 
 export class RenderError extends Error {}
 
@@ -189,7 +190,94 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
   }
 }
 
+/**
+ * How frames are read from the footage. Chrome's WebCodecs decoder is fast but
+ * can refuse a file outright ("EncodingError: Decoding error"), usually the
+ * graphics card's decoder turning down a codec, profile or size. Then the
+ * render starts over with the software decoder, and if that fails too, reads
+ * each frame by seeking a plain <video> element: slower, but it plays
+ * anything Chrome can play.
+ */
+type DecodeMode = "default" | "software" | "seek";
+
+/** A decoder that couldn't be set up or broke mid-file, as opposed to our own errors. */
+export function isDecodeFailure(err: unknown): boolean {
+  if (err instanceof RenderError) return false;
+  const name = (err as { name?: string })?.name ?? "";
+  const message = (err as { message?: string })?.message ?? String(err);
+  return name === "EncodingError" || name === "NotSupportedError" || name === "OperationError" || /decod|codec|is lost/i.test(message);
+}
+
+interface FrameReader {
+  frames(times: number[]): AsyncGenerator<CanvasImageSource | null>;
+  dispose(): void;
+}
+
+async function webCodecsReader(file: File, mode: "default" | "software"): Promise<{ reader: FrameReader; input: Input }> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const track = await input.getPrimaryVideoTrack();
+  if (!track) throw new RenderError(`${file.name} has no picture.`);
+  const shrink = Math.min(1, 1280 / Math.max(track.displayWidth, track.displayHeight));
+  const sink = new CanvasSink(track, {
+    width: Math.round((track.displayWidth * shrink) / 2) * 2,
+    height: Math.round((track.displayHeight * shrink) / 2) * 2,
+    fit: "fill",
+    ...(mode === "software" ? { decoderOptions: { hardwareAcceleration: "prefer-software" as const } } : {}),
+  });
+  return {
+    input,
+    reader: {
+      async *frames(times) {
+        let last: WrappedCanvas | null = null;
+        for await (const wc of sink.canvasesAtTimestamps(times)) {
+          if (wc) last = wc;
+          yield last?.canvas ?? null;
+        }
+      },
+      dispose: () => input.dispose?.(),
+    },
+  };
+}
+
+async function seekingReader(file: File): Promise<FrameReader> {
+  const { video, done } = videoFor(file);
+  await once(video, "loadeddata");
+  const shrink = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = new OffscreenCanvas(Math.max(2, Math.round(video.videoWidth * shrink)), Math.max(2, Math.round(video.videoHeight * shrink)));
+  const ctx = canvas.getContext("2d")!;
+  const end = Math.max(0, video.duration - 0.02);
+  return {
+    async *frames(times) {
+      for (const t of times) {
+        const at = Math.min(end, Math.max(0, t));
+        if (Math.abs(video.currentTime - at) > 1e-4) {
+          video.currentTime = at;
+          await once(video, "seeked");
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        yield canvas;
+      }
+    },
+    dispose: done,
+  };
+}
+
 export async function renderPreview(input: RenderInput, onProgress: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
+  let lastErr: unknown;
+  for (const mode of ["default", "software", "seek"] as DecodeMode[]) {
+    try {
+      return await renderWith(input, mode, onProgress, signal);
+    } catch (err) {
+      if (signal?.aborted || !isDecodeFailure(err)) throw err;
+      console.warn(`Preview: the ${mode} decoder failed, trying the next way`, err);
+      lastErr = err;
+      onProgress(0);
+    }
+  }
+  throw lastErr;
+}
+
+async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
   const { files, sources, cut, captions, fps, font } = input;
   let [W, H] = [720, 1280];
   if (!(await canEncodeVideo("avc", { width: W, height: H }))) {
@@ -207,24 +295,26 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
   if (audio) output.addAudioTrack(audio);
 
   const inputs: Input[] = [];
+  const disposers: (() => void)[] = [];
   try {
     await output.start();
     const mixed = audio ? await mixAudio(files, cut) : null;
     const audioDone = audio && mixed ? audio.add(mixed) : Promise.resolve();
 
     // One frame reader per source, decoding at about the output size.
-    const sinks = new Map<string, CanvasSink>();
+    const readers = new Map<string, FrameReader>();
     for (const id of new Set(cut.video.map((v) => v.source))) {
       const file = files.get(id);
       if (!file) throw new RenderError("A source file is missing. Start again from the brief.");
-      const inp = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-      inputs.push(inp);
-      const track = await inp.getPrimaryVideoTrack();
-      if (!track) throw new RenderError(`${file.name} has no picture.`);
-      const tw = track.displayWidth;
-      const th = track.displayHeight;
-      const shrink = Math.min(1, 1280 / Math.max(tw, th));
-      sinks.set(id, new CanvasSink(track, { width: Math.round((tw * shrink) / 2) * 2, height: Math.round((th * shrink) / 2) * 2, fit: "fill" }));
+      if (mode === "seek") {
+        const r = await seekingReader(file);
+        readers.set(id, r);
+        disposers.push(r.dispose);
+      } else {
+        const { reader, input: inp } = await webCodecsReader(file, mode);
+        inputs.push(inp);
+        readers.set(id, reader);
+      }
     }
 
     const total = Math.max(1, Math.round(cut.duration * fps));
@@ -241,13 +331,10 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
       }
       const times: number[] = [];
       for (let j = f0; j < f1; j++) times.push(Math.max(0, clip.src_in + (j / fps - clip.reel_in)));
-      const sink = sinks.get(clip.source)!;
-      let last: WrappedCanvas | null = null;
       let j = f0;
-      for await (const wc of sink.canvasesAtTimestamps(times)) {
+      for await (const image of readers.get(clip.source)!.frames(times)) {
         if (signal?.aborted) throw new RenderError("Stopped.");
-        if (wc) last = wc;
-        drawFrame(ctx, W, H, last?.canvas ?? null, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font);
+        drawFrame(ctx, W, H, image, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font);
         await video.add(j / fps, 1 / fps);
         j++;
         frame = j;
@@ -268,6 +355,7 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
     if (output.state !== "finalized" && output.state !== "canceled") await output.cancel().catch(() => {});
     throw err;
   } finally {
+    for (const d of disposers) d();
     for (const i of inputs) i.dispose?.();
   }
 }

@@ -54,14 +54,6 @@ Write 3 options for the [PLATFORM] post text for my video. News first, then why 
 This is a draft. I will review and edit it before anything is published.
 ```
 
-## Template: YouTube long-form outline
-Only if you have more than the package (full interviews, extra B-roll, earlier coverage). Otherwise make a Short.
-```
-Outline an 8 to 13 minute YouTube video from my aired script and interview transcripts below. First 30 seconds: about 10 seconds proving the title with the best footage, 10 on why it matters, 10 on what's coming. Then chapters, with a new SOT, visual or fact every 20 to 30 seconds. Put the strongest moment in the first minute. Give 3 title and thumbnail-text options (3 to 5 words) that match the opening. Use only my material; write [CHECK] where something is missing.
-[PASTE SCRIPT AND TRANSCRIPTS]
-This is a draft. I will review and edit it before anything is published.
-```
-
 ## Serious stories
 Add to any template: "Tone: serious and respectful. Hook with the facts of what happened, not suspense. No music. Do not name the victim unless my script already does. No call to action beyond 'More at 5 on [STATION]'." Only paste material like this into a CBS-approved AI tool.
 

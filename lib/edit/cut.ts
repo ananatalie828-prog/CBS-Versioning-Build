@@ -297,12 +297,14 @@ function lineShot(beat: PlanBeat, an: SourceAnalysis | undefined, sources: Map<s
 
 /**
  * Leaves out a pause or um whose cut would leave a piece of the line shorter
- * than `min`: with the speaker on screen every cut is a jump or a punch-in, and
- * one only a few frames after another flickers. The shorter of the two cuts
- * either side of the piece stays in, until no piece is that short. `cuts` and
- * `trims` are findTrims's, one trim per cut.
+ * than `min`: where the line's own picture shows, every cut is a jump, and one
+ * only a few frames after another flickers. A piece between two cuts with no
+ * word in it (the breath between a pause and an um) is cut too, so both trims
+ * stay. Otherwise the shorter of the two cuts either side of the piece stays
+ * in, until no piece is that short: a word is never cut to save a frame count.
+ * `cuts` and `trims` are findTrims's, one trim per cut.
  */
-export function keepWholePieces(a: number, b: number, cuts: [number, number][], trims: Trim[], min = MIN_PICTURE): { cuts: [number, number][]; trims: Trim[] } {
+export function keepWholePieces(a: number, b: number, cuts: [number, number][], trims: Trim[], min = MIN_PICTURE, words: Word[] = []): { cuts: [number, number][]; trims: Trim[] } {
   const c = cuts.map((x, i) => ({ x, t: trims[i] }));
   for (;;) {
     if (!c.length) break;
@@ -313,6 +315,14 @@ export function keepWholePieces(a: number, b: number, cuts: [number, number][], 
       if (len > 0.02 && len < min - 1e-6) k = j;
     }
     if (k < 0) break;
+    if (k > 0 && k < c.length) {
+      const [s, e] = [c[k - 1].x[1], c[k].x[0]];
+      if (!words.some((w, i) => w.t < e && wordEnd(words, i) > s)) {
+        const t = c[k - 1].t;
+        c[k - 1] = { x: [c[k - 1].x[0], e], t: { ...t, dur: round3(e - t.src_at) } };
+        continue;
+      }
+    }
     const size = (i: number) => c[i].x[1] - c[i].x[0];
     const left = k - 1;
     const right = k < c.length ? k : -1;
@@ -333,9 +343,14 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
   for (const beat of beats) {
     const an = analyses.get(beat.audio.source);
     const [a, b] = snapLine(beat, an);
-    // A cut that leaves a sliver of the line would flicker wherever the line's own picture shows (keepWholePieces).
-    const found = beat.keep_pauses ? null : findTrims(a, b, an);
-    const { cuts, trims } = found ? keepWholePieces(a, b, found.cuts, found.trims) : { cuts: [], trims: [] };
+    // Pauses and ums come out only under voice-over, where the picture is b-roll and the trim
+    // doesn't show. Over a speaker on camera every trim is a visible jump, so the answer plays
+    // as spoken; the reel is tightened by choosing lines, not by cutting inside them.
+    // A cut that leaves a sliver of the line would flicker wherever the line's own picture shows
+    // (keepWholePieces). A voice-over file with no picture can't show one, so it's cut freely.
+    const found = beat.keep_pauses || beat.audio.kind !== "VO" ? null : findTrims(a, b, an);
+    const pictured = sources.get(beat.audio.source)?.hasVideo ?? false;
+    const { cuts, trims } = !found ? { cuts: [], trims: [] } : pictured ? keepWholePieces(a, b, found.cuts, found.trims, MIN_PICTURE, an?.words) : found;
     const segs = subtract(a, b, cuts);
     const D = segs.reduce((acc, [s, e]) => acc + (e - s), 0);
     const label = `${beat.n} ${beat.audio.speaker}`;

@@ -26,6 +26,8 @@ export interface StoryInput {
   material: StoryMaterial | null;
   /** Guided flow: the platforms the MSJ picked. Empty = not picked yet. */
   platforms: Platform[];
+  /** The platforms Chartbeat recommends for this story, marked in the flow even if unpicked. */
+  suggestedPlatforms: Platform[];
   /** Optional editorial directions, free text, passed on to Write and Edit. */
   directions: string;
   /** Guided flow: target length of the short video in seconds; null = not picked. */
@@ -134,8 +136,7 @@ export const TOPICS = [
 export type TopicId = (typeof TOPICS)[number]["id"];
 
 export const DETAIL_QUESTIONS = [
-  { key: "longMaterial", label: "Do you have a long interview or extra footage (5+ minutes)?", hint: "Enough for a longer YouTube video." },
-  { key: "onCamera", label: "Will you be on camera, in a stand-up or a selfie video?", hint: "Your own account and a selfie video only make sense if you are." },
+  { key: "onCamera", label: "Can you do a selfie debrief from the scene?", hint: "It's the default for most stories. Say no if you can't, and the selfie video and your own account drop off." },
   { key: "strongVisuals", label: "Do you have strong photos, or several key facts to walk through?", hint: "That's carousel material for Instagram." },
 ] as const;
 export type DetailKey = (typeof DETAIL_QUESTIONS)[number]["key"];
@@ -157,6 +158,7 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     strongVisuals: seed.strongVisuals ?? null,
     material: seed.material ?? null,
     platforms: seed.platforms ?? [],
+    suggestedPlatforms: seed.suggestedPlatforms ?? [],
     directions: seed.directions ?? "",
     lengthS: seed.lengthS ?? null,
     mustInclude: seed.mustInclude ?? "",
@@ -203,11 +205,12 @@ export function planFor(input: StoryInput): StoryPlan {
 /**
  * The pieces to make. The platforms the MSJ picked in the guided flow decide
  * it; a story from before the flow (none picked) falls back to the posting
- * rules. Selfie video and carousel only when the story said so.
+ * rules. The selfie debrief is the default unless the reporter said no;
+ * a carousel only when the story has the material.
  */
 export function storyPieces(input: StoryInput): StoryPiece[] {
   if (input.platforms.length === 0) return planFor(input).pieces;
-  return piecesFor(input.platforms, input.onCamera === true, input.strongVisuals === true);
+  return piecesFor(input.platforms, input.onCamera !== false, input.strongVisuals === true);
 }
 
 /** Parses a stored story, dropping anything malformed. */
@@ -230,6 +233,7 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     strongVisuals: bool(r.strongVisuals),
     material: r.material === "package" || r.material === "ideas" ? r.material : null,
     platforms: Array.isArray(r.platforms) ? PLATFORMS.filter((p) => (r.platforms as unknown[]).includes(p)) : [],
+    suggestedPlatforms: Array.isArray(r.suggestedPlatforms) ? PLATFORMS.filter((p) => (r.suggestedPlatforms as unknown[]).includes(p)) : [],
     directions: typeof r.directions === "string" ? r.directions.slice(0, MAX_DIRECTIONS) : "",
     lengthS: LENGTH_OPTIONS.includes(r.lengthS as (typeof LENGTH_OPTIONS)[number]) ? (r.lengthS as number) : null,
     mustInclude: typeof r.mustInclude === "string" ? r.mustInclude.slice(0, MAX_MUST) : "",

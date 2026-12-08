@@ -12,7 +12,7 @@ export const SAMPLE_RATE = 16000;
 
 export class MediaError extends Error {}
 
-function videoFor(file: File): { video: HTMLVideoElement; done: () => void } {
+export function videoFor(file: File): { video: HTMLVideoElement; done: () => void } {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
   video.muted = true;
@@ -28,7 +28,7 @@ function videoFor(file: File): { video: HTMLVideoElement; done: () => void } {
   return { video, done };
 }
 
-const once = (el: HTMLMediaElement, ok: string, timeoutMs = 20000) =>
+export const once = (el: HTMLMediaElement, ok: string, timeoutMs = 20000) =>
   new Promise<void>((resolve, reject) => {
     const t = setTimeout(() => reject(new MediaError("timed out reading the file")), timeoutMs);
     el.addEventListener(ok, () => (clearTimeout(t), resolve()), { once: true });

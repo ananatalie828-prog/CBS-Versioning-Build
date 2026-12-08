@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { cleanHeadline, fetchPublishedStory, paragraphs, parsePublishedStory } from "@/lib/published-story";
 import { MemoryRepo, createMemoryState, memoryState, resetMemoryState } from "@/lib/data/memory";
-import { MemoryServiceRepo } from "@/lib/data/memory";
+import { MemoryServiceRepo, chartbeatStoryId } from "@/lib/data/memory";
 import { chartbeatSeed } from "@/lib/feed";
 
 const html = readFileSync(path.join(import.meta.dirname, "fixtures-html/cbs-article.html"), "utf8");
@@ -56,8 +56,23 @@ describe("chartbeatSeed", () => {
     expect(seed.script.startsWith("Twenty-one long-finned pilot whales")).toBe(true);
     expect(seed.platforms.length).toBeGreaterThan(0);
     expect(seed.platforms.every((p) => ["instagram", "tiktok", "youtube_shorts", "facebook"].includes(p))).toBe(true);
+    expect(seed.suggestedPlatforms).toEqual(seed.platforms);
+    expect(seed.lengthS).toBe(30);
     // What the MSJ has isn't something Chartbeat knows.
     expect(seed.material).toBeNull();
     resetMemoryState();
+  });
+
+  it("resolves on another server instance that never drew the Home list", async () => {
+    const story = { url: "https://www.cbsnews.com/boston/news/cross-instance-seed", title: "Two instances", sections: ["bos-news"], concurrents: 5 };
+    // Instance A draws Home and links to the story's ID.
+    const a = createMemoryState();
+    await new MemoryServiceRepo(a).ingestChartbeat([story]);
+    const linked = [...a.stories.values()][0].id;
+    // Instance B has its own store; the same URL gives the same ID.
+    const b = createMemoryState();
+    await new MemoryServiceRepo(b).ingestChartbeat([story]);
+    expect([...b.stories.values()][0].id).toBe(linked);
+    expect(chartbeatStoryId(story.url)).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

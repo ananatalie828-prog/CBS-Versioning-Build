@@ -1,5 +1,6 @@
 import { hookBlock, toneRule } from "./hooks";
 import { PLATFORM_LABEL } from "./messages";
+import { REACH_ORDER } from "./posting-rules";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
 /**
@@ -127,28 +128,27 @@ export const PIECES: PieceDef[] = [
     id: "youtube_video",
     kind: "film",
     label: "YouTube video (16:9)",
-    summary: "Longer cut for the station channel, 8+ minutes",
+    summary: "The aired package for the station channel, cleaned up for the feed",
     serves: ["youtube"],
     bestPractices: [
-      "16:9 at 1080p, 8 minutes or more. Build it from the package plus extended interviews and b-roll.",
-      "First 30 seconds: 10 seconds of proof, 10 of why it matters, 10 of what's coming.",
+      "Post the package that aired. The YouTube feed is close to broadcast, so no long-form cut is needed.",
+      "Make it look right on social: no TV banners, tickers or lower thirds, and no faces cut off.",
       "Title under 70 characters that people would actually search for.",
       "A 1280×720 thumbnail with one face and 3 words at most.",
-      "Add chapters in the description so viewers can jump around.",
+      "Two or three sentences of description, with where to watch the newscast.",
     ],
     filmSteps: [
-      "Start from your TV package; it's already 16:9.",
-      "Pull the longer interview answers and extra b-roll you didn't use on air.",
-      "Lay out the first 30 seconds: proof, why it matters, what's coming.",
-      "Build the rest in chapters, one question or scene each.",
+      "Start from your TV package in Mimir; it's already 16:9.",
+      "Export a clean version without the TV banners, tickers and lower thirds.",
+      "Check the framing: nobody's face cut off at the edges.",
       "Make the thumbnail from your best frame.",
     ],
     tools: ["Mimir", "Premiere"],
     role: "a YouTube producer",
-    ask: "a YouTube outline: a searchable title under 70 characters, a 2–3 sentence description, the first 30 seconds as proof / why it matters / what's coming, and 4–6 chapter headings with what goes in each",
+    ask: "the YouTube text for an aired news package: a searchable title under 70 characters, a 2–3 sentence description that ends with where to watch the newscast, and 3 thumbnail-text options of 3 words at most",
     hookCount: 3,
-    output: "3 title options (labelled by hook framework), the description, the first 30 seconds, then the chapter headings.",
-    inputHint: "Paste your approved script and a list of the extra interviews or b-roll you have",
+    output: "3 title options (labelled by hook framework), the description, then the thumbnail-text options.",
+    inputHint: "Paste your approved script",
   },
   {
     id: "carousel",
@@ -236,7 +236,7 @@ export function piecesFor(platforms: Platform[], hasReporterAccount: boolean, st
   return PIECES.flatMap((def) => {
     if (def.reporterOnly && !hasReporterAccount) return [];
     if (def.visualsOnly && !strongVisuals) return [];
-    const served = PLATFORMS.filter((p) => platforms.includes(p) && def.serves.includes(p));
+    const served = REACH_ORDER.filter((p) => platforms.includes(p) && def.serves.includes(p));
     return served.length ? [{ def, platforms: served }] : [];
   });
 }

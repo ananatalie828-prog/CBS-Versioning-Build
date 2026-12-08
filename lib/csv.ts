@@ -37,7 +37,7 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((f) => f.trim() !== ""));
 }
 
-const HEADER_ALIASES: Record<keyof IncomingStory, string[]> = {
+const HEADER_ALIASES: Record<Exclude<keyof IncomingStory, "signals">, string[]> = {
   title: ["title", "page title", "headline"],
   url: ["url", "path", "page path", "page url", "link"],
   sections: ["sections", "section"],
@@ -76,7 +76,7 @@ export function validateStoryCsv(text: string, defaultHost?: string): CsvReport 
   }
 
   const header = rows[0].map((h) => h.trim().toLowerCase());
-  const col = (key: keyof IncomingStory) => header.findIndex((h) => HEADER_ALIASES[key].includes(h));
+  const col = (key: keyof typeof HEADER_ALIASES) => header.findIndex((h) => HEADER_ALIASES[key].includes(h));
   const idx = { title: col("title"), url: col("url"), sections: col("sections"), concurrents: col("concurrents") };
   if (idx.title < 0) report.missingColumns.push("title");
   if (idx.url < 0) report.missingColumns.push("url");

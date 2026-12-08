@@ -22,10 +22,10 @@ The standard route from aired package to posted social versions: WolfTech for th
 2. From Premiere desktop, publish directly to the station's Facebook Page, or upload in the app.
 3. Write the post text: news first, then why to watch.
 
-**YouTube long-form**
-1. Gather more than the package: full interviews, extra B-roll, archive, follow-up angles.
-2. Edit 16:9 in Premiere. Open with about 10 seconds proving the title, 10 on why it matters, 10 on what's coming. Strongest moment in the first minute.
-3. Make a 1280 x 720 thumbnail that matches the opening.
+**YouTube (feed)**
+1. Start from the aired package in Mimir. No long-form cut.
+2. Export a clean version without TV banners, tickers or lower thirds, and check no faces are cut off.
+3. Make a 1280 x 720 thumbnail from your best frame.
 4. Publish from Premiere desktop or upload in YouTube.
 
 **YouTube Shorts**

@@ -63,6 +63,21 @@ export interface MemoryState {
 
 const INGEST_EVERY_MS = 10 * 60 * 1000;
 const uuid = () => crypto.randomUUID();
+/**
+ * A Chartbeat story's ID, from its URL. On Vercel each server instance keeps
+ * its own store, so a random ID made by the instance that drew Home wouldn't
+ * resolve on the one that opens /start?from=…; this one does.
+ */
+export function chartbeatStoryId(url: string): string {
+  // FNV-1a, four lanes, to fill a v4-shaped UUID. Not for security, only agreement.
+  const lanes = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b].map((seed) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 0x01000193) >>> 0;
+    return h.toString(16).padStart(8, "0");
+  });
+  const hex = lanes.join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 const nowIso = () => new Date().toISOString();
 
 export function createMemoryState(now = new Date()): MemoryState {
@@ -198,6 +213,8 @@ export class MemoryRepo implements Repo {
     return [...this.s.profiles.values()].map((p) => ({ ...p }));
   }
   async getStory(id: string) {
+    // A fresh instance may not have pulled Chartbeat yet: pull, then look again.
+    if (!this.s.stories.has(id)) await this.maybeIngest();
     const s = this.s.stories.get(id);
     return s ? { ...s } : null;
   }
@@ -445,9 +462,9 @@ export class MemoryServiceRepo implements ServiceRepo {
       seen.add(inc.url);
       const existing = [...this.s.stories.values()].find((s) => s.url === inc.url);
       if (existing) {
-        Object.assign(existing, { title: inc.title, sections: inc.sections, concurrents: Math.max(0, inc.concurrents), capturedAt: nowIso() });
+        Object.assign(existing, { title: inc.title, sections: inc.sections, prevConcurrents: existing.concurrents, concurrents: Math.max(0, inc.concurrents), capturedAt: nowIso(), ...(inc.signals ? { signals: inc.signals } : {}) });
       } else {
-        const id = uuid();
+        const id = chartbeatStoryId(inc.url);
         const fixture = FIXTURE_STORIES.find((f) => f.url === inc.url);
         this.s.stories.set(id, {
           id,
@@ -459,6 +476,7 @@ export class MemoryServiceRepo implements ServiceRepo {
           capturedAt: nowIso(),
           tone: fixture?.tone ?? null,
           toneSource: fixture ? "ai" : null,
+          ...(inc.signals ? { signals: inc.signals } : {}),
         });
       }
       count++;

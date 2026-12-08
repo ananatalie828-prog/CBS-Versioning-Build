@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IncomingStory } from "../types";
+import type { IncomingStory, StorySignals } from "../types";
 import { normalizeUrl } from "../url";
 
 /** "Headline - CBS Boston" → "Headline". */
@@ -31,10 +31,36 @@ const PageSchema = z.object({
     .object({
       people: z.number().optional().default(0),
       type: z.string().optional(),
+      social: z.number().optional(),
+      search: z.number().optional(),
+      direct: z.number().optional(),
+      internal: z.number().optional(),
+      new: z.number().optional(),
+      engaged_time: z.object({ median: z.number().optional() }).partial().optional(),
+      toprefs: z.array(z.object({ domain: z.string(), visitors: z.number() })).optional(),
     })
+    .passthrough()
     .optional()
     .default({ people: 0 }),
 });
+
+type Stats = z.infer<typeof PageSchema>["stats"];
+
+/** Reader detail when the response carries it (CBS's proxy does; a bare Top Pages call may not). */
+function signalsOf(stats: Stats, sections: string[]): StorySignals | undefined {
+  if (stats.social == null && stats.search == null) return undefined;
+  const n = (x: number | undefined) => Math.max(0, Math.round(x ?? 0));
+  return {
+    social: n(stats.social),
+    search: n(stats.search),
+    direct: n(stats.direct),
+    internal: n(stats.internal),
+    newReaders: n(stats.new),
+    engagedSeconds: n(stats.engaged_time?.median),
+    referrers: (stats.toprefs ?? []).slice(0, 5).map((r) => ({ domain: r.domain.slice(0, 60), visitors: n(r.visitors) })),
+    video: sections.includes("page-video"),
+  };
+}
 const ResponseSchema = z.object({ pages: z.array(z.unknown()).default([]) });
 
 /** Maps a Top Pages response to stories: articles only, URLs normalized, bad rows skipped. */
@@ -55,6 +81,7 @@ export function parseTopPages(json: unknown, host: string): IncomingStory[] {
       title: stripSite(title.trim()).slice(0, 300),
       sections: lower.filter((s) => !STRUCTURAL.some((re) => re.test(s))),
       concurrents: Math.max(0, Math.round(stats.people)),
+      ...(signalsOf(stats, lower) ? { signals: signalsOf(stats, lower) } : {}),
     });
   }
   return out;

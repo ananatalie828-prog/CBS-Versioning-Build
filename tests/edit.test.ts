@@ -3,7 +3,7 @@ import { buildCaptions, endsPhrase, toSrt } from "@/lib/edit/captions";
 import { bridgeGaps, buildCut, capSpans, edgesOf, EXACT_GUARD, findTrims, keepWholePieces, MIN_PICTURE, PUNCH_IN, SHOT_GUARD, shotSpans, splitEdits, usableShot, type VideoClip } from "@/lib/edit/cut";
 import { buildEnvelope, Envelope } from "@/lib/edit/envelope";
 import { cleanFolder, folderProblem, trimmedFileName, usableFolder } from "@/lib/edit/folder";
-import { LENGTH_MAX_S, LENGTH_MIN_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
+import { LENGTH_MARKS_S, LENGTH_MAX_S, LENGTH_MIN_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import { PlanRequest } from "@/lib/edit/request";
 import { MAX_FOLDERS, recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { normalizePlan } from "@/lib/edit/plan";
@@ -129,18 +129,23 @@ describe("cutting", () => {
     expect(cut.audio).toHaveLength(1);
   });
 
-  it("follows the trimmed audio with the speaker's own shot and punches in at each cut", () => {
+  it("plays a speaker on camera as spoken: no pause or um comes out, so the face never jumps", () => {
     const cut = buildCut([beat(1, text, 0.9, 7.4, [shot])], analyses, sources);
+    expect(cut.beats[0].trims).toHaveLength(0);
+    expect(cut.audio).toHaveLength(1);
+    expect(cut.video).toHaveLength(1);
+    expect(cut.video[0].src_in).toBeCloseTo(cut.audio[0].src_in, 2); // picture stays in sync
+    expect(cut.video[0].zoom).toBe(1);
+    expect(cut.duration).toBeCloseTo(cut.audio[0].reel_out - cut.audio[0].reel_in, 3);
+  });
+
+  it("still tightens pauses and ums under voice-over, where the picture is b-roll", () => {
+    const broll = { ...shot, shot: "s1-V9", src_in: 8, src_out: 14, shot_start: 8, shot_end: 20, label: "Harbor" };
+    const vo = beat(1, text, 0.9, 7.4, [broll]);
+    const cut = buildCut([{ ...vo, audio: { ...vo.audio, kind: "VO" } }], analyses, sources);
+    expect(cut.beats[0].trims.map((t) => t.kind).sort()).toEqual(["pause", "um"]);
     expect(cut.audio.length).toBeGreaterThan(1);
-    expect(cut.video.length).toBe(cut.audio.length);
-    cut.video.forEach((v, i) => {
-      expect(v.src_in).toBeCloseTo(cut.audio[i].src_in, 2); // picture stays in sync
-      expect(v.zoom).toBe(i % 2 ? PUNCH_IN : 1); // alternate so the face never jumps
-    });
-    const aTotal = cut.audio.reduce((s, c) => s + c.reel_out - c.reel_in, 0);
-    const vTotal = cut.video.reduce((s, c) => s + c.reel_out - c.reel_in, 0);
-    expect(vTotal).toBeCloseTo(aTotal, 3);
-    expect(cut.duration).toBeCloseTo(aTotal, 3);
+    expect(cut.video).toHaveLength(1); // one continuous b-roll clip: the trims don't show
   });
 
   it("lays B-roll over a line without following the audio", () => {
@@ -626,10 +631,15 @@ describe("no glitches in the edit", () => {
 
   it("keeps a pause or um in rather than leave a piece of the line too short to show", () => {
     const pause = (at: number) => ({ kind: "pause" as const, src_at: at, dur: 0.5 });
-    // Cutting both would leave 1.5-1.8 on its own: the shorter cut (1.0-1.5) stays in.
-    const kept = keepWholePieces(0, 5, [[1, 1.5], [1.8, 2.4]], [pause(1), pause(1.8)]);
+    // Cutting both would leave 1.5-1.8, with the word "so" in it, on its own: the shorter cut (1.0-1.5) stays in.
+    const words = [{ t: 0.2, w: "we" }, { t: 1.55, w: "so" }, { t: 2.5, w: "then" }];
+    const kept = keepWholePieces(0, 5, [[1, 1.5], [1.8, 2.4]], [pause(1), pause(1.8)], MIN_PICTURE, words);
     expect(kept.cuts).toEqual([[1.8, 2.4]]);
     expect(kept.trims).toEqual([pause(1.8)]);
+    // With no word in it, the piece is only breath between two cuts: it's cut too, and both trims stay.
+    const closed = keepWholePieces(0, 5, [[1, 1.5], [1.8, 2.4]], [pause(1), pause(1.8)], MIN_PICTURE, [{ t: 0.2, w: "we" }, { t: 2.5, w: "then" }]);
+    expect(closed.cuts).toEqual([[1, 1.8], [1.8, 2.4]]);
+    expect(closed.trims).toEqual([{ ...pause(1), dur: 0.8 }, pause(1.8)]);
     // Pieces long enough, or a line with nothing cut, are left alone.
     expect(keepWholePieces(0, 5, [[1, 1.5], [2.2, 2.4]], [pause(1), pause(2.2)]).cuts).toHaveLength(2);
     expect(keepWholePieces(0, 0.3, [], [])).toEqual({ cuts: [], trims: [] });
@@ -988,6 +998,30 @@ describe("what the reel leaves out", () => {
   });
 });
 
+describe("the target length", () => {
+  it("shows lengths as 45s, 1min, 1min30s and 3min", () => {
+    expect([15, 45, 60, 90, 125, 180].map(lengthLabel)).toEqual(["15s", "45s", "1min", "1min30s", "2min5s", "3min"]);
+    // A screen reader gets words, not "1min30s" read out letter by letter.
+    expect([45, 60, 61, 90].map(lengthSpoken)).toEqual(["45 seconds", "1 minute", "1 minute 1 second", "1 minute 30 seconds"]);
+  });
+
+  it("runs from 15 seconds to 3 minutes, and a plan request takes the whole range", () => {
+    expect([LENGTH_MIN_S, LENGTH_MAX_S]).toEqual([15, 180]);
+    expect(LENGTH_MARKS_S.map(lengthLabel)).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]); // marked every 30 seconds
+    const lengthS = PlanRequest.shape.brief.shape.lengthS;
+    expect(lengthS.safeParse(180).success).toBe(true);
+    expect(lengthS.safeParse(120).success).toBe(true);
+    expect(lengthS.safeParse(185).success).toBe(false);
+  });
+
+  it("says which platforms a length suits, and when it's past all of them", () => {
+    expect(lengthFit(30)).toBe("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
+    expect(lengthFit(70)).toBe("Suits Instagram Reels and TikTok.");
+    expect(lengthFit(15)).toBe("Shorter than the short-video platforms suggest (30s or more).");
+    expect(lengthFit(180)).toBe("Longer than the short-video platforms suggest (up to 1min10s).");
+  });
+});
+
 describe("the caption font", () => {
   const { info, an } = fakeSource("s1", line(1, "We waited at the dock all night"));
   const beats = [beat(1, "We waited at the dock all night", 0.9, 3.5, [{ shot: "s1-V1", source: "s1", src_in: 0.9, src_out: 3.5, shot_start: 0, shot_end: 10, label: "", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 }])];
@@ -1076,28 +1110,5 @@ describe("moving the 9:16 crop by hand", () => {
       expect(left + w.center * width).toBeCloseTo(0.5, 3);
       expect(parseFloat(st.height)).toBeCloseTo(100, 3); // filled by height at zoom 1
     }
-  });
-});
-
-describe("the target length", () => {
-  it("shows lengths as 45s, 1min, 1min30s and 3min", () => {
-    expect([15, 45, 60, 90, 125, 180].map(lengthLabel)).toEqual(["15s", "45s", "1min", "1min30s", "2min5s", "3min"]);
-    // A screen reader gets words, not "1min30s" read out letter by letter.
-    expect([45, 60, 61, 90].map(lengthSpoken)).toEqual(["45 seconds", "1 minute", "1 minute 1 second", "1 minute 30 seconds"]);
-  });
-
-  it("runs from 15 seconds to 3 minutes, and a plan request takes the whole range", () => {
-    expect([LENGTH_MIN_S, LENGTH_MAX_S]).toEqual([15, 180]);
-    const lengthS = PlanRequest.shape.brief.shape.lengthS;
-    expect(lengthS.safeParse(180).success).toBe(true);
-    expect(lengthS.safeParse(120).success).toBe(true);
-    expect(lengthS.safeParse(185).success).toBe(false);
-  });
-
-  it("says which platforms a length suits, and when it's past all of them", () => {
-    expect(lengthFit(30)).toBe("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
-    expect(lengthFit(70)).toBe("Suits Instagram Reels and TikTok.");
-    expect(lengthFit(15)).toBe("Shorter than the short-video platforms suggest (30s or more).");
-    expect(lengthFit(180)).toBe("Longer than the short-video platforms suggest (up to 1min10s).");
   });
 });
