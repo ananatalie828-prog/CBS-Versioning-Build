@@ -4,7 +4,7 @@ The one-screen version: what to grab in the field so a social version is possibl
 
 ## Before you leave
 - Check WolfTech for your assignment and any social note on the story.
-- In the hub, start **What story are you versioning?** and answer the details. The plan tells you what to shoot: on camera means a selfie video, strong photos mean a carousel, a long interview means a YouTube video.
+- In the hub, start **What story are you versioning?** and answer the details. The plan tells you what to shoot: a selfie debrief is the default (say no if you can't), and strong photos or several key facts mean a carousel.
 
 ## While you shoot
 - Shoot your TV story as usual. **Broadcast first** still holds.

@@ -10,7 +10,7 @@ Facebook and YouTube pay on every video, so they come first. Then TikTok and Ins
 | Platform | Shape | Length | Hook window | How to end |
 |---|---|---|---|---|
 | Facebook | Use the vertical cut (9:16) | Same as Reels | First 1 to 3 seconds | One ask, or "Full story at 5 on [station]" |
-| YouTube long-form (feed) | Horizontal 16:9, 1080p | 8 minutes or more (stations test 10 to 13) | First 5 to 10 seconds; the first 30 seconds are the test | One next step: a related video or the newscast |
+| YouTube (feed) | Horizontal 16:9, 1080p | The aired package; no long-form cut | First 5 to 10 seconds | One next step: a related video or the newscast |
 | YouTube Shorts | Vertical 9:16 (square also counts) | 30 to 60 seconds; up to 3 minutes counts as a Short | First 1 to 3 seconds | A frame that loops back to the start, or a tease of the full story |
 | TikTok | Vertical 9:16, 1080 x 1920 | 30 to 60 seconds for news; station practice about 1:00 to 1:10 | First 3 seconds | Follow for updates, a real opinion question, or "Part 2" |
 | Instagram Reels | Vertical 9:16, 1080 x 1920, 30 fps or more | 30 to 60 seconds; station practice about 1:00 to 1:10 | First 1 to 3 seconds | A specific send: "Send this to someone who drives Route 9" |
@@ -22,7 +22,7 @@ If you're asked for a set length (say 30 seconds), use it. Otherwise use the sho
 
 ## Platform notes
 - **Facebook and X:** Premiere desktop can publish straight to a Facebook Page. No Facebook or X craft rules are in the guide yet; follow **Platform best practices** for vertical video and check with the social team.
-- **YouTube long-form:** a 1:20 package is not enough material. You need full interviews, extra B-roll, archive footage or follow-up angles. If you don't have them, make a Short instead. Thumbnail: 1280 x 720, one focal point, 3 to 5 words, honest to the video.
+- **YouTube (feed):** post the aired package, not a long-form cut. Strip TV banners, tickers and lower thirds, and check no faces are cut off. Thumbnail: 1280 x 720, one focal point, 3 to 5 words, honest to the video.
 - **YouTube Shorts:** no custom thumbnail, so the first frames do the work. The same core cut as TikTok and Reels works, but give it its own ending and export a clean file.
 - **TikTok:** over 1 minute is needed for Creator Rewards. Cover: 9:16, subject centered, short text, same template every time.
 - **Instagram Reels:** keep text off the bottom 35%. Under 3 minutes if you want people who don't follow the station to see it. The profile grid crops covers to about 3:4, so keep cover text centered.

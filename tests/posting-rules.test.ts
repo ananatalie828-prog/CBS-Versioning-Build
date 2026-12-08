@@ -3,17 +3,16 @@ import { POSTING_RULES, RuleFileSchema, suggestAccounts } from "@/lib/posting-ru
 import { buildPiecePrompt, piecesFor, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
 import { excludedFrameworks, frameworksFor, HOOK_FRAMEWORKS } from "@/lib/hooks";
 import { pieceById, REVIEW_LINE } from "@/lib/pieces";
-import { newStoryInput, parseStoryInput, planFor, topicsFromSections, type StoryInput } from "@/lib/story-input";
+import { newStoryInput, parseStoryInput, planFor, storyPieces, topicsFromSections, type StoryInput } from "@/lib/story-input";
 
 describe("posting rules", () => {
   it("the shipped rule file is valid", () => {
     expect(RuleFileSchema.safeParse(POSTING_RULES).success).toBe(true);
   });
 
-  it("every story goes to the paying platforms first", () => {
-    const ids = suggestAccounts({ tone: "light", sections: [], onWatchlist: false }).map((a) => a.id);
-    expect(ids.slice(0, 1)).toEqual(["station_facebook"]);
-    expect(ids).toContain("station_youtube_shorts");
+  it("reach first: every story goes to TikTok, Instagram, YouTube Shorts and Facebook, in that order", () => {
+    const ids = suggestAccounts({ tone: "serious", sections: [], onWatchlist: false }).map((a) => a.id);
+    expect(ids.slice(0, 4)).toEqual(["station_tiktok", "instagram_collab", "station_youtube_shorts", "station_facebook"]);
   });
 
   it("hard news gets YouTube and X, not reporter TikTok", () => {
@@ -33,13 +32,13 @@ describe("posting rules", () => {
     expect(RuleFileSchema.safeParse(bad).success).toBe(false);
   });
 
-  it("asks a light story for a selfie video and a hard-news story for a YouTube cut and an X post", () => {
+  it("asks a light story for a selfie video and a hard-news story for the aired package on YouTube and an X post", () => {
     const pieces = (tone: "light" | "serious", sections: string[] = []) => {
       const accts = suggestAccounts({ tone, sections, onWatchlist: false });
-      return piecesFor([...new Set(accts.map((a) => a.platform))], accts.some((a) => a.owner === "reporter")).map((p) => p.def.id);
+      return piecesFor([...new Set(accts.map((a) => a.platform))], accts.some((a) => a.owner === "reporter" || a.collab)).map((p) => p.def.id);
     };
     expect(pieces("light")).toEqual(["hooks", "vertical_video", "selfie_video", "captions"]);
-    expect(pieces("serious", ["crime"])).toEqual(["hooks", "vertical_video", "youtube_video", "captions", "x_post"]);
+    expect(pieces("serious", ["crime"])).toEqual(["hooks", "vertical_video", "selfie_video", "youtube_video", "captions", "x_post"]);
   });
 
   it("posts to Instagram once, as a station post with the reporter as collaborator", () => {
@@ -63,8 +62,8 @@ describe("the story an MSJ describes", () => {
   const ids = (s: StoryInput) => planFor(s).accounts.map((a) => a.id);
   const pieces = (s: StoryInput) => planFor(s).pieces.map((p) => p.def.id);
 
-  it("starts every story on the paying platforms, before any answers", () => {
-    expect(ids(newStoryInput())).toEqual(expect.arrayContaining(["station_facebook", "station_youtube_shorts"]));
+  it("starts every story on the reach platforms, before any answers", () => {
+    expect(ids(newStoryInput())).toEqual(["station_tiktok", "instagram_collab", "station_youtube_shorts", "station_facebook"]);
   });
 
   it("tone and topic decide the platforms: light goes to Instagram and TikTok, crime adds X", () => {
@@ -72,17 +71,21 @@ describe("the story an MSJ describes", () => {
     expect(ids(newStoryInput({ tone: "serious", topics: ["crime"] }))).toEqual(expect.arrayContaining(["station_youtube", "station_x"]));
   });
 
-  it("a long interview adds the YouTube video; strong visuals add an Instagram carousel", () => {
+  it("no YouTube long-form: only serious stories get the YouTube video; strong visuals add an Instagram carousel", () => {
     const light = newStoryInput({ tone: "light" });
     expect(pieces(light)).not.toContain("youtube_video");
-    expect(pieces({ ...light, longMaterial: true })).toContain("youtube_video");
+    expect(pieces({ ...light, longMaterial: true })).not.toContain("youtube_video");
+    expect(pieces(newStoryInput({ tone: "serious" }))).toContain("youtube_video");
     expect(pieces(light)).not.toContain("carousel");
     expect(pieces({ ...light, strongVisuals: true })).toContain("carousel");
   });
 
-  it("a reporter who won't be on camera gets no personal account and no selfie video", () => {
+  it("the selfie debrief is the default; a reporter who says no gets no personal account and no selfie video", () => {
     const light = newStoryInput({ tone: "light" });
     expect(pieces(light)).toContain("selfie_video");
+    expect(pieces(newStoryInput({ tone: "serious" }))).toContain("selfie_video");
+    expect(storyPieces(newStoryInput({ platforms: ["tiktok"] })).map((p) => p.def.id)).toContain("selfie_video");
+    expect(storyPieces(newStoryInput({ platforms: ["tiktok"], onCamera: false })).map((p) => p.def.id)).not.toContain("selfie_video");
     const offCamera = { ...light, onCamera: false };
     expect(ids(offCamera)).not.toContain("reporter_tiktok");
     expect(pieces(offCamera)).not.toContain("selfie_video");
@@ -104,9 +107,9 @@ describe("the story an MSJ describes", () => {
 });
 
 describe("before a tone is picked", () => {
-  it("shows only the always-on platforms, not the hard-news extras", () => {
+  it("shows only the every-story accounts, not the hard-news extras", () => {
     const ids = planFor(newStoryInput()).accounts.map((a) => a.id);
-    expect(ids).toEqual(["station_facebook", "station_youtube_shorts"]);
+    expect(ids).toEqual(["station_tiktok", "instagram_collab", "station_youtube_shorts", "station_facebook"]);
     expect(planFor(newStoryInput({ topics: ["crime"] })).accounts.map((a) => a.id)).toContain("station_x");
   });
 });

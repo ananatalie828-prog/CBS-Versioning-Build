@@ -23,7 +23,7 @@ const RuleSchema = z.object({
     tone: z.enum(["light", "serious"]).optional(),
     sectionsAny: z.array(z.string()).optional(),
     watchlist: z.boolean().optional(),
-    /** A long interview or extra footage: enough for an 8+ minute YouTube video. */
+    /** Retired 12/7 (no YouTube long-form); kept so older rule files still parse. */
     longMaterial: z.boolean().optional(),
     /** The reporter will be on camera (stand-up or selfie video). */
     onCamera: z.boolean().optional(),
@@ -70,8 +70,11 @@ function matches(rule: PostingRule, s: StoryFacts): boolean {
   return Boolean(w.tone || w.sectionsAny || w.watchlist !== undefined || DETAILS.some((d) => w[d] !== undefined));
 }
 
+/** Reach first: the platforms where people find news, ahead of the ones that pay. */
+export const REACH_ORDER: readonly Platform[] = ["tiktok", "instagram", "youtube_shorts", "facebook", "youtube", "x"];
+
 /**
- * Accounts for a story, in platform priority order (paying platforms first),
+ * Accounts for a story, in reach order (REACH_ORDER),
  * each with the first reason that added it. A reporter who says they won't be
  * on camera gets no personal-account suggestions.
  */
@@ -85,7 +88,7 @@ export function suggestAccounts(s: StoryFacts, file: RuleFile = POSTING_RULES): 
       if (acct && !out.has(id)) out.set(id, { ...acct, why: rule.why });
     }
   }
-  const order = (a: Suggestion) => PLATFORMS.indexOf(a.platform) * 2 + (a.owner === "station" ? 0 : 1);
+  const order = (a: Suggestion) => REACH_ORDER.indexOf(a.platform) * 2 + (a.owner === "station" ? 0 : 1);
   return [...out.values()].sort((a, b) => order(a) - order(b));
 }
 
