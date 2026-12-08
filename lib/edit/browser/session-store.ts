@@ -9,6 +9,7 @@
  * to by id, so saving the brief as it's typed doesn't copy the video again.
  * Files nothing refers to any more are deleted on the next save.
  */
+import type { Logo } from "../../station-logo";
 import type { BriefState, FileRow } from "@/components/edit/BriefForm";
 import type { Cut } from "../cut";
 import type { Caption, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "../types";
@@ -35,6 +36,8 @@ export interface EditDelivery {
   xml: string;
   /** The captions' font, as the XML names it, so the preview draws the same one. Missing in files made before there was a choice: Arial. */
   font?: string;
+  /** The station's logo as the XML placed it, so the preview draws it the same. Missing or null: no logo. */
+  logo?: Logo | null;
 }
 
 export interface EditSession {
@@ -206,4 +209,35 @@ export async function deleteEditSession(projectId: string): Promise<void> {
   } catch (err) {
     console.warn("Couldn't delete the Edit session", err);
   }
+}
+
+/* ---------- The station's logo ---------- */
+
+/**
+ * The logo PNG from the Station style page, kept with the footage. Its key has
+ * no project's prefix, so no project's save or delete ever reaches it.
+ */
+const LOGO_KEY = "@station/logo";
+export const LOGO_EVENT = "msjhub:station-logo";
+
+/** The station's logo PNG, or null if it has none (or it can't be read). */
+export async function loadStationLogo(): Promise<Blob | null> {
+  try {
+    const d = await db();
+    const blob = (await result(d.transaction(FILES, "readonly").objectStore(FILES).get(LOGO_KEY))) as Blob | undefined;
+    return blob ?? null;
+  } catch (err) {
+    console.warn("Couldn't read the station's logo", err);
+    return null;
+  }
+}
+
+/** Saves the station's logo PNG, or removes it (null), then tells open pages. Throws if it can't be saved. */
+export async function saveStationLogo(blob: Blob | null): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(FILES, "readwrite");
+  if (blob) tx.objectStore(FILES).put(blob, LOGO_KEY);
+  else tx.objectStore(FILES).delete(LOGO_KEY);
+  await done(tx);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LOGO_EVENT));
 }

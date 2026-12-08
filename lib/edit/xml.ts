@@ -1,5 +1,6 @@
 import type { Cut } from "./cut";
 import { usableFolder } from "./folder";
+import { logoMotion, type Logo } from "../station-logo";
 import { SEQUENCE, type Caption, type PlanBeat, type SourceInfo } from "./types";
 
 /**
@@ -22,6 +23,8 @@ export interface XmlInput {
   lines?: Record<number, string>;
   /** size is the font size in sequence pixels, the same 64 the preview draws. */
   captionStyle?: { font: string; size: number; bold: boolean; vert: number };
+  /** The station's logo, on its own track above the captions for the whole reel. */
+  logo?: Logo | null;
 }
 
 /**
@@ -60,9 +63,14 @@ export function sequenceRate(sources: SourceInfo[]) {
  * How Premiere treats a file with no <pathurl> has not been checked in Premiere.
  */
 export function pathUrl(s: SourceInfo): string | null {
-  const folder = usableFolder(s.originalFolder, [s.originalName]);
+  return fileUrl(s.originalFolder, s.originalName);
+}
+
+/** A file in a folder as a pathurl, or null when the folder is blank or can't be right. */
+export function fileUrl(folderInput: string | undefined, name: string): string | null {
+  const folder = usableFolder(folderInput ?? "", [name]);
   if (!folder) return null;
-  const path = `${folder}/${s.originalName}`;
+  const path = `${folder}/${name}`;
   return "file://localhost" + path.split("/").map(encodeURIComponent).join("/");
 }
 
@@ -117,6 +125,86 @@ class X {
       .join("");
     this.out.push(`${"  ".repeat(this.depth)}<${tag}${a}/>`);
   }
+}
+
+/**
+ * The logo: one still, the whole length of the reel, on the top video track,
+ * with Basic Motion for its size and place and Opacity for how faint it is.
+ * The file is the PNG from the Station style page, named as it was downloaded.
+ * None of this has been checked in Premiere yet: whether it takes the still
+ * this way, places and fades it as the preview does, and where it looks when
+ * there's no folder.
+ */
+function logoTrack(x: X, logo: Logo, total: number, rate: () => void) {
+  const { scale, horiz, vert } = logoMotion(logo, SEQUENCE);
+  x.open("track");
+  x.open("clipitem", { id: "clipitem-logo" });
+  x.leaf("name", logo.fileName);
+  x.leaf("enabled", "TRUE");
+  x.leaf("duration", total);
+  rate();
+  x.leaf("start", 0);
+  x.leaf("end", total);
+  x.leaf("in", 0);
+  x.leaf("out", total);
+  x.open("file", { id: "file-logo" });
+  x.leaf("name", logo.fileName);
+  const url = fileUrl(logo.folder, logo.fileName);
+  if (url) x.leaf("pathurl", url);
+  rate();
+  x.leaf("duration", total);
+  x.open("media");
+  x.open("video");
+  x.open("samplecharacteristics");
+  x.leaf("width", logo.width);
+  x.leaf("height", logo.height);
+  x.leaf("anamorphic", "FALSE");
+  x.leaf("pixelaspectratio", "square");
+  x.leaf("fielddominance", "none");
+  x.close("samplecharacteristics");
+  x.close("video");
+  x.close("media");
+  x.close("file");
+  const effect = (name: string, id: string, params: () => void) => {
+    x.open("filter");
+    x.open("effect");
+    x.leaf("name", name);
+    x.leaf("effectid", id);
+    x.leaf("effectcategory", "motion");
+    x.leaf("effecttype", "motion");
+    x.leaf("mediatype", "video");
+    params();
+    x.close("effect");
+    x.close("filter");
+  };
+  effect("Basic Motion", "basic", () => {
+    x.open("parameter", { authoringApp: "PremierePro" });
+    x.leaf("parameterid", "scale");
+    x.leaf("name", "Scale");
+    x.leaf("valuemin", 0);
+    x.leaf("valuemax", 1000);
+    x.leaf("value", num(scale));
+    x.close("parameter");
+    x.open("parameter", { authoringApp: "PremierePro" });
+    x.leaf("parameterid", "center");
+    x.leaf("name", "Center");
+    x.open("value");
+    x.leaf("horiz", num(horiz));
+    x.leaf("vert", num(vert));
+    x.close("value");
+    x.close("parameter");
+  });
+  effect("Opacity", "opacity", () => {
+    x.open("parameter", { authoringApp: "PremierePro" });
+    x.leaf("parameterid", "opacity");
+    x.leaf("name", "opacity");
+    x.leaf("valuemin", 0);
+    x.leaf("valuemax", 100);
+    x.leaf("value", num(logo.opacity * 100));
+    x.close("parameter");
+  });
+  x.close("clipitem");
+  x.close("track");
 }
 
 /** How the caption titles are set: the reel's font, at the 64 px the preview draws. */
@@ -384,6 +472,7 @@ export function buildXml(input: XmlInput): string {
     });
     x.close("track");
   }
+  if (input.logo && total > 0) logoTrack(x, input.logo, total, rate);
   x.close("video");
 
   // Audio: channel 1 and 2 on their own tracks, as in the first test reel's XML

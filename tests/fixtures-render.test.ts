@@ -18,6 +18,10 @@ import { MoreScreen } from "@/components/MoreScreen";
 import { PieceScreen } from "@/components/PieceScreen";
 import { EditScreen } from "@/components/edit/EditScreen";
 import { Delivery } from "@/components/edit/Delivery";
+import { PlanReview } from "@/components/edit/PlanReview";
+import { StationSetup } from "@/components/StationSetup";
+import { newLogo } from "@/lib/station-logo";
+import { StationTaste } from "@/lib/station-taste";
 
 const ok = async () => ({ ok: true as const });
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
@@ -276,5 +280,45 @@ describe("fixture states render", () => {
     expect(html).toContain("musk_starlink_v4.xml");
     expect(html).toContain("musk_starlink_v4_preview.mp4");
     expect(html).not.toMatch(/\.srt|SRT/);
+  });
+
+  const logo = newLogo({ fileName: "WBZ News.png", width: 400, height: 200, opaque: true });
+  const save = async () => {};
+
+  it("Station style asks only for an upload until there's a logo, then shows the sample frame and its controls", () => {
+    const none = render(createElement(StationSetup, { initial: null, logoUrl: null, onSave: save }));
+    expect(none).toContain('data-testid="taste-logo-file"');
+    expect(none).toContain("(optional: PNG or JPEG)");
+    expect(none).toContain('accept=".png,.jpg,.jpeg,image/png,image/jpeg"');
+    expect(none).not.toContain('data-testid="taste-logo-frame"');
+
+    const html = render(createElement(StationSetup, { initial: StationTaste.parse({ logo }), logoUrl: "blob:logo", onSave: save }));
+    expect(html).toContain('data-testid="taste-logo-frame"');
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="taste-logo-spot-top_right"/); // the default spot
+    expect(html).toContain("13% of the frame&#x27;s width");
+    expect(html).toMatch(/data-testid="taste-logo-opacity"/);
+    expect(html).toContain("From the Platform guide: Instagram lists watermarks among the things it shows less.");
+    expect(html).toContain("no see-through background"); // this one is opaque
+    expect(html).toContain('download="WBZ News.png"');
+    expect(html).not.toContain("where Instagram or TikTok put their buttons and text"); // the default spot is clear of them
+
+    // Settings saved, image gone from this device: say so, rather than show an empty frame.
+    const gone = render(createElement(StationSetup, { initial: StationTaste.parse({ logo }), logoUrl: null, onSave: save }));
+    expect(gone).toContain("isn&#x27;t on this device any more");
+    expect(gone).not.toContain('data-testid="taste-logo-frame"');
+  });
+
+  it("Plan review has a switch for the station's logo, on by default, and shows the logo on the frames while it's on", () => {
+    const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], checks: [], names: [], beats: [{ n: 1, audio: { kind: "SOT", speaker: "Mayor", text: "We said yes.", source: "s1", src_in: 0, src_out: 3, verified: true }, video: [{ shot: "s1-V1", source: "s1", src_in: 0, src_out: 3, label: "Mayor at podium", framing: "", cx: 0.5, cx_end: null, zoom: 1, cue: "" }], reel_in: 0, reel_out: 3, keep_pauses: false, trims: [], note: "", alternates: [] }] };
+    const at = (on: boolean) => render(createElement(PlanReview, { plans: [plan] as never, thumbs: { "s1-V1": "blob:frame" }, busy: false, onSend: () => {}, onApprove: () => {}, remaining: 5, logo: { src: "blob:logo", placement: logo, on, onToggle: () => {} } }));
+    const on = at(true);
+    expect(on).toMatch(/role="switch" aria-checked="true"/);
+    expect(on).toContain("On: top right, at 70% opacity");
+    expect(on.match(/data-testid="plan-logo-over"/g)).toHaveLength(2); // the sample beside the switch, and the shot
+    const off = at(false);
+    expect(off).toMatch(/role="switch" aria-checked="false"/);
+    expect(off).not.toContain('data-testid="plan-logo-over"');
+    // No logo saved: no switch.
+    expect(render(createElement(PlanReview, { plans: [plan] as never, thumbs: {}, busy: false, onSend: () => {}, onApprove: () => {}, remaining: 5 }))).not.toContain('data-testid="plan-logo"');
   });
 });
