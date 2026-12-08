@@ -129,7 +129,7 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
             title="What platform is this for?"
             hint={
               story.source === "chartbeat" && story.platforms.length > 0
-                ? "The short video version. Pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
+                ? "The short video version. Recommended platforms and a length are pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
                 : "The short video version. Pick one or more; nothing is picked for you."
             }
           >
@@ -141,6 +141,7 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
                     key={p.id}
                     on={on}
                     multi
+                    badge={story.suggestedPlatforms.includes(p.id) ? "Recommended" : undefined}
                     onClick={() => set({ platforms: on ? story.platforms.filter((x) => x !== p.id) : SHORT.filter((x) => x === p.id || story.platforms.includes(x)) })}
                     title={p.label}
                     body={p.body}
@@ -384,6 +385,7 @@ function OptionCard({
   body,
   testId,
   note,
+  badge,
   multi = false,
 }: {
   on: boolean;
@@ -393,6 +395,7 @@ function OptionCard({
   body: string;
   testId: string;
   note?: string;
+  badge?: string;
   multi?: boolean;
 }) {
   return (
@@ -410,7 +413,10 @@ function OptionCard({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{title}</span>
+          {badge && <Pill tone="blue">{badge}</Pill>}
+        </span>
         <span className="text-sm text-ink-2">{body}</span>
         {note && <span className="pt-1 text-xs text-ink-3">{note}</span>}
       </span>

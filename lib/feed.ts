@@ -2,7 +2,7 @@ import "server-only";
 import type { Repo } from "./data/repo";
 import { adviceFor, byPriority, SHORT_LABEL } from "./story-signals";
 import { cleanHeadline, fetchPublishedStory } from "./published-story";
-import { MAX_STORY_SCRIPT, newStoryInput, SHORT_VIDEO_PLATFORMS, topicsFromSections, type StoryInput } from "./story-input";
+import { MAX_STORY_SCRIPT, newStoryInput, recommendedLengths, SHORT_VIDEO_PLATFORMS, topicsFromSections, type StoryInput } from "./story-input";
 import { CANDIDATE_WINDOW_MS, chartbeatFreshness } from "./time";
 import type { ChartbeatStoryVM, HomeView, RecommendationsState } from "./view-models";
 
@@ -70,5 +70,8 @@ export async function chartbeatSeed(repo: Repo, storyId: string, fetchImpl?: typ
   // always includes the station's Facebook + YouTube Shorts baseline.
   const advice = adviceFor(s, s.concurrents);
   const platforms = SHORT_VIDEO_PLATFORMS.map((p) => p.id).filter((p) => advice.postTo.some((x) => x.platform === p));
-  return { ...base, platforms };
+  // Length: the shortest that suits every pre-picked platform (the guide's "shortest
+  // version that fully tells the story"); the MSJ can change it.
+  const lengthS = recommendedLengths(platforms)[0] ?? null;
+  return { ...base, platforms, suggestedPlatforms: platforms, lengthS };
 }

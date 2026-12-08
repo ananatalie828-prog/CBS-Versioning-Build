@@ -26,6 +26,8 @@ export interface StoryInput {
   material: StoryMaterial | null;
   /** Guided flow: the platforms the MSJ picked. Empty = not picked yet. */
   platforms: Platform[];
+  /** The platforms Chartbeat recommends for this story, marked in the flow even if unpicked. */
+  suggestedPlatforms: Platform[];
   /** Optional editorial directions, free text, passed on to Write and Edit. */
   directions: string;
   /** Guided flow: target length of the short video in seconds; null = not picked. */
@@ -156,6 +158,7 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     strongVisuals: seed.strongVisuals ?? null,
     material: seed.material ?? null,
     platforms: seed.platforms ?? [],
+    suggestedPlatforms: seed.suggestedPlatforms ?? [],
     directions: seed.directions ?? "",
     lengthS: seed.lengthS ?? null,
     mustInclude: seed.mustInclude ?? "",
@@ -230,6 +233,7 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     strongVisuals: bool(r.strongVisuals),
     material: r.material === "package" || r.material === "ideas" ? r.material : null,
     platforms: Array.isArray(r.platforms) ? PLATFORMS.filter((p) => (r.platforms as unknown[]).includes(p)) : [],
+    suggestedPlatforms: Array.isArray(r.suggestedPlatforms) ? PLATFORMS.filter((p) => (r.suggestedPlatforms as unknown[]).includes(p)) : [],
     directions: typeof r.directions === "string" ? r.directions.slice(0, MAX_DIRECTIONS) : "",
     lengthS: LENGTH_OPTIONS.includes(r.lengthS as (typeof LENGTH_OPTIONS)[number]) ? (r.lengthS as number) : null,
     mustInclude: typeof r.mustInclude === "string" ? r.mustInclude.slice(0, MAX_MUST) : "",
