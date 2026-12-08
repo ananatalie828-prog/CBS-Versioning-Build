@@ -445,7 +445,7 @@ export class MemoryServiceRepo implements ServiceRepo {
       seen.add(inc.url);
       const existing = [...this.s.stories.values()].find((s) => s.url === inc.url);
       if (existing) {
-        Object.assign(existing, { title: inc.title, sections: inc.sections, concurrents: Math.max(0, inc.concurrents), capturedAt: nowIso() });
+        Object.assign(existing, { title: inc.title, sections: inc.sections, prevConcurrents: existing.concurrents, concurrents: Math.max(0, inc.concurrents), capturedAt: nowIso(), ...(inc.signals ? { signals: inc.signals } : {}) });
       } else {
         const id = uuid();
         const fixture = FIXTURE_STORIES.find((f) => f.url === inc.url);
@@ -459,6 +459,7 @@ export class MemoryServiceRepo implements ServiceRepo {
           capturedAt: nowIso(),
           tone: fixture?.tone ?? null,
           toneSource: fixture ? "ai" : null,
+          ...(inc.signals ? { signals: inc.signals } : {}),
         });
       }
       count++;

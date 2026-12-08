@@ -1,25 +1,36 @@
 import "server-only";
 import type { Repo } from "./data/repo";
-import { rankRecommendations } from "./ranking";
+import { adviceFor, byPriority, SHORT_LABEL } from "./story-signals";
 import { cleanHeadline, fetchPublishedStory } from "./published-story";
-import { MAX_STORY_SCRIPT, newStoryInput, planFor, SHORT_VIDEO_PLATFORMS, topicsFromSections, type StoryInput } from "./story-input";
+import { MAX_STORY_SCRIPT, newStoryInput, SHORT_VIDEO_PLATFORMS, topicsFromSections, type StoryInput } from "./story-input";
 import { CANDIDATE_WINDOW_MS, chartbeatFreshness } from "./time";
 import type { ChartbeatStoryVM, HomeView, RecommendationsState } from "./view-models";
 
 /** Chartbeat's top stories right now, ranked by the station's settings. Same for everyone. */
 export async function buildHomeView(repo: Repo, now = new Date()): Promise<HomeView> {
-  const [latest, settings, beatMap, candidates] = await Promise.all([
+  const [latest, settings, candidates] = await Promise.all([
     repo.latestChartbeatCapture(),
     repo.getRankingSettings(),
-    repo.getBeatMap(),
     repo.listRecentChartbeat(new Date(now.getTime() - CANDIDATE_WINDOW_MS).toISOString()),
   ]);
   const freshness = chartbeatFreshness(latest, now);
-  const ranked =
-    freshness === "fresh" || freshness === "stale"
-      ? rankRecommendations({ candidates, watchlistStoryIds: new Set(), claimedStoryIds: new Set(), beats: [], beatMap, settings, now }).map((r) => r.story)
-      : [];
-  const chartbeat: ChartbeatStoryVM[] = ranked.map((s) => ({ id: s.id, title: s.title, url: s.url, tone: s.tone, concurrents: s.concurrents, sections: s.sections }));
+  // Most important to post first (lib/story-signals.ts), the station's feed size at most.
+  const cutoff = now.getTime() - CANDIDATE_WINDOW_MS;
+  const pool = candidates.filter((s) => s.source === "chartbeat" && new Date(s.capturedAt).getTime() >= cutoff);
+  const ranked = freshness === "fresh" || freshness === "stale" ? byPriority(pool).slice(0, Math.max(0, settings.feedSize)) : [];
+  const chartbeat: ChartbeatStoryVM[] = ranked.map(({ story: s, advice }, i) => ({
+    id: s.id,
+    title: s.title,
+    url: s.url,
+    tone: s.tone,
+    concurrents: s.concurrents,
+    sections: s.sections,
+    rank: i + 1,
+    priority: advice.priority,
+    why: advice.why,
+    postTo: advice.postTo.map((p) => ({ platform: p.platform, label: SHORT_LABEL[p.platform], reason: p.reason })),
+    make: advice.make,
+  }));
   const state: RecommendationsState =
     freshness === "no_data" ? "no_data" : freshness === "expired" ? "expired" : ranked.length === 0 ? "none" : freshness === "stale" ? "stale" : "ok";
   return { chartbeat, state, updatedAt: latest };
@@ -55,7 +66,9 @@ export async function chartbeatSeed(repo: Repo, storyId: string, fetchImpl?: typ
     topics: topicsFromSections(s.sections),
     script: published?.body ? fitScript(published.body) : published?.description ?? "",
   });
-  const short = new Set(SHORT_VIDEO_PLATFORMS.map((p) => p.id));
-  const platforms = [...new Set(planFor(base).accounts.map((a) => a.platform))].filter((p) => short.has(p));
+  // Where to post: what Chartbeat shows for this story (lib/story-signals.ts), which
+  // always includes the station's Facebook + YouTube Shorts baseline.
+  const advice = adviceFor(s, s.concurrents);
+  const platforms = SHORT_VIDEO_PLATFORMS.map((p) => p.id).filter((p) => advice.postTo.some((x) => x.platform === p));
   return { ...base, platforms };
 }

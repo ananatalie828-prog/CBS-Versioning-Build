@@ -11,7 +11,23 @@ const NOW = "2026-10-07T14:00:00.000Z";
 const id = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
 
 // --- Home ------------------------------------------------------------------------
-const chartbeat: ChartbeatStoryVM[] = FIXTURE_STORIES.slice(0, 8).map((s, n) => ({ id: id(n + 1), title: s.title, url: s.url, tone: s.tone, concurrents: s.concurrents, sections: s.sections }));
+const chartbeat: ChartbeatStoryVM[] = FIXTURE_STORIES.slice(0, 8).map((s, n) => ({
+  id: id(n + 1),
+  title: s.title,
+  url: s.url,
+  tone: s.tone,
+  concurrents: s.concurrents,
+  sections: s.sections,
+  rank: n + 1,
+  priority: 90 - n * 8,
+  why: n === 0 ? ["Rising: 40 → 120 readers", "45% came from social", "Readers stay 1:05"] : n === 1 ? ["Most readers from Google Discover"] : [],
+  postTo: [
+    ...(n === 0 ? [{ platform: "instagram", label: "Instagram", reason: "It's spreading on social" }, { platform: "tiktok", label: "TikTok", reason: "It's spreading on social" }] : []),
+    { platform: "facebook", label: "Facebook", reason: "Pays on every video" },
+    { platform: "youtube_shorts", label: "YouTube Shorts", reason: "Pays on every video" },
+  ],
+  make: n === 0 ? "Explainer: a carousel of the key facts, or a 60 to 90 s video" : "Short vertical video, 30 to 60 s, leading with the key fact",
+}));
 export const homeOk: HomeView = { chartbeat, state: "ok", updatedAt: NOW };
 export const homeStale: HomeView = { ...homeOk, state: "stale" };
 export const homeNoData: HomeView = { chartbeat: [], state: "no_data", updatedAt: null };

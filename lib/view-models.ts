@@ -19,6 +19,13 @@ export interface ChartbeatStoryVM {
   tone: Tone | null;
   concurrents: number;
   sections: string[];
+  /** 1 = post first. */
+  rank: number;
+  /** Chartbeat-based advice: how much it matters now, why, where and what to post. */
+  priority: number;
+  why: string[];
+  postTo: { platform: string; label: string; reason: string }[];
+  make: string;
 }
 
 export interface HomeView {

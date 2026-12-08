@@ -45,6 +45,27 @@ export interface Story {
   capturedAt: string; // ISO
   tone: Tone | null;
   toneSource: ToneSource | null;
+  /** What Chartbeat says about the readers right now (CBS proxy only). Shown to people, never sent to the AI. */
+  signals?: StorySignals;
+  /** Readers at the capture before this one, to tell a rising story. */
+  prevConcurrents?: number;
+}
+
+/** Chartbeat's reader detail for one story at one capture. Counts are people on the page now. */
+export interface StorySignals {
+  /** Arrived from a social site, a search engine (incl. Google Discover), typed in, or another CBS page. */
+  social: number;
+  search: number;
+  direct: number;
+  internal: number;
+  /** First visit to the site. */
+  newReaders: number;
+  /** Median seconds actually reading. */
+  engagedSeconds: number;
+  /** Named top referrers, e.g. "Facebook", "Google Discover". */
+  referrers: { domain: string; visitors: number }[];
+  /** The page is a video page. */
+  video: boolean;
 }
 
 export interface WatchlistItem {
@@ -116,6 +137,7 @@ export interface IncomingStory {
   title: string;
   sections: string[];
   concurrents: number;
+  signals?: StorySignals;
 }
 
 /** Result of a write. Errors carry a code the UI maps to copy. */

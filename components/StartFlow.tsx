@@ -129,7 +129,7 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
             title="What platform is this for?"
             hint={
               story.source === "chartbeat" && story.platforms.length > 0
-                ? "The short video version. Pre-picked from the station's posting rules for this story; change any."
+                ? "The short video version. Pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
                 : "The short video version. Pick one or more; nothing is picked for you."
             }
           >
