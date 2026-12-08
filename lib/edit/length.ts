@@ -4,6 +4,8 @@ import { SHORT_VIDEO_PLATFORMS } from "../story-input";
 export const LENGTH_MIN_S = 15;
 export const LENGTH_MAX_S = 180;
 export const LENGTH_STEP_S = 5;
+/** The marks under the slider: where it starts, then every 30 seconds to the end. */
+export const LENGTH_MARKS_S: readonly number[] = [LENGTH_MIN_S, ...Array.from({ length: LENGTH_MAX_S / 30 }, (_, i) => (i + 1) * 30)];
 
 const parts = (s: number) => {
   const t = Math.max(0, Math.round(s));
