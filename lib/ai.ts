@@ -6,6 +6,7 @@ import { completeJson, LlmError, streamText, type LlmMessage } from "./llm";
 import { PLATFORM_LABEL } from "./messages";
 import { hookBlock, toneRule } from "./hooks";
 import { writerStyleLines, type StationTaste } from "./station-taste";
+import { SPOKEN_WORDS_PER_SECOND } from "./story-input";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
 export { aiConfigured, LlmTooLongError } from "./llm";
@@ -138,13 +139,31 @@ export interface PlatformDraft {
   notes: string;
 }
 
-export async function versionScript(script: string, platforms: Platform[], tone: Tone | null = null, directions = "", station: StationTaste | null = null): Promise<PlatformDraft[]> {
+/** The platforms whose script is spoken video, so a target length applies. The X post and a long YouTube video keep their own length. */
+const TIMED_SCRIPTS: readonly Platform[] = ["facebook", "youtube_shorts", "instagram", "tiktok"];
+
+/** The target length as its own instruction, with a word budget; it overrides the platforms' usual lengths. Empty when there's no length or no video script to time. */
+export function lengthBlock(lengthS: number | null, platforms: readonly Platform[]): string {
+  const timed = TIMED_SCRIPTS.filter((p) => platforms.includes(p));
+  if (!lengthS || !timed.length) return "";
+  const words = Math.round(lengthS * SPOKEN_WORDS_PER_SECOND);
+  return `\n\nTarget length for the ${timed.join(", ")} script${timed.length === 1 ? "" : "s"}: about ${lengthS} seconds read aloud, so about ${words} spoken words (within 10%). This replaces the usual length in the platform rules below. Count only what is said, not on-screen text or stage directions. If the script doesn't have enough for that length, write it shorter and say so in "notes"; never pad or add facts. It doesn't apply to an X post or a long YouTube video.`;
+}
+
+export async function versionScript(
+  script: string,
+  platforms: Platform[],
+  tone: Tone | null = null,
+  directions = "",
+  station: StationTaste | null = null,
+  lengthS: number | null = null,
+): Promise<PlatformDraft[]> {
   const wanted = PLATFORMS.filter((p) => platforms.includes(p));
   const rules = wanted.map((p) => `- ${p} (${PLATFORM_LABEL[p]}): ${PLATFORM_RULES[p]}`).join("\n");
   const story = `Story tone: ${tone ?? "not given"}. ${toneRule(tone)}\n\n${hookBlock(tone, 3)}`;
   // The journalist's own steer on tone and emphasis. It shapes the drafts but never adds facts or overrides the hard rules.
   const steer = directions.trim()
-    ? `\n\nThe journalist's editorial directions and answers about the story. Follow every one: target length, tone, emphasis, what to lead with or leave out, the hook they want (build hook options around it, using only facts from the script), the audience (write for them), what they have to show (only describe shots and visuals they have), and the call to action (use it as the one ask). They never add facts or override the hard rules or the tone rule above:\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
+    ? `\n\nThe journalist's editorial directions and answers about the story. Follow every one: tone, emphasis, what to lead with or leave out, what to open on, who tells it, what they're working with (only describe shots and visuals they have), and any call to action or follow-up in their notes (use it as the one ask). They never add facts or override the hard rules or the tone rule above:\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
     : "";
   // The station's TASTE.md: who it is and its guardrails. Like the directions, it shapes voice and what's left out, never the facts.
   const style = writerStyleLines(station);
@@ -153,7 +172,7 @@ export async function versionScript(script: string, platforms: Platform[], tone:
     : "";
   const { versions } = await completeJson({
     system: VERSION_RULES,
-    messages: [{ role: "user", content: `${story}${styleBlock}${steer}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
+    messages: [{ role: "user", content: `${story}${styleBlock}${steer}${lengthBlock(lengthS, wanted)}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
     schema: VersionSchema,
     maxTokens: 16000, // includes the model's thinking and 3 hooks per platform (see writePiece)
   });

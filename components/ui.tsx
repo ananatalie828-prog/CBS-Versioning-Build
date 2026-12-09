@@ -1,4 +1,23 @@
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+
+/** A rounded choice: a checkbox among several picks, or a radio (`radio`) when only one can be on. */
+export function ChoiceChip({ on, onClick, children, testId, radio = false, disabled = false }: { on: boolean; onClick: () => void; children: ReactNode; testId?: string; radio?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role={radio ? "radio" : "checkbox"}
+      aria-checked={on}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${on ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong text-ink enabled:hover:bg-surface"}`}
+    >
+      {on && <Check aria-hidden size={14} />}
+      {children}
+    </button>
+  );
+}
 
 /** Deck-style page header: blue eyebrow, big bold title, gray subtitle. */
 export function PageHeader({ eyebrow, title, subtitle, aside }: { eyebrow?: string; title: string; subtitle?: ReactNode; aside?: ReactNode }) {

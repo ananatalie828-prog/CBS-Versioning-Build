@@ -9,21 +9,18 @@ import {
   MAX_DIRECTIONS,
   MAX_IDEA_LINE,
   MAX_MUST,
+  MAX_QUOTES,
   MAX_STORY_SCRIPT,
-  recommendedLengths,
   SHORT_VIDEO_PLATFORMS,
-  storyFacts,
-  timecode,
   type StoryInput,
   type StoryMaterial,
 } from "@/lib/story-input";
-import type { Platform } from "@/lib/types";
 import type { HomeView } from "@/lib/view-models";
 import { ChartbeatPicks } from "./ChartbeatPicks";
-import { LengthOptions } from "./LengthOptions";
+import { DictationBox } from "./edit/DictationField";
 import { Loading } from "./Loading";
 import { NoProject, useOpenProject, useProjects } from "./ProjectProvider";
-import { btn, field, Pill } from "./ui";
+import { btn, ChoiceChip, field, Pill } from "./ui";
 import { useCurrentStory } from "./useCurrentStory";
 
 /** Nothing beyond a name yet: a Chartbeat pick may still fill the story in. */
@@ -31,9 +28,11 @@ const onlyNamed = (s: StoryInput) => s.source === "own" && !s.script.trim() && s
 
 /**
  * A project's guided questions, one at a time: the story (which is also the
- * project's name), what you have, the platform and length, and your materials.
- * The last step is the tool itself: Edit for a full package, Write for ideas
- * or an outline. Every answer is saved to the project's story as it's given,
+ * project's name), what you have, the platform, and your materials. The last
+ * step is the tool itself: Edit for a full package, Write for ideas or an
+ * outline. On the ideas path the platform step also asks whether there's a
+ * script: if there is, the Materials questions are skipped and Write is next.
+ * The target length is set in Write (or the Editor), not here. Every answer is saved to the project's story as it's given,
  * so Back, Next and jumping to an earlier step never lose anything, and Write
  * and Edit open with it filled in.
  */
@@ -74,21 +73,24 @@ type StepId = (typeof STEPS)[number]["id"];
 const SHORT = SHORT_VIDEO_PLATFORMS.map((p) => p.id);
 /** The story's platforms that the flow offers (a story from before may also list long-form YouTube). */
 const shortPicks = (s: StoryInput) => SHORT.filter((p) => s.platforms.includes(p));
-const shortLabel = (p: Platform) => SHORT_VIDEO_PLATFORMS.find((x) => x.id === p)?.label ?? p;
+/** Ideas with a script in hand go straight to Write: the Materials questions are skipped. */
+const skipsMaterials = (s: StoryInput) => s.material === "ideas" && s.hasScript === true;
+/** The last question before the tool: the platform when Materials is skipped, Materials otherwise. */
+const lastStep = (s: StoryInput) => (skipsMaterials(s) ? STEPS.findIndex((st) => st.id === "platform") : STEPS.length - 1);
 
-/** Whether a step has what it needs to move on. Length is optional; on the ideas path, the story in one sentence is required. */
+/** Whether a step has what it needs to move on. On the ideas path, whether there's a script, and without one the outline and key facts, are required. */
 function answered(step: StepId, s: StoryInput): boolean {
   if (step === "story") return s.title.trim().length > 0;
   if (step === "have") return s.material !== null;
-  if (step === "platform") return shortPicks(s).length > 0;
-  if (step === "material") return s.material !== "ideas" || s.oneLine.trim().length > 0;
+  if (step === "platform") return shortPicks(s).length > 0 && (s.material !== "ideas" || s.hasScript !== null);
+  if (step === "material") return s.material !== "ideas" || s.hasScript === true || s.script.trim().length > 0;
   return true;
 }
 
-/** Where to pick up: the first question still open, or the materials if all are answered. */
+/** Where to pick up: the first question still open, or the last one if all are answered. */
 function firstOpen(s: StoryInput): number {
   const i = STEPS.findIndex((st) => !answered(st.id, s));
-  return i >= 0 ? i : STEPS.length - 1;
+  return i >= 0 ? Math.min(i, lastStep(s)) : lastStep(s);
 }
 
 /** Where the flow ends: Edit for a full package (no plan step), Write for ideas or an outline. */
@@ -99,14 +101,14 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
   const [at, setAt] = useState(() => (initialStep ? STEPS.findIndex((s) => s.id === initialStep) : firstOpen(story)));
   const set = (patch: Partial<StoryInput>) => onChange({ ...story, ...patch });
   const step = STEPS[at].id;
-  // A step can be opened once every step before it is answered.
-  const canOpen = (i: number) => STEPS.slice(0, i).every((s) => answered(s.id, story));
+  // A step can be opened once every step before it is answered; Materials stays shut when it's skipped.
+  const canOpen = (i: number) => i <= lastStep(story) && STEPS.slice(0, i).every((s) => answered(s.id, story));
   const go = (i: number) => {
     setAt(i);
     window.scrollTo?.({ top: 0 });
   };
   const ok = answered(step, story);
-  const last = at === STEPS.length - 1;
+  const last = at >= lastStep(story);
   const dest = destination(story);
 
   return (
@@ -148,20 +150,20 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
           <Question title="What do you have?" hint="This decides where you end up: a full package goes to the Editor, ideas or an outline go to Write.">
             <div role="radiogroup" aria-labelledby="q" className="grid gap-3 sm:grid-cols-2">
               <OptionCard
-                on={story.material === "package"}
-                onClick={() => set({ material: "package" as StoryMaterial })}
-                icon={Video}
-                title="Full package"
-                body="The aired package: the video, its transcript or the approved script."
-                testId="have-package"
-              />
-              <OptionCard
                 on={story.material === "ideas"}
                 onClick={() => set({ material: "ideas" as StoryMaterial })}
                 icon={Lightbulb}
                 title="Ideas / story outline"
                 body="Notes, an outline or a few lines on the story. Text only."
                 testId="have-ideas"
+              />
+              <OptionCard
+                on={story.material === "package"}
+                onClick={() => set({ material: "package" as StoryMaterial })}
+                icon={Video}
+                title="Full package"
+                body="The aired package: the video, its transcript or the approved script."
+                testId="have-package"
               />
             </div>
           </Question>
@@ -172,7 +174,7 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
             title="What platform are you versioning for?"
             hint={
               story.source === "chartbeat" && story.platforms.length > 0
-                ? "Recommended platforms and a length are pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
+                ? "Recommended platforms are pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
                 : "Pick one or more; nothing is picked for you."
             }
           >
@@ -193,7 +195,7 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
                 );
               })}
             </div>
-            <LengthPicker story={story} onPick={(lengthS) => set({ lengthS })} />
+            {story.material === "ideas" && <ScriptQuestion story={story} set={set} />}
           </Question>
         )}
 
@@ -259,7 +261,7 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
           </Link>
         )}
         <div className="flex items-center gap-3">
-          {!ok && <span className="hidden text-sm text-ink-3 sm:inline">{step === "story" ? "Name the story to go on" : step === "have" ? "Pick one to go on" : step === "platform" ? "Pick at least one" : "Add the story in one sentence to go on"}</span>}
+          {!ok && <span className="hidden text-sm text-ink-3 sm:inline">{step === "story" ? "Name the story to go on" : step === "have" ? "Pick one to go on" : step === "platform" ? (shortPicks(story).length ? "Say whether you have a script" : "Pick at least one") : "Add the outline and key facts to go on"}</span>}
           {last && ok ? (
             <Link href={dest.href} className={`${btn.base} ${btn.primary}`} data-testid={dest.testId}>
               {`Go to ${dest.label}`}
@@ -281,7 +283,7 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
 function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number; canOpen: (i: number) => boolean; onOpen: (i: number) => void }) {
   const total = STEPS.length + 1;
   const dest = story.material ? destination(story) : null;
-  const ready = canOpen(STEPS.length);
+  const ready = STEPS.every((s) => answered(s.id, story));
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm font-semibold text-blue" data-testid="flow-progress">
@@ -291,6 +293,7 @@ function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number
         {STEPS.map((s, i) => {
           const current = i === at;
           const open = canOpen(i);
+          const skipped = s.id === "material" && skipsMaterials(story);
           return (
             <li key={s.id}>
               <button
@@ -299,12 +302,14 @@ function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number
                 disabled={!open || current}
                 aria-current={current ? "step" : undefined}
                 data-testid={`step-${s.id}`}
+                title={skipped ? "Skipped: you have a script" : undefined}
                 className={`inline-flex min-h-8 items-center gap-1 rounded-full px-3 transition-colors duration-200 ${
                   current ? "bg-blue text-white" : open ? "bg-surface text-ink hover:bg-surface-2" : "bg-surface text-ink-3"
                 }`}
               >
                 {!current && open && i < at && <Check aria-hidden size={12} />}
                 {s.label}
+                {skipped && <span className="font-normal">· skipped</span>}
               </button>
             </li>
           );
@@ -337,51 +342,19 @@ function TextBox({ id, label, value, max, onChange, placeholder }: { id: string;
   );
 }
 
-/** Target length, with the lengths that suit every picked platform marked. Optional. */
-function LengthPicker({ story, onPick }: { story: StoryInput; onPick: (s: number | null) => void }) {
-  const picks = shortPicks(story);
-  const good = recommendedLengths(picks);
+/**
+ * Ideas path only: whether there's already a script. Yes goes straight to
+ * Write to paste it; no goes on to the Materials questions, which Write
+ * drafts from.
+ */
+function ScriptQuestion({ story, set }: { story: StoryInput; set: (patch: Partial<StoryInput>) => void }) {
   return (
-    <fieldset className="flex flex-col gap-2 pt-2" data-testid="length-picker">
-      <legend className="mb-1 font-semibold">
-        How long should the video be? <span className="font-normal text-ink-2">(optional)</span>
-      </legend>
-      <LengthOptions value={story.lengthS} recommended={good} onPick={(l) => onPick(story.lengthS === l ? null : l)} />
-      <p className="text-sm text-ink-2" data-testid="length-advice">
-        {picks.length === 0
-          ? "Pick a platform to see the lengths that work there."
-          : good.length
-            ? `Recommended for ${picks.length === 1 ? shortLabel(picks[0]) : "your platforms"}: ${good.map(timecode).join(", ")} (green). If you were asked for a set length, use it. Otherwise use the shortest version that fully tells the story; don't pad.`
-            : "No length guidance for the platform you picked yet; see the notes below. Use the shortest version that fully tells the story; don't pad."}
-      </p>
-      {picks.length > 0 && (
-        <ul className="flex flex-col gap-2" data-testid="platform-notes">
-          {SHORT_VIDEO_PLATFORMS.filter((p) => picks.includes(p.id)).map((p) => (
-            <li key={p.id} className="rounded-xl bg-surface px-3.5 py-2.5 text-sm">
-              <p className="font-semibold">{p.label}</p>
-              <ul className="mt-1 flex flex-col gap-0.5 text-ink-2">
-                <li>
-                  <span className="font-semibold text-ink">Length:</span> {p.length}
-                </li>
-                <li>
-                  <span className="font-semibold text-ink">Hook:</span> {p.hook}
-                </li>
-                <li>
-                  <span className="font-semibold text-ink">End with:</span> {p.ending}
-                </li>
-                <li>{p.tip}</li>
-              </ul>
-            </li>
-          ))}
-          <li className="px-1 text-xs text-ink-3">
-            From the{" "}
-            <Link href="/guide/platform-specs" className="font-semibold text-blue-ink underline">
-              platform specs guide
-            </Link>
-            . Limits change, so confirm numbers in the app or with the social team.
-          </li>
-        </ul>
-      )}
+    <fieldset className="flex flex-col gap-2 pt-2" data-testid="script-question">
+      <legend className="mb-1 font-semibold">Do you have a script?</legend>
+      <div role="radiogroup" aria-label="Do you have a script?" className="grid gap-3 sm:grid-cols-2">
+        <OptionCard on={story.hasScript === true} onClick={() => set({ hasScript: true })} title="Yes" body="Go straight to Write and paste it there." testId="has-script-yes" />
+        <OptionCard on={story.hasScript === false} onClick={() => set({ hasScript: false })} title="No" body="Answer a few questions about the story next. Write drafts from your answers." testId="has-script-no" />
+      </div>
     </fieldset>
   );
 }
@@ -413,85 +386,97 @@ function Line({ id, label, hint, value, onChange, placeholder, optional = true }
 }
 
 /**
- * Materials for ideas or an outline: what the story is, how to open it, who
- * it's for, the facts, what there is to show, the tone and the ask. Write
- * gets all of it: the one-sentence story and key facts as material, the rest
- * as direction.
+ * Materials for ideas or an outline. Only the outline and key facts are
+ * required. Write gets all of it: the outline in its script box; the headline
+ * (step 1), where and when, and the quotes as facts it may state; what you're
+ * working with, the tone and the notes as direction. The outline
+ * and the notes can be dictated; the quotes can't, so a misheard word never
+ * becomes a misquote.
  */
 function IdeasMaterials({ story, set }: { story: StoryInput; set: (patch: Partial<StoryInput>) => void }) {
-  const facts = storyFacts(story);
-  const thin = (facts + story.script).trim().length > 0 && (facts + "\n\n" + story.script).trim().length < 40;
+  const outline = story.script.trim();
+  const thin = outline.length > 0 && outline.length < 40;
   return (
     <>
       <div className="flex flex-col gap-1">
         <h1 id="q" className="text-[1.75rem] leading-tight font-bold tracking-tight text-balance">
           Tell us about the story
         </h1>
-        <p className="text-ink-2 text-pretty">Only the first question is required. Write uses the rest to shape the hook, the script and the caption.</p>
+        <p className="text-ink-2 text-pretty">Only the outline and key facts are required. Write uses the rest to shape the script, the hooks and the caption.</p>
       </div>
 
       <div className="flex flex-col gap-5" data-testid="ideas-materials">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="story-script" className="font-semibold">
+            Outline and key facts <span className="font-normal text-ink-2">(required)</span>
+          </label>
+          <p className="-mt-1 text-sm text-ink-2">
+            What happened, names, numbers, dates, and anything that has to be in. Confirmed only: the drafts won&apos;t state anything that isn&apos;t here or below. Type it, or tap the mic and say it.
+          </p>
+          <DictationBox
+            id="story-script"
+            testId="story-script"
+            rows={6}
+            maxLength={MAX_STORY_SCRIPT}
+            value={story.script}
+            onChange={(script) => set({ script })}
+            placeholder={"e.g. Neighbors want the town to stop a 120-foot cell tower next to the elementary school. About 60 people came to Monday's meeting. The zoning board votes Nov. 18."}
+          />
+          <PrefilledNote story={story} />
+        </div>
+
         <Line
-          id="story-one-line"
-          label="What's the story in one sentence?"
-          optional={false}
-          value={story.oneLine}
-          onChange={(oneLine) => set({ oneLine })}
-          placeholder="e.g. Neighbors want the town to stop a 120-foot cell tower next to the elementary school."
+          id="story-where"
+          label="Where and when?"
+          hint="Every script opens with the place and what happened."
+          value={story.whereWhen}
+          onChange={(whereWhen) => set({ whereWhen })}
+          placeholder="e.g. Oak Street, Springfield. Zoning board votes Nov. 18 at 7 p.m."
         />
-        <Line
-          id="story-hook"
-          label="What's the hook for this platform?"
-          hint="The first line or image that stops the scroll. Any fact in it should also be in your key facts or outline."
-          value={story.hook}
-          onChange={(hook) => set({ hook })}
-          placeholder="e.g. 60 neighbors. One 120-foot tower."
-        />
-        <Line id="story-audience" label="Who's it for?" value={story.audience} onChange={(audience) => set({ audience })} placeholder="e.g. Parents in the district, commuters on Route 9" />
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="story-facts" className="font-semibold">
-            Key facts and must-include points <span className="font-normal text-ink-2">(optional)</span>
+          <label htmlFor="story-quotes" className="font-semibold">
+            Quotes you&apos;ll use <span className="font-normal text-ink-2">(optional)</span>
           </label>
-          <p className="-mt-1 text-sm text-ink-2">Names, numbers, dates and quotes, confirmed only. The drafts won&apos;t state anything that isn&apos;t here or in your outline.</p>
+          <p className="-mt-1 text-sm text-ink-2">Word for word, with who said them and their title. On social the best quote often goes first. Type or paste them: no mic here, so nothing is misheard into a misquote.</p>
           <textarea
-            id="story-facts"
-            data-testid="story-facts"
-            rows={4}
-            maxLength={MAX_MUST}
-            value={story.keyFacts}
-            onChange={(e) => set({ keyFacts: e.target.value })}
-            placeholder={"e.g. Zoning board votes Nov. 18 at 7 p.m.\n“We weren't asked,” said parent Dana Ortiz."}
+            id="story-quotes"
+            data-testid="story-quotes"
+            rows={3}
+            maxLength={MAX_QUOTES}
+            value={story.quotes}
+            onChange={(e) => set({ quotes: e.target.value })}
+            placeholder={"e.g. \u201cWe weren't asked,\u201d said Dana Ortiz, a parent at the school."}
             className={`${field} py-2`}
           />
         </div>
 
         <fieldset className="flex flex-col gap-2" data-testid="story-assets">
           <legend className="mb-1 font-semibold">
-            What do you have to show it? <span className="font-normal text-ink-2">(optional)</span>
+            What are you working with? <span className="font-normal text-ink-2">(optional)</span>
           </legend>
-          <p className="-mt-1 text-sm text-ink-2">This decides whether it can be a video, or text and graphics only.</p>
+          <p className="-mt-1 text-sm text-ink-2">So the script only describes what you have, and is written for you to say on camera, as voiceover, or as text on screen.</p>
           <div className="flex flex-wrap gap-2">
             {ASSETS.map((a) => {
               const on = story.assets.includes(a.id);
               return (
-                <button
+                <ChoiceChip
                   key={a.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
+                  on={on}
                   onClick={() => set({ assets: on ? story.assets.filter((x) => x !== a.id) : ASSETS.map((x) => x.id).filter((x) => x === a.id || story.assets.includes(x)) })}
-                  data-testid={`asset-${a.id}`}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 ${on ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong text-ink hover:bg-surface"}`}
+                  testId={`asset-${a.id}`}
                 >
-                  {on && <Check aria-hidden size={14} />}
                   {a.label}
-                </button>
+                </ChoiceChip>
               );
             })}
+            {/* The same answer as "Told by" on Write's brief card, which also offers voiceover and text on screen. */}
+            <ChoiceChip on={story.toldBy === "camera"} onClick={() => set({ toldBy: story.toldBy === "camera" ? null : "camera" })} testId="asset-camera">
+              You on camera
+            </ChoiceChip>
           </div>
           <input
-            aria-label="More about what you have"
+            aria-label="More about what you're working with"
             data-testid="story-assets-note"
             maxLength={MAX_IDEA_LINE}
             autoComplete="off"
@@ -528,24 +513,20 @@ function IdeasMaterials({ story, set }: { story: StoryInput; set: (patch: Partia
           </div>
         </fieldset>
 
-        <Line id="story-cta" label="Any call to action or follow-up?" value={story.cta} onChange={(cta) => set({ cta })} placeholder={'e.g. "Follow for the vote results", "Full story at 6"'} />
-
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="story-script" className="font-semibold">
-            Your outline or notes <span className="font-normal text-ink-2">(optional)</span>
+          <label htmlFor="story-notes" className="font-semibold">
+            Additional notes <span className="font-normal text-ink-2">(optional)</span>
           </label>
-          <p className="-mt-1 text-sm text-ink-2">Anything else: what happened, who said what, what&apos;s next.</p>
-          <textarea
-            id="story-script"
-            data-testid="story-script"
-            rows={5}
-            maxLength={MAX_STORY_SCRIPT}
-            value={story.script}
-            onChange={(e) => set({ script: e.target.value })}
-            placeholder="e.g. Town council votes tonight on the cell tower. Neighbors worried about property values…"
-            className={`${field} py-2`}
+          <p className="-mt-1 text-sm text-ink-2">Direction for the draft. Facts go in the outline above: nothing here is stated as fact. Type it, or tap the mic and say it.</p>
+          <DictationBox
+            id="story-notes"
+            testId="story-notes"
+            rows={3}
+            maxLength={MAX_DIRECTIONS}
+            value={story.notes}
+            onChange={(notes) => set({ notes })}
+            placeholder={"Call to action or follow-up, e.g. \"Follow for the vote results\". What to lead with. Anything to leave out, e.g. don't name the street."}
           />
-          <PrefilledNote story={story} />
         </div>
 
         <p className="text-xs text-ink-3">Approved or confirmed material only. No unaired plans or source names.</p>
