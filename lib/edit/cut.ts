@@ -350,79 +350,92 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     // (keepWholePieces). A voice-over file with no picture can't show one, so it's cut freely.
     const found = beat.keep_pauses || beat.audio.kind !== "VO" ? null : findTrims(a, b, an);
     const pictured = sources.get(beat.audio.source)?.hasVideo ?? false;
-    const { cuts, trims } = !found ? { cuts: [], trims: [] } : pictured ? keepWholePieces(a, b, found.cuts, found.trims, MIN_PICTURE, an?.words) : found;
-    const segs = subtract(a, b, cuts);
-    const D = segs.reduce((acc, [s, e]) => acc + (e - s), 0);
+    const trimmed = !found ? { cuts: [], trims: [] } : pictured ? keepWholePieces(a, b, found.cuts, found.trims, MIN_PICTURE, an?.words) : found;
+    const layout = (cuts: [number, number][]) => {
+      const segs = subtract(a, b, cuts);
+      const D = segs.reduce((acc, [s, e]) => acc + (e - s), 0);
+
+      const minShot = montageBeats.has(beat.n) ? MONTAGE_MIN : pace.minShot;
+      const usableOf = (s: PlanShot) => usableShot(s.shot_start!, s.shot_end!, sources.get(s.source)?.duration ?? Infinity, edgesOf(s, analyses));
+      const known = (s: PlanShot) => !isSync(s, beat) && s.shot_start != null && s.shot_end != null;
+      // B-roll too short to show for MIN_PICTURE is left out: any use of it would be a flash.
+      const planned = beat.video.filter((s) => !known(s) || lengthOf(usableOf(s)) >= MIN_PICTURE - 1e-6);
+      const under = (r0: number, r1: number) => {
+        const fill = lineShot(beat, an, sources, beatToSrc(segs, r0).t);
+        return fill ? [{ shot: fill, r0, r1 }] : [];
+      };
+      const onward = <T extends { shot: PlanShot; r0: number; r1: number }>(sp: T, first: number): T[] => {
+        const all = analyses.get(sp.shot.source)?.shots ?? [];
+        const fileEnd = sources.get(sp.shot.source)?.duration ?? Infinity;
+        // The shots filmed after it, then (the file ending first) those before it, nearest first.
+        const next = [
+          ...all.filter((s) => s.start >= sp.shot.shot_end! - 1e-3).sort((x, y) => x.start - y.start),
+          ...all.filter((s) => s.end <= sp.shot.shot_start! + 1e-3).sort((x, y) => y.start - x.start),
+        ];
+        const pieces: { shot: PlanShot; len: number }[] = [];
+        let left = sp.r1 - sp.r0;
+        const take = (shot: PlanShot, room: number) => {
+          if (room <= 1e-6) return;
+          let len = Math.min(room, left);
+          if (left - len > 1e-6 && left - len < MIN_PICTURE) {
+            // Never leave a sliver for the last piece: this one stops short to give it MIN_PICTURE. Under two
+            // MIN_PICTUREs left, that can't be done: wait for a shot that takes all of it.
+            if (left < 2 * MIN_PICTURE) return;
+            len = left - MIN_PICTURE;
+          }
+          pieces.push({ shot, len });
+          left -= len;
+        };
+        take(sp.shot, first);
+        for (const s of next) {
+          if (left <= 1e-6) break;
+          const room = lengthOf(usableShot(s.start, s.end, fileEnd, s.exact));
+          if (room < MIN_PICTURE - 1e-6) continue; // a sliver: never on screen
+          take({ ...sp.shot, shot: s.id, src_in: s.start, src_out: s.end, shot_start: s.start, shot_end: s.end, label: `${sp.shot.label} (continued)`, cue: "" }, room);
+        }
+        if (left > 1e-6) return [sp]; // not enough whole shots in the whole file: the b-roll runs long (rare)
+        let r = sp.r0;
+        return pieces.map((p) => ({ ...sp, shot: p.shot, r0: r, r1: (r += p.len) }));
+      };
+      const capped = planned.length ? capSpans(shotSpans(planned, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, usableOf) : under(0, D);
+      // Where the b-roll ran out (no shot had room), the picture under the line takes the rest, rather than the
+      // b-roll running on into whatever was shot next. The b-roll keeps its own whole length, and the picture
+      // under the line at least MIN_PICTURE, unless that leaves the b-roll under it too.
+      const spans = (capped.length ? capped : shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot)).flatMap((sp) => {
+        if (!known(sp.shot)) return [sp];
+        const len = sp.r1 - sp.r0;
+        // A sliver (only here when every planned shot was one) has nothing it may show.
+        const room = lengthOf(usableOf(sp.shot));
+        const own = room >= MIN_PICTURE - 1e-6 ? room : 0;
+        const over = len - own;
+        if (over <= 1e-3) return [sp];
+        let keep = len - Math.max(over, MIN_PICTURE);
+        if (keep < MIN_PICTURE) keep = 0;
+        const fill = under(sp.r0 + keep, sp.r1);
+        if (fill.length) return keep > 0 ? [{ ...sp, r1: sp.r0 + keep }, ...fill] : fill;
+        // No picture under the line (a voiceover recorded on its own): the b-roll carries on into the shots
+        // filmed after it (or before, at the end of the file), each whole and clean, rather than running into
+        // whatever comes next for a few frames.
+        return onward(sp, own);
+      });
+      return { segs, D, spans };
+    };
+    // A voice-over from a package often plays over the package's own aired picture. That picture is tied
+    // to the line, so a pause cut from the line would jump the picture forward with it: then the line
+    // plays as spoken, like a speaker on camera. Trims stay only where every shot under the line is
+    // b-roll from elsewhere.
+    let trims = trimmed.trims;
+    let { segs, D, spans } = layout(trimmed.cuts);
+    if (trimmed.cuts.length && spans.some((sp) => isSync(sp.shot, beat))) {
+      ({ segs, D, spans } = layout([]));
+      trims = [];
+    }
     const label = `${beat.n} ${beat.audio.speaker}`;
     let pos = reel;
     for (const [s, e] of segs) {
       out.audio.push({ beat: beat.n, label, source: beat.audio.source, src_in: round3(s), reel_in: round3(pos), reel_out: round3(pos + (e - s)) });
       pos += e - s;
     }
-
-    const minShot = montageBeats.has(beat.n) ? MONTAGE_MIN : pace.minShot;
-    const usableOf = (s: PlanShot) => usableShot(s.shot_start!, s.shot_end!, sources.get(s.source)?.duration ?? Infinity, edgesOf(s, analyses));
-    const known = (s: PlanShot) => !isSync(s, beat) && s.shot_start != null && s.shot_end != null;
-    // B-roll too short to show for MIN_PICTURE is left out: any use of it would be a flash.
-    const planned = beat.video.filter((s) => !known(s) || lengthOf(usableOf(s)) >= MIN_PICTURE - 1e-6);
-    const under = (r0: number, r1: number) => {
-      const fill = lineShot(beat, an, sources, beatToSrc(segs, r0).t);
-      return fill ? [{ shot: fill, r0, r1 }] : [];
-    };
-    const onward = <T extends { shot: PlanShot; r0: number; r1: number }>(sp: T, first: number): T[] => {
-      const all = analyses.get(sp.shot.source)?.shots ?? [];
-      const fileEnd = sources.get(sp.shot.source)?.duration ?? Infinity;
-      // The shots filmed after it, then (the file ending first) those before it, nearest first.
-      const next = [
-        ...all.filter((s) => s.start >= sp.shot.shot_end! - 1e-3).sort((x, y) => x.start - y.start),
-        ...all.filter((s) => s.end <= sp.shot.shot_start! + 1e-3).sort((x, y) => y.start - x.start),
-      ];
-      const pieces: { shot: PlanShot; len: number }[] = [];
-      let left = sp.r1 - sp.r0;
-      const take = (shot: PlanShot, room: number) => {
-        if (room <= 1e-6) return;
-        let len = Math.min(room, left);
-        if (left - len > 1e-6 && left - len < MIN_PICTURE) {
-          // Never leave a sliver for the last piece: this one stops short to give it MIN_PICTURE. Under two
-          // MIN_PICTUREs left, that can't be done: wait for a shot that takes all of it.
-          if (left < 2 * MIN_PICTURE) return;
-          len = left - MIN_PICTURE;
-        }
-        pieces.push({ shot, len });
-        left -= len;
-      };
-      take(sp.shot, first);
-      for (const s of next) {
-        if (left <= 1e-6) break;
-        const room = lengthOf(usableShot(s.start, s.end, fileEnd, s.exact));
-        if (room < MIN_PICTURE - 1e-6) continue; // a sliver: never on screen
-        take({ ...sp.shot, shot: s.id, src_in: s.start, src_out: s.end, shot_start: s.start, shot_end: s.end, label: `${sp.shot.label} (continued)`, cue: "" }, room);
-      }
-      if (left > 1e-6) return [sp]; // not enough whole shots in the whole file: the b-roll runs long (rare)
-      let r = sp.r0;
-      return pieces.map((p) => ({ ...sp, shot: p.shot, r0: r, r1: (r += p.len) }));
-    };
-    const capped = planned.length ? capSpans(shotSpans(planned, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, usableOf) : under(0, D);
-    // Where the b-roll ran out (no shot had room), the picture under the line takes the rest, rather than the
-    // b-roll running on into whatever was shot next. The b-roll keeps its own whole length, and the picture
-    // under the line at least MIN_PICTURE, unless that leaves the b-roll under it too.
-    const spans = (capped.length ? capped : shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot)).flatMap((sp) => {
-      if (!known(sp.shot)) return [sp];
-      const len = sp.r1 - sp.r0;
-      // A sliver (only here when every planned shot was one) has nothing it may show.
-      const room = lengthOf(usableOf(sp.shot));
-      const own = room >= MIN_PICTURE - 1e-6 ? room : 0;
-      const over = len - own;
-      if (over <= 1e-3) return [sp];
-      let keep = len - Math.max(over, MIN_PICTURE);
-      if (keep < MIN_PICTURE) keep = 0;
-      const fill = under(sp.r0 + keep, sp.r1);
-      if (fill.length) return keep > 0 ? [{ ...sp, r1: sp.r0 + keep }, ...fill] : fill;
-      // No picture under the line (a voiceover recorded on its own): the b-roll carries on into the shots
-      // filmed after it (or before, at the end of the file), each whole and clean, rather than running into
-      // whatever comes next for a few frames.
-      return onward(sp, own);
-    });
     let first = true;
     spans.forEach(({ shot, r0, r1 }) => {
       const w = r1 - r0;
@@ -461,6 +474,11 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
         // Follow the audio, and punch in or out at every cut so the face doesn't jump.
         const other = (z: number) => (z > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN));
         let zoom = shot.zoom;
+        // Two soundbites from one take, back to back, would jump: the same framing, a different moment.
+        // The second opens punched in (or out), as a cut inside a take does. The planner is asked to
+        // cover such a join with b-roll; this catches the joins it leaves bare.
+        const prev = out.video[out.video.length - 1];
+        if (prev && r0 < 1e-6 && prev.beat !== beat.n && prev.source === shot.source && Math.abs(prev.zoom - zoom) < 1e-6 && Math.abs(prev.cx - shot.cx) < 0.1 && Math.abs(prev.src_in + (prev.reel_out - prev.reel_in) - beatToSrc(segs, r0).t) > 0.05) zoom = other(zoom);
         let x = r0;
         while (x < r1 - 1e-6) {
           const { seg } = beatToSrc(segs, x);

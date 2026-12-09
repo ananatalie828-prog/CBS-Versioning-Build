@@ -1181,3 +1181,33 @@ describe("moving the 9:16 crop by hand", () => {
     }
   });
 });
+
+describe("no jumps in the picture", () => {
+  const first = "We waited at the dock all night long";
+  const second = "and the ferry finally came in at dawn";
+  const take = (src_in: number, src_out: number) => ({ shot: "s1-V1", source: "s1", src_in, src_out, shot_start: 0, shot_end: 20, label: "Maria", framing: "", fit: "fill" as const, cx: 0.5, cx_end: null, zoom: 1 });
+
+  it("plays a voice-over over its own aired picture as spoken, so the b-roll doesn't skip ahead", () => {
+    const { info, an } = fakeSource("s1", [...line(1, first), ...line(5, `um ${second}`)]);
+    const vo = beat(1, `${first} um ${second}`, 0.9, 8.2, [take(0.9, 8.2)]);
+    const cut = buildCut([{ ...vo, audio: { ...vo.audio, kind: "VO" } }], new Map([["s1", an]]), new Map([["s1", info]]));
+    expect(cut.beats[0].trims).toHaveLength(0);
+    expect(cut.audio).toHaveLength(1);
+    expect(cut.video).toHaveLength(1);
+    expect(cut.video[0].zoom).toBe(1);
+  });
+
+  it("punches in where two soundbites from one take meet, so the face doesn't jump", () => {
+    const { info, an } = fakeSource("s1", [...line(1, first), ...line(12, second)]);
+    const cut = buildCut([beat(1, first, 0.9, 3.6, [take(0.9, 3.6)]), beat(2, second, 11.9, 14.7, [take(11.9, 14.7)])], new Map([["s1", an]]), new Map([["s1", info]]));
+    const [a, b] = [cut.video.find((v) => v.beat === 1)!, cut.video.find((v) => v.beat === 2)!];
+    expect(a.zoom).toBe(1);
+    expect(b.zoom).toBe(PUNCH_IN);
+  });
+
+  it("doesn't punch in when the next soundbite frames the other face of a two-shot", () => {
+    const { info, an } = fakeSource("s1", [...line(1, first), ...line(12, second)]);
+    const cut = buildCut([beat(1, first, 0.9, 3.6, [take(0.9, 3.6)]), beat(2, second, 11.9, 14.7, [{ ...take(11.9, 14.7), cx: 0.75 }])], new Map([["s1", an]]), new Map([["s1", info]]));
+    expect(cut.video.map((v) => v.zoom)).toEqual(cut.video.map(() => 1));
+  });
+});

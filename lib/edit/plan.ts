@@ -74,6 +74,7 @@ Reframing 16:9 to 9:16: the vertical frame shows only about a third of the sourc
 - Watch out for scene cuts: a cx read from one frame holds only for that shot. Every shot gets its own cx.
 - For a slow pan across a photo or wide shot with "fill", set cx and cx_end.
 - zoom is 1, or 1.12 for a punch-in that hides a cut in one continuous take.
+- Two soundbites from the same interview take, back to back, make a jump cut: the same framing at a different moment. Cover the join with b-roll (a shot over the end of the first or the start of the second), or put another beat between them. A join left bare is punched in automatically.
 
 Pace: follow <station_style> when it's given; without it, b-roll shots run about 2 to 4 seconds. Anything under about 1.2 seconds is unreadable: no shot that short except inside a deliberate quick montage (3 to 4 quick shots on a list). Use a quick montage or a long hold over 5 seconds wherever the story calls for one; there is no limit on how many. When in doubt: fewer, real, obvious. The strongest edits use one clearly right shot per idea, not the most shots.
 
@@ -81,7 +82,7 @@ Cut timing: a shot lands on or just after the word it illustrates, never before.
 
 Gaps between cutaways: if two cutaways sit closer than about half a sentence apart, extend the first to the second's start; a flash of the speaker's face under about 2 seconds between them reads as an error. Extend the earlier shot; never start the next one before its word. This never applies to the start of a soundbite, which always shows who is talking.
 
-Long pauses and ums are taken out automatically after you plan, but only in VO beats: a SOT or CAM beat plays exactly as spoken, so pick lines that run tight on their own. Set keep_pauses to true only when the journalist asks to keep a pause in that beat, or when the pause is the moment (above).
+Long pauses and ums are taken out automatically after you plan, but only in VO beats laid over b-roll from elsewhere: a SOT or CAM beat, or a VO over its own aired picture, plays exactly as spoken, so pick lines that run tight on their own. Set keep_pauses to true only when the journalist asks to keep a pause in that beat, or when the pause is the moment (above).
 
 Also return:
 - why: 2 to 4 short reasons for the order.
