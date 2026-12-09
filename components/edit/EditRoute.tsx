@@ -45,7 +45,8 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   // A video dropped on the story page since Edit was last open joins a brief that has no footage yet.
   if (session && pkg && session.stage === "brief" && session.brief.rows.length === 0) session = { ...session, brief: { ...session.brief, rows: [newRow(pkg)] } };
   // Until a plan is drafted, the length picked on the story's platform step is the target here too.
-  if (session && session.stage === "brief" && story.lengthS && session.brief.brief.lengthS !== story.lengthS)
+  // A length set on the slider here that the platform step doesn't offer (say 2 minutes) stays: the story can't hold it.
+  if (session && session.stage === "brief" && story.lengthS && session.brief.brief.lengthS !== story.lengthS && (LENGTH_OPTIONS as readonly number[]).includes(session.brief.brief.lengthS))
     session = { ...session, brief: { ...session.brief, brief: { ...session.brief.brief, lengthS: story.lengthS } } };
 
   const onSession = (s: EditSession) => {

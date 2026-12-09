@@ -222,15 +222,15 @@ describe("fixture states render", () => {
     expect(html).toContain("Did the reporter record anything new for this reel?");
     expect(html).toContain("Nothing new");
     expect(html).toContain("On-camera recap");
-    // Target length: the story's platform-step choices, 00:15 to 01:45, as timecodes.
-    expect(html).not.toContain('type="range"');
-    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>00:30</);
-    expect([...html.matchAll(/data-testid="edit-length-(\d+)"/g)].map((m) => Number(m[1]))).toEqual([15, 30, 45, 60, 75, 90, 105]);
-    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-30"/);
-    // The length picked on the platform step comes in already chosen.
+    // Target length is a slider up to 3 minutes, shown as 30s, 1min30s and so on.
+    expect(html).toMatch(/type="range"[^>]*min="15"[^>]*max="180"[^>]*step="5"[^>]*value="30"/);
+    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>30s</);
+    const marks = html.slice(html.indexOf('data-testid="edit-length-marks"'), html.indexOf('data-testid="edit-length-fit"'));
+    expect([...marks.matchAll(/>(\d+(?:min)?(?:\d+s)?)</g)].map((m) => m[1])).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]);
+    // The length picked on the platform step comes in already set on the slider.
     const picked = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialBrief: { lengthS: 75 } }));
-    expect(picked).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-75"/);
-    expect(picked).toMatch(/data-testid="edit-length-value"[^>]*>01:15</);
+    expect(picked).toMatch(/type="range"[^>]*value="75"/);
+    expect(picked).toMatch(/data-testid="edit-length-value"[^>]*>1min15s</);
     expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
