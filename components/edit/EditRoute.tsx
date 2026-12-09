@@ -17,7 +17,7 @@ import { EditScreen } from "./EditScreen";
 /**
  * Edit for the open project. Where it got to last time (brief, footage, plan
  * versions, files) comes back from this browser's storage. A new Edit starts
- * from the story: its title becomes the slug, and if the reporter said they'd
+ * from the story: its title fills in the reel's Title, and if the reporter said they'd
  * be on camera, it starts on "On-camera recap". An aired video dropped on the
  * story page comes in as the package.
  */

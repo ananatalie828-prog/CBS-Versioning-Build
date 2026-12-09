@@ -365,6 +365,13 @@ describe("fixture states render", () => {
     expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
+    // The reel is named by its Title (not a slug), and its style is the caption font only.
+    expect(html).toMatch(/<label[^>]*>Title<\/label>/);
+    expect(html).not.toMatch(/>Slug</);
+    const style = html.slice(html.indexOf('data-testid="edit-style"'));
+    expect(style).toContain("Caption font");
+    expect(style).toContain('data-testid="edit-font-Arial"');
+    expect(style).not.toMatch(/When should b-roll come in|Gaps between cutaways|Look and sound|Natural sound|Photos and stills|Courtesy/);
     expect(render(createElement(EditScreen, { view: F.editDisabled, onPlan: ok as never, onRevise: ok as never }))).toContain("Edit isn&#x27;t set up yet");
   });
 

@@ -14,8 +14,9 @@ import { logoLines, type StationLogos } from "./station-logo";
  * face that would flash for under about 2 seconds between cutaways). The
  * station sets its pace, captions and guardrails on the Station style page
  * (/login); the Writer follows its name and guardrails, the Editor all of it.
- * Cut timing and look and sound are optional per-reel choices in the Editor's
- * brief (ReelStyle below).
+ * Cut timing and the gaps between cutaways are those defaults for every reel.
+ * The Editor's brief keeps only the reel's caption font and whether the
+ * station's logos show (ReelStyle below).
  *
  * Demo scope: kept on this device (localStorage), like projects. A real
  * deployment would keep one profile per station in CBS's own database.
@@ -28,19 +29,6 @@ export const PACES = {
 } as const;
 export type PaceKey = keyof typeof PACES;
 
-export const CUE_LEADS = [
-  { value: 0, label: "On the word", hint: "The shot changes as the word is said." },
-  { value: 0.2, label: "Just after the word", hint: "A beat later. Reads as intentional." },
-  { value: 0.5, label: "After the phrase", hint: "Lets the word land first." },
-] as const;
-
-export const BRIDGE_GAPS = [
-  { value: 1, label: "Under 1 second" },
-  { value: 2, label: "Under 2 seconds" },
-  { value: 3, label: "Under 3 seconds" },
-  { value: 0, label: "Never", hint: "Always cut back to the face, however briefly." },
-] as const;
-
 /**
  * What happens to the comma or period that ends a caption card. Keeping it is
  * the default, because that is what this newsroom asked for; taking it off is a
@@ -52,9 +40,6 @@ export const CAPTION_PUNCTUATION = {
 } as const;
 export type CaptionPunctuation = keyof typeof CAPTION_PUNCTUATION;
 
-export const NAT_SOUND = { up: "Up full in the gaps", under: "Low under the voice", muted: "Muted" } as const;
-export const STILLS = { push: "Slow push-in", static: "Static" } as const;
-
 /** CBS policy. Shown on the setup page and in TASTE.md, never set by a station. */
 export const FIXED_RULES = [
   "Footage comes only from the station's own material that aired or was approved. No outside clips.",
@@ -64,6 +49,10 @@ export const FIXED_RULES = [
 
 /** b-roll-finder's readability floor: anything shorter can't be read, except inside a quick montage. */
 export const MIN_SHOT = 1.2;
+/** b-roll-finder's cut timing: a shot comes in this many seconds after its cue word starts (just after the word, never before). */
+export const CUE_LEAD = 0.2;
+/** b-roll-finder's gap rule: a face that would show for less than this many seconds between two cutaways is covered by the first. */
+export const BRIDGE_GAP = 2;
 
 const text = (max: number) => z.string().max(max).catch("").default("");
 
@@ -86,16 +75,13 @@ export type StationTaste = z.infer<typeof StationTaste>;
 export const DEFAULT_TASTE: StationTaste = StationTaste.parse({});
 
 /**
- * Optional choices for one reel, set in the Editor's brief. Anything left
- * unset uses the default below. Look and sound (natSound, stills, credits) is
- * kept with the reel but not yet used by the cutter.
+ * Optional choices for one reel: the caption font, set in the Editor's brief,
+ * and whether the station's logos show, set where the reel is delivered.
+ * Anything left unset uses the default below. Briefs saved before may also
+ * hold cut timing, gaps, natural sound, stills or courtesy credit choices: no
+ * longer asked, they're dropped when the brief is read.
  */
 export const ReelStyle = z.object({
-  cueLead: z.number().min(0).max(1).optional().catch(undefined),
-  bridgeGap: z.number().min(0).max(5).optional().catch(undefined),
-  natSound: z.enum(["up", "under", "muted"]).optional().catch(undefined),
-  stills: z.enum(["push", "static"]).optional().catch(undefined),
-  credits: z.boolean().optional().catch(undefined),
   /** false hides the station's logos on this reel, all of them. Unset: shown whenever the station has any. */
   logo: z.boolean().optional().catch(undefined),
   /** One of CAPTION_FONTS, by name. Anything else draws in the first of them. */
@@ -103,7 +89,7 @@ export const ReelStyle = z.object({
 });
 export type ReelStyle = z.infer<typeof ReelStyle>;
 
-export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { cueLead: 0.2, bridgeGap: 2, natSound: "under", stills: "push", credits: true, logo: true, captionFont: "Arial" };
+export const DEFAULT_REEL_STYLE: Required<ReelStyle> = { logo: true, captionFont: "Arial" };
 
 /**
  * The fonts a reel's captions can be set in. The name is written into the
@@ -148,13 +134,10 @@ export interface Pace {
   bridgeGap: number;
 }
 
-/** The station's profile doesn't change these yet (its shot length goes to the planner); the reel's own choices do. */
-export function paceOf(_t?: StationTaste | null, reel?: ReelStyle | null): Pace {
-  return { minShot: MIN_SHOT, cueLead: reel?.cueLead ?? DEFAULT_REEL_STYLE.cueLead, bridgeGap: reel?.bridgeGap ?? DEFAULT_REEL_STYLE.bridgeGap };
+/** The same for every reel: the station's profile doesn't change these yet (its shot length goes to the planner), and a reel can't. */
+export function paceOf(_t?: StationTaste | null): Pace {
+  return { minShot: MIN_SHOT, cueLead: CUE_LEAD, bridgeGap: BRIDGE_GAP };
 }
-
-const cueLabel = (v: number) => CUE_LEADS.find((c) => c.value === v)?.label ?? `${v} s after the word`;
-const bridgeLabel = (v: number) => (v === 0 ? "never: always cut back to the face" : `a face showing for under ${v} second${v === 1 ? "" : "s"} between two cutaways`);
 
 const stationLine = (t: StationTaste) => {
   const station = t.station.trim();
@@ -181,15 +164,6 @@ export function writerStyleLines(t?: StationTaste | null): string[] {
 /** The station's name for "Full story at [TIME] on [STATION]", when it gave one. */
 export const stationName = (t?: StationTaste | null): string => t?.station.trim() ?? "";
 
-/** The reel's own cut timing for the planner: only what the journalist set. */
-export function reelStyleLines(r?: ReelStyle | null): string[] {
-  if (!r) return [];
-  return [
-    r.cueLead != null ? `Cut timing for this reel: ${cueLabel(r.cueLead).toLowerCase()} (${r.cueLead} s after the cue word starts)` : "",
-    r.bridgeGap != null ? `Gaps between cutaways for this reel: bridge ${bridgeLabel(r.bridgeGap)}` : "",
-  ].filter(Boolean);
-}
-
 /** The profile written out as a TASTE.md, the file the station keeps and edits. The logos are kept apart (lib/station-logo) and written in with it. */
 export function tasteMarkdown(t: StationTaste, logos?: StationLogos | null): string {
   const p = PACES[t.pace];
@@ -206,9 +180,8 @@ ${saved}
 
 - **Shot length:** ${p.label}, ${p.low} to ${p.high} seconds a b-roll shot.
 - **Shortest shot:** ${MIN_SHOT} seconds, except inside a quick montage. Anything shorter can't be read.
+- **Cut timing:** the same for every reel. B-roll comes in just after the word it illustrates, never before, and a face that would flash for under ${BRIDGE_GAP} seconds between two cutaways is covered by the first.
 - When in doubt: fewer, real, obvious. One clearly right shot per idea.
-
-Cut timing and look and sound are chosen per reel in the Editor.
 
 ## Editor
 
