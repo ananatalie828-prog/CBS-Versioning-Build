@@ -138,7 +138,8 @@ export function WriteScreen({
           if (tooShort || tooLong || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(material, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"), loadTaste(), lengthS);
+            // A dropped connection (in the field, or an old tab after an update) is an error to show, not a crash.
+            const r = await onVersion(material, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"), loadTaste(), lengthS).catch(() => ({ ok: false as const, error: "server_error" as const }));
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -265,7 +266,7 @@ export function WriteScreen({
       )}
 
       {drafts.length > 0 && (
-        <AccountabilityProvider>
+        <AccountabilityProvider key={drafts.map((d) => d.script.length).join(".")}>
         <section aria-labelledby="drafts" className="flex flex-col gap-3" data-testid="write-drafts">
           <div className="flex items-center justify-between gap-2">
             <h2 id="drafts" className="text-lg font-semibold tracking-tight">

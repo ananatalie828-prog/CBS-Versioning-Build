@@ -162,3 +162,19 @@ describe("Write's target length", () => {
     expect(recommendedRange([])).toBeNull();
   });
 });
+
+describe("a JSON reply that can't be read", () => {
+  it("asks once more, and reports a reply cut off at the token limit as too long", async () => {
+    vi.stubEnv("PARLEY_API_KEY", "k");
+    vi.stubEnv("PARLEY_BASE_URL", "https://parley.example/v1");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const replies = ["Here are your drafts, I hope they help!", '{"ok": true}'];
+    const reply = (content: string, finish = "stop") => new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason: finish }] }));
+    let calls = 0;
+    const fetchImpl = (async () => reply(replies[calls++])) as unknown as typeof fetch;
+    await expect(completeJson({ system: "s", messages: [], schema: z.object({ ok: z.boolean() }), fetchImpl })).resolves.toEqual({ ok: true });
+    expect(calls).toBe(2);
+    const cut = (async () => reply('{"versions": [{"platform": "tiktok", "script": "We wait', "length")) as unknown as typeof fetch;
+    await expect(completeJson({ system: "s", messages: [], schema: z.object({}), fetchImpl: cut })).rejects.toBeInstanceOf(LlmTooLongError);
+  });
+});

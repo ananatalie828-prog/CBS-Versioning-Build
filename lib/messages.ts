@@ -16,8 +16,8 @@ export function errorMessage(result: Extract<ActionResult, { ok: false }>): stri
     msj_full: "That MSJ already has 2 stories today. Unassign one first.",
     rate_limited: "You've hit today's AI limit. It resets at midnight.",
     not_configured: "AI features aren't set up yet. Add the Parley API key.",
-    too_long: "That one ran long. Try pasting less: the key part of the script and the best quote.",
-    server_error: "Something went wrong. Try again.",
+    too_long: "That one was too much for the AI at once. Try fewer platforms at a time, or a shorter script: the key part and the best quote.",
+    server_error: "The AI's reply didn't come through this time. Nothing you entered is lost: press the button again.",
   };
   return byCode[result.error];
 }

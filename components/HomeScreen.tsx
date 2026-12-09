@@ -31,7 +31,7 @@ export function HomeScreen() {
           </li>
           <li>
             <span className="font-semibold text-ink">Answer a few short questions,</span> one at a time: what you have (a full package or ideas and an outline),
-            which platforms it&apos;s for, how long the video should be, and then add your materials.
+            which platforms it&apos;s for, and then add your materials. You set the video&apos;s length in Write or the Editor.
           </li>
           <li>
             <span className="font-semibold text-ink">Go to the next step</span> and answer the questions. The Hub will guide you through the rest.

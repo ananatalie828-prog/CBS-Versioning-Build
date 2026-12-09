@@ -64,7 +64,8 @@ export async function chartbeatSeed(repo: Repo, storyId: string, fetchImpl?: typ
     title: published?.headline || cleanHeadline(s.title),
     tone: s.tone,
     topics: topicsFromSections(s.sections),
-    script: published?.body ? fitScript(published.body) : published?.description ?? "",
+    // Room left for the headline, place, quotes and notes the story questions add on the way to Write's 6,000-character box.
+    script: published?.body ? fitScript(published.body, MAX_STORY_SCRIPT - 1500) : published?.description ?? "",
   });
   // Where to post: what Chartbeat shows for this story (lib/story-signals.ts), which
   // always includes the station's Facebook + YouTube Shorts baseline.

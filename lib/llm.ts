@@ -58,7 +58,19 @@ export async function completeJson<T extends z.ZodType>(opts: {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<z.infer<T>> {
-  return opts.schema.parse(extractJson(await chat({ ...opts, json: true })));
+  // A model asked for JSON now and then wraps it in prose or breaks it off mid-way. One fresh try
+  // fixes nearly all of these; a reply cut off at the token limit is reported as too long instead.
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const reply = await chat({ ...opts, json: true });
+    try {
+      return opts.schema.parse(extractJson(reply));
+    } catch (err) {
+      lastErr = err;
+      console.warn(`completeJson: unusable reply (attempt ${attempt + 1}, ${reply.length} chars, starts ${JSON.stringify(reply.slice(0, 80))})`, err instanceof Error ? err.message.slice(0, 200) : err);
+    }
+  }
+  throw lastErr;
 }
 
 async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: number; model?: string; timeoutMs?: number; fetchImpl?: typeof fetch; json: boolean }): Promise<string> {
@@ -78,10 +90,15 @@ async function chat(opts: { system: string; messages: LlmMessage[]; maxTokens?: 
     signal: AbortSignal.timeout(opts.timeoutMs ?? 90_000),
   });
   if (!res.ok) throw new LlmError(`Parley returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const body = (await res.json()) as ChatCompletion;
+  const body = (await res.json()) as ChatCompletion & { usage?: unknown };
   const choice = body.choices?.[0];
   const content = choice?.message?.content ?? "";
   if (!content.trim() && choice?.finish_reason === "length") throw new LlmTooLongError("ran out of tokens before replying");
+  // JSON cut off at the token limit can't be read, and asking again would hit the same limit.
+  if (opts.json && choice?.finish_reason === "length") {
+    console.warn("chat: JSON reply cut off at the token limit", JSON.stringify(body.usage ?? null));
+    throw new LlmTooLongError("ran out of tokens mid-reply");
+  }
   return content;
 }
 
@@ -137,6 +154,11 @@ export async function* streamText(opts: { system: string; messages: LlmMessage[]
     }
   }
   if (!wrote) throw finish === "length" ? new LlmTooLongError("ran out of tokens before replying") : new LlmError("empty reply");
+  if (finish === "length") {
+    // Cut-off JSON can't be read; a cut-off draft says so at its end rather than passing as finished.
+    if (opts.json) throw new LlmTooLongError("ran out of tokens mid-reply");
+    yield "\n\n[CHECK: the draft stopped early. Ask for it again, or draft fewer things at once.]";
+  }
 }
 
 /**

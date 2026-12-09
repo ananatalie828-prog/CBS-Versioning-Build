@@ -70,7 +70,9 @@ export async function askGuide(question: string, history: ChatTurn[] = []): Prom
   } catch (err) {
     // A plain-text reply (typically a refusal to a prompt-injection attempt) is
     // treated as a decline rather than an error.
-    if (!(err instanceof LlmError) && !(err instanceof z.ZodError)) throw err;
+    // A failure of the service itself (an HTTP error, a reply cut off at the token limit) is an error, not a decline.
+    const unreadable = err instanceof z.ZodError || (err instanceof LlmError && /not JSON/.test(err.message));
+    if (!unreadable) throw err;
     return { answer: "I can only answer questions the guide covers. For anything else, ask the social team in Slack.", citedSlug: null, declined: true };
   }
   const { answer, cited_page, declined } = reply;

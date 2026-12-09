@@ -33,7 +33,7 @@ export function ChatScreen({ view, onAsk, initialMessages = [], onMessages }: { 
     setDraft("");
     setError(null);
     start(async () => {
-      const r = await onAsk(q, history);
+      const r = await onAsk(q, history).catch(() => ({ ok: false as const, error: "server_error" as const }));
       if (r.ok) {
         setMessages((m) => [...m, r.data.message]);
         setRemaining(r.data.remaining);
