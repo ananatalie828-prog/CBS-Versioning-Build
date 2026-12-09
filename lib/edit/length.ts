@@ -27,7 +27,8 @@ export function lengthSpoken(s: number): string {
 }
 
 /** The short-video platforms whose suggested range (from the Hub's own guides) takes in this length. */
-export const platformsFor = (s: number): string[] => SHORT_VIDEO_PLATFORMS.filter((p) => s >= p.range[0] && s <= p.range[1]).map((p) => p.label);
+export const platformsFor = (s: number): string[] => SHORT_VIDEO_PLATFORMS.filter((p) => p.range && s >= p.range[0] && s <= p.range[1]).map((p) => p.label);
+const RANGES = SHORT_VIDEO_PLATFORMS.flatMap((p) => (p.range ? [p.range] : []));
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -35,7 +36,7 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1)
 export function lengthFit(s: number): string {
   const fits = platformsFor(s);
   if (fits.length) return `Suits ${list(fits)}.`;
-  const lo = Math.min(...SHORT_VIDEO_PLATFORMS.map((p) => p.range[0]));
-  const hi = Math.max(...SHORT_VIDEO_PLATFORMS.map((p) => p.range[1]));
+  const lo = Math.min(...RANGES.map((r) => r[0]));
+  const hi = Math.max(...RANGES.map((r) => r[1]));
   return s < lo ? `Shorter than the short-video platforms suggest (${lengthLabel(lo)} or more).` : `Longer than the short-video platforms suggest (up to ${lengthLabel(hi)}).`;
 }

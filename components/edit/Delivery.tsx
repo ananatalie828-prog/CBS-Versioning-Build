@@ -1,5 +1,5 @@
 "use client";
-import { Download, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Download, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
 import { cleanFolder, folderProblem, usableFolder } from "@/lib/edit/folder";
@@ -7,7 +7,7 @@ import { RenderError, renderPreview } from "@/lib/edit/browser/render";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
 import { sequenceRate } from "@/lib/edit/xml";
 import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "../Accountability";
-import { btn, field, Notice, Pill } from "../ui";
+import { btn, field, Notice } from "../ui";
 
 const fmt = (t: number) => {
   const r = Math.round(t * 10) / 10;
@@ -27,7 +27,6 @@ function download(name: string, data: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-const CHECKS = ["Listened all the way through with headphones", "Names and spellings match what was confirmed in the Words step", "Template styling applied in Premiere: captions, plate, headline", "Watched the final export on a phone"];
 
 export function Delivery({
   slug,
@@ -63,7 +62,6 @@ export function Delivery({
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
   const [renderError, setRenderError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [ticks, setTicks] = useState<boolean[]>(CHECKS.map(() => false));
   const base = (slug.trim() || "reel").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + `_v${version}`;
   const srcMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const originalNames = useMemo(() => sources.map((s) => s.originalName), [sources]);
@@ -96,7 +94,6 @@ export function Delivery({
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-[1.5rem] font-bold tracking-tight">Delivery</h2>
-          {ticks.every(Boolean) ? <Pill tone="green">Ready to post</Pill> : <Pill tone="blue">Needs sign-off</Pill>}
         </div>
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-2">
           <span>
@@ -209,18 +206,6 @@ export function Delivery({
             </ol>
           </section>
 
-          <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4" aria-labelledby="signoff-h">
-            <h3 id="signoff-h" className="flex items-center gap-2 font-semibold">
-              <ShieldCheck aria-hidden size={18} className="text-green" /> Before it goes out
-            </h3>
-            {CHECKS.map((c, i) => (
-              <label key={c} className="flex min-h-9 items-start gap-3 text-sm">
-                <input type="checkbox" checked={ticks[i]} onChange={(e) => setTicks((t) => t.map((x, j) => (j === i ? e.target.checked : x)))} className="mt-0.5 size-4 accent-[var(--blue)]" />
-                {c}
-              </label>
-            ))}
-            <p className="text-xs text-ink-2">A person signs off before anything is posted.</p>
-          </section>
         </div>
       </div>
     </div>

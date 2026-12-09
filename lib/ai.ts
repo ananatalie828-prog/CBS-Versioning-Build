@@ -144,7 +144,7 @@ export async function versionScript(script: string, platforms: Platform[], tone:
   const story = `Story tone: ${tone ?? "not given"}. ${toneRule(tone)}\n\n${hookBlock(tone, 3)}`;
   // The journalist's own steer on tone and emphasis. It shapes the drafts but never adds facts or overrides the hard rules.
   const steer = directions.trim()
-    ? `\n\nThe journalist's editorial directions (follow them for tone, emphasis and what to lead with or leave out; they never add facts or override the hard rules or the tone rule above):\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
+    ? `\n\nThe journalist's editorial directions and answers about the story. Follow every one: target length, tone, emphasis, what to lead with or leave out, the hook they want (build hook options around it, using only facts from the script), the audience (write for them), what they have to show (only describe shots and visuals they have), and the call to action (use it as the one ask). They never add facts or override the hard rules or the tone rule above:\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
     : "";
   // The station's TASTE.md: who it is and its guardrails. Like the directions, it shapes voice and what's left out, never the facts.
   const style = writerStyleLines(station);

@@ -129,6 +129,6 @@ export function useOpenProject() {
 
 export function NoProject() {
   const router = useRouter();
-  useEffect(() => router.replace("/"), [router]);
+  useEffect(() => router.replace("/projects"), [router]);
   return <Loading label="Opening your projects…" />;
 }

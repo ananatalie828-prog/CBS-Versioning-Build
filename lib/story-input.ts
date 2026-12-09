@@ -35,21 +35,49 @@ export interface StoryInput {
   /** Optional: shots, soundbites or facts that have to be in, and what to keep out. */
   mustInclude: string;
   mustAvoid: string;
+  /** Ideas / outline path: the Materials questions. Write gets them; the Editor doesn't use them. */
+  oneLine: string;
+  hook: string;
+  audience: string;
+  keyFacts: string;
+  assets: AssetId[];
+  assetsNote: string;
+  ideaTone: IdeaTone | null;
+  cta: string;
 }
+
+/** What an MSJ with ideas or an outline has to show the story with. */
+export const ASSETS = [
+  { id: "footage", label: "Footage" },
+  { id: "sound", label: "Interviews / sound" },
+  { id: "graphics", label: "Graphics" },
+  { id: "photos", label: "Photos" },
+] as const;
+export type AssetId = (typeof ASSETS)[number]["id"];
+
+/** The tone of an ideas story. Breaking and explainer are serious, so Write offers only the plain, fact-first hooks. */
+export const IDEA_TONES = [
+  { id: "breaking", label: "Breaking", body: "News as it happens: the clearest fact first.", tone: "serious" },
+  { id: "explainer", label: "Explainer", body: "What it means and what happens next.", tone: "serious" },
+  { id: "light", label: "Light / feature", body: "A people or feel-good story. Lighter hooks allowed.", tone: "light" },
+] as const satisfies readonly { id: string; label: string; body: string; tone: Tone }[];
+export type IdeaTone = (typeof IDEA_TONES)[number]["id"];
+export const MAX_IDEA_LINE = 300;
 
 /**
  * The short-video platforms the guided flow offers, in the order shown, with
  * the length, hook and ending advice from the platform guide
- * (content/guide/02-platform-specs.md, 09-platform-best-practices.md). X waits
- * until it has its own drafting rules.
+ * (content/guide/02-platform-specs.md, 09-platform-best-practices.md). X has
+ * no length guidance in the guides yet, so it has no range and never narrows
+ * the recommended lengths.
  */
 export interface ShortVideoPlatform {
   id: Platform;
   label: string;
   body: string;
   length: string;
-  /** Seconds that count as recommended, for marking the length choices. */
-  range: [number, number];
+  /** Seconds that count as recommended, for marking the length choices; null where the guides give none. */
+  range: [number, number] | null;
   hook: string;
   ending: string;
   tip: string;
@@ -95,26 +123,68 @@ export const SHORT_VIDEO_PLATFORMS: ShortVideoPlatform[] = [
     ending: "one ask, or \"Full story at 5 on [station]\"",
     tip: "No Facebook-specific rules in the guide yet; check with the social team.",
   },
+  {
+    id: "x",
+    label: "X",
+    body: "The vertical cut on the station's X account",
+    length: "no X length in the guide yet; ask the social team",
+    range: null,
+    hook: "first 1 to 3 seconds",
+    ending: "one ask",
+    tip: "Post the vertical cut with one plain line of news, under 260 characters (from the step-by-step guide and the X post piece). Check the format with the social team.",
+  },
 ];
-export const LENGTH_OPTIONS = [15, 30, 45, 60, 90] as const;
+/** The target lengths offered, in seconds: 00:15 to 01:45 in 15-second steps. */
+export const LENGTH_OPTIONS = [15, 30, 45, 60, 75, 90, 105] as const;
+
+/** A length as a timecode: 15 → "00:15", 90 → "01:30". */
+export function timecode(s: number): string {
+  const t = Math.max(0, Math.round(s));
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
 export const MAX_MUST = 1000;
 
 /** The lengths that suit every picked platform with a known range, or null if none does or nothing's known. */
 export function recommendedLengths(platforms: Platform[]): number[] {
-  const ranges = SHORT_VIDEO_PLATFORMS.filter((p) => platforms.includes(p.id)).map((p) => p.range);
+  const ranges = SHORT_VIDEO_PLATFORMS.filter((p) => platforms.includes(p.id)).flatMap((p) => (p.range ? [p.range] : []));
   if (!ranges.length) return [];
   return LENGTH_OPTIONS.filter((l) => ranges.every(([lo, hi]) => l >= lo && l <= hi));
 }
 
-/** Must include, leave out and target length as one block of direction for the AI drafts. */
-export function draftingNotes(s: Pick<StoryInput, "lengthS" | "mustInclude" | "mustAvoid">): string {
+type NoteFields = "lengthS" | "mustInclude" | "mustAvoid" | "material" | "hook" | "audience" | "assets" | "assetsNote" | "ideaTone" | "cta";
+
+/**
+ * Direction for the AI drafts, as one block: target length, must include and
+ * leave out, and on the ideas path the hook, audience, what there is to show,
+ * tone and call to action. None of it is a fact; facts go in `storyFacts`.
+ */
+export function draftingNotes(s: Pick<StoryInput, NoteFields>): string {
+  const ideas = s.material === "ideas";
+  const assets = ASSETS.filter((a) => s.assets.includes(a.id)).map((a) => a.label.toLowerCase());
+  const show = [assets.join(", "), s.assetsNote.trim()].filter(Boolean).join(". ");
   return [
     s.lengthS ? `Target length: about ${s.lengthS} seconds.` : "",
-    s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "",
-    s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : "",
+    // Must include and leave out are the full package's questions; ideas have key facts instead.
+    !ideas && s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "",
+    !ideas && s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : "",
+    ideas && s.hook.trim() ? `Hook for this platform: ${s.hook.trim()}` : "",
+    ideas && s.audience.trim() ? `Audience: ${s.audience.trim()}` : "",
+    ideas && show ? `Available to show: ${show}` : "",
+    ideas && s.ideaTone ? `Tone: ${IDEA_TONES.find((t) => t.id === s.ideaTone)!.label.toLowerCase()}.` : "",
+    ideas && s.cta.trim() ? `Call to action: ${s.cta.trim()}` : "",
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/**
+ * On the ideas path, the story in one sentence and its key facts: material the
+ * drafts may state, so they go with the outline rather than the directions
+ * (which never add facts). Empty on the package path.
+ */
+export function storyFacts(s: Pick<StoryInput, "material" | "oneLine" | "keyFacts">): string {
+  if (s.material !== "ideas") return "";
+  return [s.oneLine.trim() ? `The story in one sentence: ${s.oneLine.trim()}` : "", s.keyFacts.trim() ? `Key facts:\n${s.keyFacts.trim()}` : ""].filter(Boolean).join("\n\n");
 }
 
 /** "package": the aired package (video and/or transcript). "ideas": notes or a story outline, text only. */
@@ -163,6 +233,14 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     lengthS: seed.lengthS ?? null,
     mustInclude: seed.mustInclude ?? "",
     mustAvoid: seed.mustAvoid ?? "",
+    oneLine: seed.oneLine ?? "",
+    hook: seed.hook ?? "",
+    audience: seed.audience ?? "",
+    keyFacts: seed.keyFacts ?? "",
+    assets: seed.assets ?? [],
+    assetsNote: seed.assetsNote ?? "",
+    ideaTone: seed.ideaTone ?? null,
+    cta: seed.cta ?? "",
   };
 }
 
@@ -219,6 +297,7 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.title !== "string") return null;
   const bool = (v: unknown) => (v === true || v === false ? v : null);
+  const line = (v: unknown) => (typeof v === "string" ? v.slice(0, MAX_IDEA_LINE) : "");
   return newStoryInput({
     id: r.id,
     source: r.source === "chartbeat" ? "chartbeat" : "own",
@@ -238,5 +317,13 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     lengthS: LENGTH_OPTIONS.includes(r.lengthS as (typeof LENGTH_OPTIONS)[number]) ? (r.lengthS as number) : null,
     mustInclude: typeof r.mustInclude === "string" ? r.mustInclude.slice(0, MAX_MUST) : "",
     mustAvoid: typeof r.mustAvoid === "string" ? r.mustAvoid.slice(0, MAX_MUST) : "",
+    oneLine: line(r.oneLine),
+    hook: line(r.hook),
+    audience: line(r.audience),
+    keyFacts: typeof r.keyFacts === "string" ? r.keyFacts.slice(0, MAX_MUST) : "",
+    assets: Array.isArray(r.assets) ? ASSETS.filter((a) => (r.assets as unknown[]).includes(a.id)).map((a) => a.id) : [],
+    assetsNote: line(r.assetsNote),
+    ideaTone: IDEA_TONES.find((t) => t.id === r.ideaTone)?.id ?? null,
+    cta: line(r.cta),
   });
 }

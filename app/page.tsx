@@ -1,6 +1,6 @@
-import { ProjectsScreen } from "@/components/ProjectsScreen";
+import { HomeScreen } from "@/components/HomeScreen";
 
-/** The front door: which project do you want to open? Projects live in the browser, so the list is drawn there. */
-export default function ProjectsPage() {
-  return <ProjectsScreen />;
+/** Home: what the Hub is and how to work with it. */
+export default function HomePage() {
+  return <HomeScreen />;
 }

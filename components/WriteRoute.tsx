@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 import { useMemo } from "react";
 import { readSlot, readStory, writeSlot, writeStory } from "@/lib/projects";
-import { draftingNotes, MAX_DIRECTIONS } from "@/lib/story-input";
+import { draftingNotes, MAX_DIRECTIONS, storyFacts } from "@/lib/story-input";
 import { PLATFORMS, type Platform } from "@/lib/types";
 import type { PlatformDraftVM } from "@/lib/view-models";
 import { Loading } from "./Loading";
@@ -41,6 +41,8 @@ export function WriteRoute(props: Omit<ComponentProps<typeof WriteScreen>, "init
       return {
         guided,
         notes: draftingNotes(story),
+        facts: storyFacts(story),
+        ideas: story.material === "ideas",
         initial: {
           ...saved,
           script: story.script,
@@ -50,7 +52,7 @@ export function WriteRoute(props: Omit<ComponentProps<typeof WriteScreen>, "init
         },
       };
     }
-    return { guided, notes: "", initial: saved ?? { script: story.script, tone: story.tone, directions: story.directions } };
+    return { guided, notes: "", facts: "", ideas: false, initial: saved ?? { script: story.script, tone: story.tone, directions: story.directions } };
   }, [id]);
   if (missing) return <NoProject />;
   if (!id || !loaded) return <Loading />;
@@ -69,7 +71,7 @@ export function WriteRoute(props: Omit<ComponentProps<typeof WriteScreen>, "init
           Back to your story
         </Link>
       )}
-      <WriteScreen key={id} {...props} initial={loaded.initial} onSave={onSave} storyNotes={loaded.notes} />
+      <WriteScreen key={id} {...props} initial={loaded.initial} onSave={onSave} storyNotes={loaded.notes} storyFacts={loaded.facts} ideas={loaded.ideas} />
     </div>
   );
 }
