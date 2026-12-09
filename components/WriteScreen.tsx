@@ -4,11 +4,10 @@ import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "./A
 import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { loadTaste, type StationTaste } from "@/lib/station-taste";
-import { draftingNotes, MAX_DIRECTIONS, recommendedRange, storyFacts, type StoryInput } from "@/lib/story-input";
+import { MAX_DIRECTIONS, MAX_WRITE_DIRECTIONS, recommendedRange, SPOKEN_WORDS_PER_SECOND, staleBoxes, type MaterialsBoxes, type StoryInput } from "@/lib/story-input";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
 import { LengthSlider } from "./LengthSlider";
-import { WriteBrief } from "./WriteBrief";
 import { btn, EmptyState, Notice, PageHeader, Pill } from "./ui";
 
 type Version = (
@@ -32,14 +31,17 @@ export interface WriteState {
   /** Target length of the video scripts, in seconds, from the slider. */
   lengthS: number;
   drafts: PlatformDraftVM[];
+  /** Ideas path: what the story and directions boxes were last filled with from the story answers, to tell an edited box from one that follows the answers. */
+  from?: MaterialsBoxes;
 }
 
 /**
  * Approved script in, per-platform drafts out. The server stores nothing; the
  * open project keeps the script and drafts on this device (`onSave`), and the
- * journalist edits and posts. A story from the Ideas path gets the brief card:
- * its answers, editable here and saved back to the story (`onStory`), drafted
- * from as they stand when Draft is pressed.
+ * journalist edits and posts. A story from the Ideas path without a script
+ * arrives with its answers written out (`built`) in the two boxes, editable:
+ * the story the drafts may state, and the editorial directions. When the
+ * answers change after a box was edited, it offers to rebuild that box.
  */
 export function WriteScreen({
   view,
@@ -49,7 +51,7 @@ export function WriteScreen({
   onSave,
   storyNotes = "",
   story,
-  onStory,
+  built,
 }: {
   view: WriteView;
   onVersion: Version;
@@ -58,51 +60,59 @@ export function WriteScreen({
   onSave?: (s: WriteState) => void;
   /** A full package's must include and leave out, from the guided flow; sent along with the directions. */
   storyNotes?: string;
-  /** The open project's story. From the Ideas path it brings the brief card; its answers go with the draft. */
+  /** The open project's story: whether it started from ideas, with a script or not, its tone and who tells it. */
   story?: StoryInput;
-  /** Saves a change made on the brief card back to the story. */
-  onStory?: (patch: Partial<StoryInput>) => void;
+  /** Ideas path without a script: the story answers written out now, for the two boxes and the rebuild offer. */
+  built?: MaterialsBoxes;
 }) {
   // The story started from ideas or an outline, not a broadcast script; with a script in hand they paste it here rather than an outline.
   const ideas = story?.material === "ideas";
   const hasScript = ideas && story?.hasScript === true;
+  const answers = ideas && !!built;
   const [script, setScript] = useState(initial?.script ?? "");
   const [platforms, setPlatforms] = useState<Platform[]>(initial?.platforms ?? view.defaultPlatforms);
-  // On the Ideas path the tone is set on the brief card; otherwise it's kept from the story (a Chartbeat pick). No tone = the careful, serious hook rules.
+  // On the Ideas path the tone is the Materials answer; otherwise it's kept from the story (a Chartbeat pick). No tone = the careful, serious hook rules.
   const tone = ideas ? story.tone : (initial?.tone ?? null);
   const [directions, setDirections] = useState(initial?.directions ?? "");
   const [lengthS, setLengthS] = useState(() => initial?.lengthS ?? startLength(initial?.platforms ?? view.defaultPlatforms));
   const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initial?.drafts ?? initialDrafts);
+  const [from, setFrom] = useState(initial?.from);
   const save = useRef(onSave);
   useEffect(() => {
     save.current = onSave;
   });
   // Saved only once something changes, so just opening Write doesn't pin today's script to it.
-  const last = useRef(JSON.stringify({ script, platforms, directions, lengthS, drafts }));
+  const last = useRef(JSON.stringify({ script, platforms, directions, lengthS, drafts, from }));
   useEffect(() => {
-    const json = JSON.stringify({ script, platforms, directions, lengthS, drafts });
+    const json = JSON.stringify({ script, platforms, directions, lengthS, drafts, from });
     if (json === last.current) return;
     last.current = json;
-    save.current?.({ script, platforms, tone, directions, lengthS, drafts });
-  }, [script, platforms, tone, directions, lengthS, drafts]);
+    save.current?.({ script, platforms, tone, directions, lengthS, drafts, from });
+  }, [script, platforms, tone, directions, lengthS, drafts, from]);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const toggle = (p: Platform) => setPlatforms((all) => (all.includes(p) ? all.filter((x) => x !== p) : [...all, p]));
-  // On the ideas path, the headline, where and when, and quotes go to the AI as material, ahead of the outline;
-  // what to open on, who tells it, what there is to show, the tone and the notes go as direction.
-  const facts = ideas ? storyFacts(story) : "";
-  const notes = ideas ? draftingNotes(story) : storyNotes;
-  const material = [facts.trim(), script.trim()].filter(Boolean).join("\n\n");
+  // The story box goes to the AI as the material; the directions box (and a package's must include and leave out) as direction.
+  const material = script.trim();
   const tooShort = material.length < 40;
   const tooLong = material.length > view.maxChars;
+  // Boxes edited since they were filled whose answers have changed since: offered a rebuild, never overwritten unasked.
+  const stale = built && from ? staleBoxes(built, { story: script, directions }, from) : [];
+  const rebuild = () => {
+    if (!built || !from) return;
+    if (stale.includes("story")) setScript(built.story);
+    if (stale.includes("directions")) setDirections(built.directions);
+    setFrom({ story: stale.includes("story") ? built.story : from.story, directions: stale.includes("directions") ? built.directions : from.directions });
+  };
+  const words = Math.round(lengthS * SPOKEN_WORDS_PER_SECOND);
 
   const header = (
     <PageHeader
       eyebrow="Versioning skill"
       title="Write"
-      subtitle={`${ideas ? (hasScript ? "Paste your script below." : "Your story's outline and answers are below.") : "Paste the script from broadcast."} Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post.`}
+      subtitle={`${ideas ? (hasScript ? "Paste your script below." : "Your story answers are written out below. Edit anything first.") : "Paste the script from broadcast."} Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post.`}
     />
   );
 
@@ -128,7 +138,7 @@ export function WriteScreen({
           if (tooShort || tooLong || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(material, platforms, tone, [directions.trim(), notes].filter(Boolean).join("\n"), loadTaste(), lengthS);
+            const r = await onVersion(material, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"), loadTaste(), lengthS);
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -139,16 +149,28 @@ export function WriteScreen({
           });
         }}
       >
+        {stale.length > 0 && (
+          <Notice tone="amber">
+            <span data-testid="write-stale">
+              Your story answers have changed since you edited {stale.length === 2 ? "both boxes" : stale[0] === "story" ? "Your story" : "Editorial directions"}. Rebuilding replaces those edits.{" "}
+            </span>
+            <button type="button" onClick={rebuild} data-testid="write-rebuild" className="font-semibold underline underline-offset-2">
+              Rebuild from your story answers
+            </button>
+          </Notice>
+        )}
+
         <div className="flex flex-col gap-1.5">
           <label htmlFor="script" className="text-sm font-semibold">
-            {ideas ? (hasScript ? "Your script" : "Your outline and key facts") : "Script from broadcast"}
+            {ideas ? (hasScript ? "Your script" : "Your story") : "Script from broadcast"}
           </label>
+          {answers && <p className="text-xs text-ink-2">Written out from your story answers. Edit anything: the drafts state only what&apos;s here.</p>}
           <textarea
             id="script"
             data-testid="write-script"
             value={script}
             maxLength={view.maxChars}
-            rows={8}
+            rows={answers ? 14 : 8}
             onChange={(e) => setScript(e.target.value)}
             placeholder={ideas ? (hasScript ? "Paste your script, including soundbites." : "What happened, names, numbers, dates, and anything that has to be in.") : "Paste the script from broadcast, as it aired, including soundbites."}
             aria-describedby="script-help"
@@ -164,7 +186,7 @@ export function WriteScreen({
 
         {tooLong && (
           <Notice tone="amber">
-            With the details from your story this is over {view.maxChars.toLocaleString()} characters. Shorten the outline or the quotes.
+            This is over {view.maxChars.toLocaleString()} characters. Shorten {answers ? "the outline or the quotes" : "it"} before you draft.
           </Notice>
         )}
 
@@ -189,36 +211,43 @@ export function WriteScreen({
           </div>
         </fieldset>
 
-        {ideas && onStory ? (
-          <WriteBrief story={story} onChange={onStory} platforms={platforms} lengthS={lengthS} onLength={setLengthS} />
-        ) : (
-          <>
-            <LengthSlider value={lengthS} onChange={setLengthS} platforms={platforms} />
+        <LengthSlider
+          value={lengthS}
+          onChange={setLengthS}
+          platforms={platforms}
+          note={
+            ideas ? (
+              <span data-testid="write-words">
+                About {words} {story.toldBy === "text" ? "words of on-screen text" : "spoken words"}, at about {SPOKEN_WORDS_PER_SECOND} words a second.
+              </span>
+            ) : undefined
+          }
+        />
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="write-directions" className="text-sm font-semibold">
-                Editorial directions <span className="font-normal text-ink-2">(optional)</span>
-              </label>
-              <textarea
-                id="write-directions"
-                data-testid="write-directions"
-                value={directions}
-                maxLength={MAX_DIRECTIONS}
-                rows={2}
-                onChange={(e) => setDirections(e.target.value)}
-                placeholder="e.g. Keep it measured, lead with the neighbors' concerns, don't name the street."
-                className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
-              />
-              <p className="text-xs text-ink-2">Tone, emphasis, what to lead with or leave out. It never adds facts.</p>
-              {storyNotes && (
-                <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-xs text-ink-2" data-testid="write-story-notes">
-                  <span className="font-semibold text-ink">Also from your story: </span>
-                  {storyNotes}
-                </p>
-              )}
-            </div>
-          </>
-        )}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="write-directions" className="text-sm font-semibold">
+            Editorial directions <span className="font-normal text-ink-2">(optional)</span>
+          </label>
+          <textarea
+            id="write-directions"
+            data-testid="write-directions"
+            value={directions}
+            maxLength={answers ? MAX_WRITE_DIRECTIONS : MAX_DIRECTIONS}
+            rows={answers ? 7 : 2}
+            onChange={(e) => setDirections(e.target.value)}
+            placeholder="e.g. Keep it measured, lead with the neighbors' concerns, don't name the street."
+            className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
+          />
+          <p className="text-xs text-ink-2">
+            {answers ? "How to tell it, from your story answers: who tells it, what to show, the tone, the ending and your notes." : "Tone, emphasis, what to lead with or leave out."} It never adds facts.
+          </p>
+          {storyNotes && (
+            <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-xs text-ink-2" data-testid="write-story-notes">
+              <span className="font-semibold text-ink">Also from your story: </span>
+              {storyNotes}
+            </p>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" data-testid="write-go" disabled={tooShort || tooLong || platforms.length === 0 || pending || remaining === 0} className={`${btn.base} ${btn.primary}`}>

@@ -49,8 +49,6 @@ export interface StoryInput {
   assetsNote: string;
   /** Who delivers the script: the MSJ on camera, a voiceover, or text on screen only; null = the draft decides. The Materials page's "You on camera" chip is the camera choice. */
   toldBy: ToldBy | null;
-  /** What the script opens on: the first of the quotes, or the clearest fact; null = the draft decides. Set on Write's brief card. */
-  leadWith: LeadWith | null;
   ideaTone: IdeaTone | null;
   /** Additional notes: direction for the draft (a call to action, what to lead with, what to leave out), never stated as fact. */
   notes: string;
@@ -73,18 +71,11 @@ export type AssetId = (typeof ASSETS)[number]["id"];
 
 /** Who delivers the script. It decides whether it's written to say to camera, to read over video, or as on-screen text. */
 export const TOLD_BY = [
-  { id: "camera", label: "You on camera", direction: "you on camera: write it for them to say to camera." },
-  { id: "voiceover", label: "Voiceover", direction: "voiceover: write it to be read over video." },
-  { id: "text", label: "Text on screen", direction: "text on screen only: no voice; the script is the on-screen text, in short cards, and the word budget counts it." },
+  { id: "camera", label: "You on camera", direction: "the journalist, on camera. Write it to be said to camera, in short lines that are easy to say out loud." },
+  { id: "voiceover", label: "Voiceover", direction: "a voiceover. Write it to be read over the video, in short lines that are easy to say out loud." },
+  { id: "text", label: "Text on screen", direction: "text on screen only, no voice. The script is the on-screen text, in short cards, and the word budget counts it." },
 ] as const;
 export type ToldBy = (typeof TOLD_BY)[number]["id"];
-
-/** What the script opens on. Hook guide: on social the soundbite often comes first; serious stories open on the clearest fact or the strongest quote. */
-export const LEAD_WITH = [
-  { id: "quote", label: "A quote", direction: "open on the first quote given, word for word and attributed." },
-  { id: "fact", label: "The clearest fact", direction: "open on the clearest fact, not a quote." },
-] as const;
-export type LeadWith = (typeof LEAD_WITH)[number]["id"];
 
 /**
  * Spoken words a second, to turn a target length into a word budget. 2.5 (150
@@ -197,50 +188,105 @@ export function recommendedRange(platforms: readonly Platform[]): [number, numbe
   return lo <= hi ? [lo, hi] : null;
 }
 
-type NoteFields = "mustInclude" | "mustAvoid" | "material" | "assets" | "assetsNote" | "toldBy" | "leadWith" | "ideaTone" | "notes";
-
 /**
- * Direction for the AI drafts, as one block: must include and leave out, and
- * on the ideas path what to open on, who tells it, what the MSJ is working
- * with, the tone and their additional notes. None of it is a fact; facts go in `storyFacts`. The
- * target length goes on its own, from Write's slider.
+ * A full package's must include and leave out, as direction for the AI
+ * drafts; Write shows them under its directions box. Empty on the ideas path,
+ * whose answers Write writes out in its own boxes (`materialsText`).
  */
-export function draftingNotes(s: Pick<StoryInput, NoteFields>): string {
-  const ideas = s.material === "ideas";
-  const assets = ASSETS.filter((a) => s.assets.includes(a.id)).map((a) => a.label.toLowerCase());
-  const working = [assets.join(", "), s.assetsNote.trim()].filter(Boolean).join(". ");
-  return [
-    // Must include and leave out are the full package's questions; ideas put them in the outline and notes instead.
-    !ideas && s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "",
-    !ideas && s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : "",
-    ideas && s.leadWith ? `Lead with: ${LEAD_WITH.find((l) => l.id === s.leadWith)!.direction}` : "",
-    ideas && s.toldBy ? `Told by: ${TOLD_BY.find((t) => t.id === s.toldBy)!.direction}` : "",
-    ideas && working ? `Working with: ${working}` : "",
-    ideas && s.ideaTone ? `Tone: ${IDEA_TONES.find((t) => t.id === s.ideaTone)!.label.toLowerCase()}.` : "",
-    ideas && s.notes.trim() ? `Additional notes: ${s.notes.trim()}` : "",
-  ]
+export function draftingNotes(s: Pick<StoryInput, "material" | "mustInclude" | "mustAvoid">): string {
+  if (s.material === "ideas") return "";
+  return [s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "", s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : ""]
     .filter(Boolean)
     .join("\n");
 }
 
+/** Write's two boxes on the ideas path: the story the drafts may state, and the editorial directions on how to tell it. */
+export interface MaterialsBoxes {
+  story: string;
+  directions: string;
+}
+const BOXES = ["story", "directions"] as const;
+export type MaterialsBox = (typeof BOXES)[number];
+
+/** Write's directions box on the ideas path: room for the notes (up to MAX_DIRECTIONS) and the lines written around them. */
+export const MAX_WRITE_DIRECTIONS = 2000;
+
+const sentence = (t: string) => (/[.!?]["”’)]?$/.test(t) ? t : `${t}.`);
+const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
 /**
- * On the ideas path, what the drafts may state besides the outline: the
- * story's headline (its name from step 1), where and when, and the quotes,
- * word for word. They go with the outline rather than the directions (which
- * never add facts). Key facts from a story made before they joined the
- * outline still go too. Empty on the package path.
+ * The Materials answers written out for Write, so the draft gets direction
+ * and not a copy of the form. The story box is what the drafts may state:
+ * the headline (the story's name from step 1), where and when, the outline
+ * and key facts, and the quotes word for word (key facts from a story made
+ * before they joined the outline still go). The directions box is how to
+ * tell it: who tells it, what there is to show, the tone, the ending and the
+ * notes, never stated as fact. Breaking gets the guide's serious-story
+ * ending: no send or follow ask beyond "More at 5". An explainer is serious
+ * too, but its ask is often what happens next (how to comment, when to vote),
+ * so it ends on the notes' call to action if they give one, and otherwise
+ * the same as breaking. The target length goes on its own, from Write's
+ * slider. Both empty for a package.
  */
-export function storyFacts(s: Pick<StoryInput, "material" | "title" | "whereWhen" | "quotes" | "keyFacts">): string {
-  if (s.material !== "ideas") return "";
-  return [
+export function materialsText(
+  s: Pick<StoryInput, "material" | "title" | "whereWhen" | "script" | "keyFacts" | "quotes" | "toldBy" | "assets" | "assetsNote" | "ideaTone" | "notes">,
+): MaterialsBoxes {
+  if (s.material !== "ideas") return { story: "", directions: "" };
+  const story = [
     s.title.trim() ? `Headline: ${s.title.trim()}` : "",
     s.whereWhen.trim() ? `Where and when: ${s.whereWhen.trim()}` : "",
-    s.quotes.trim() ? `Quotes, word for word:\n${s.quotes.trim()}` : "",
+    s.script.trim() ? `Outline and key facts:\n${s.script.trim()}` : "",
     s.keyFacts.trim() ? `Key facts:\n${s.keyFacts.trim()}` : "",
+    s.quotes.trim() ? `Quotes, to use word for word with who said them:\n${s.quotes.trim()}` : "",
   ]
     .filter(Boolean)
     .join("\n\n");
+  const told = TOLD_BY.find((t) => t.id === s.toldBy);
+  const assets = listed(ASSETS.filter((a) => s.assets.includes(a.id)).map((a) => a.label.toLowerCase()));
+  const shots = s.assetsNote.trim();
+  const show = shots
+    ? `What to show: ${assets ? `${assets}. Shots available: ` : ""}${sentence(shots)} Only describe these.`
+    : assets
+      ? `What to show: ${assets}. No specific shots are listed, so don't describe any.`
+      : "What to show: nothing is listed, so don't describe specific shots.";
+  const tone = IDEA_TONES.find((t) => t.id === s.ideaTone);
+  const notes = s.notes.trim();
+  const moreAt5 = "no send or follow ask beyond “More at 5 on [station]”";
+  const fromNotes = "Ending: one ask. Use the call to action or follow-up in the notes if there is one; otherwise";
+  const ending =
+    tone?.id === "breaking"
+      ? `Ending: a serious story, so ${moreAt5}.`
+      : tone?.id === "explainer"
+        ? notes
+          ? `${fromNotes} ${moreAt5}.`
+          : `Ending: ${moreAt5}.`
+        : notes
+          ? `${fromNotes} the usual ending for each platform.`
+          : "Ending: one ask, the usual one for each platform.";
+  const directions = [told ? `Who tells it: ${told.direction}` : "", show, tone ? `Tone: ${tone.label.toLowerCase()}. ${tone.body}` : "", ending, notes ? `Notes: ${notes}` : ""]
+    .filter(Boolean)
+    .join("\n");
+  return { story, directions };
 }
+
+/**
+ * What Write's two boxes open with on the ideas path. `built` is the story
+ * answers written out now; `saved` is the boxes as last saved, with `from`,
+ * what each was last filled with. A box nobody has edited since it was
+ * filled follows the answers as they are now; an edited box keeps its text.
+ */
+export function openBoxes(built: MaterialsBoxes, saved: (MaterialsBoxes & { from?: MaterialsBoxes }) | null): { now: MaterialsBoxes; from: MaterialsBoxes } {
+  const from = saved?.from;
+  if (!saved || !from) return { now: { ...built }, from: { ...built } };
+  const keep = (b: MaterialsBox) => saved[b] !== from[b];
+  return {
+    now: { story: keep("story") ? saved.story : built.story, directions: keep("directions") ? saved.directions : built.directions },
+    from: { story: keep("story") ? from.story : built.story, directions: keep("directions") ? from.directions : built.directions },
+  };
+}
+
+/** The edited boxes whose story answers have changed since they were filled: Write offers to rebuild them rather than wipe the edits. */
+export const staleBoxes = (built: MaterialsBoxes, now: MaterialsBoxes, from: MaterialsBoxes): MaterialsBox[] => BOXES.filter((b) => now[b] !== from[b] && built[b] !== from[b]);
 
 /** "package": the aired package (video and/or transcript). "ideas": notes or a story outline, text only. */
 export type StoryMaterial = "package" | "ideas";
@@ -295,7 +341,6 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     assets: seed.assets ?? [],
     assetsNote: seed.assetsNote ?? "",
     toldBy: seed.toldBy ?? null,
-    leadWith: seed.leadWith ?? null,
     ideaTone: seed.ideaTone ?? null,
     notes: seed.notes ?? "",
     oneLine: seed.oneLine ?? "",
@@ -385,7 +430,6 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     assets: Array.isArray(r.assets) ? ASSETS.filter((a) => (r.assets as unknown[]).includes(a.id)).map((a) => a.id) : [],
     assetsNote: line(r.assetsNote),
     toldBy: TOLD_BY.find((t) => t.id === r.toldBy)?.id ?? null,
-    leadWith: LEAD_WITH.find((l) => l.id === r.leadWith)?.id ?? null,
     ideaTone: IDEA_TONES.find((t) => t.id === r.ideaTone)?.id ?? null,
     notes: typeof r.notes === "string" ? r.notes.slice(0, MAX_DIRECTIONS) : "",
     oneLine: line(r.oneLine),

@@ -6,7 +6,7 @@ import { createElement } from "react";
 import * as F from "@/lib/fixtures/views";
 import { HomeScreen } from "@/components/HomeScreen";
 import { ProjectList } from "@/components/ProjectsScreen";
-import { draftingNotes, newStoryInput, parseStoryInput, storyFacts } from "@/lib/story-input";
+import { draftingNotes, materialsText, newStoryInput, openBoxes, parseStoryInput, staleBoxes } from "@/lib/story-input";
 import type { ProjectProgress } from "@/lib/projects";
 import { Flow, StartFlow } from "@/components/StartFlow";
 import { ChatScreen } from "@/components/ChatScreen";
@@ -160,56 +160,61 @@ describe("fixture states render", () => {
     expect(ideas).toMatch(/<a[^>]*data-testid="go-write"/);
   });
 
-  it("the ideas answers reach Write: headline, place and quotes as material, the rest as direction, and only on the ideas path", () => {
+  it("the ideas answers reach Write written out: what the drafts may state in one box, how to tell it in the other, and only on the ideas path", () => {
     const answers = {
       title: "Neighbors fight a cell tower by the school",
       material: "ideas" as const,
       script: "About 60 neighbors came to Monday's meeting.",
       whereWhen: "Oak Street, Springfield. Vote Nov. 18.",
-      quotes: "\u201cWe weren't asked,\u201d said Dana Ortiz, a parent.",
-      assets: ["footage" as const],
+      quotes: "“We weren't asked,” said Dana Ortiz, a parent.",
+      assets: ["footage" as const, "sound" as const],
       assetsNote: "Drone shot",
       toldBy: "camera" as const,
-      leadWith: "quote" as const,
-      ideaTone: "explainer" as const,
+      ideaTone: "light" as const,
       notes: "End with: follow for the vote results",
       lengthS: 45,
     };
     const s = newStoryInput({ ...answers, mustInclude: "old package note", mustAvoid: "old package note" });
-    expect(storyFacts(s)).toBe("Headline: Neighbors fight a cell tower by the school\n\nWhere and when: Oak Street, Springfield. Vote Nov. 18.\n\nQuotes, word for word:\n\u201cWe weren't asked,\u201d said Dana Ortiz, a parent.");
-    const notes = draftingNotes(s);
-    // The length goes to the AI on its own, from Write's slider, not with the directions.
-    expect(notes).not.toContain("45");
-    expect(notes).toBe(
-      "Lead with: open on the first quote given, word for word and attributed.\nTold by: you on camera: write it for them to say to camera.\nWorking with: footage. Drone shot\nTone: explainer.\nAdditional notes: End with: follow for the vote results",
+    const { story, directions } = materialsText(s);
+    expect(story).toBe(
+      "Headline: Neighbors fight a cell tower by the school\n\nWhere and when: Oak Street, Springfield. Vote Nov. 18.\n\nOutline and key facts:\nAbout 60 neighbors came to Monday's meeting.\n\nQuotes, to use word for word with who said them:\n“We weren't asked,” said Dana Ortiz, a parent.",
     );
-    expect(notes).not.toContain("Oak Street"); // facts never go in the directions
-    expect(notes).not.toContain("old package note"); // must include / leave out are package-only
+    expect(directions).toBe(
+      "Who tells it: the journalist, on camera. Write it to be said to camera, in short lines that are easy to say out loud.\nWhat to show: footage and interviews / sound. Shots available: Drone shot. Only describe these.\nTone: light / feature. A people or feel-good story. Lighter hooks allowed.\nEnding: one ask. Use the call to action or follow-up in the notes if there is one; otherwise the usual ending for each platform.\nNotes: End with: follow for the vote results",
+    );
+    // The length goes to the AI on its own, from Write's slider; facts never go in the directions; must include and leave out are package-only.
+    expect(directions).not.toContain("45");
+    expect(directions).not.toContain("Oak Street");
+    expect(`${story}${directions}`).not.toContain("old package note");
+    // Breaking gets the guide's serious-story ending, notes or not. An explainer ends on the notes' call to action if they give one, otherwise the same.
+    expect(materialsText({ ...s, ideaTone: "breaking" }).directions).toContain("Ending: a serious story, so no send or follow ask beyond “More at 5 on [station]”.");
+    expect(materialsText({ ...s, ideaTone: "explainer" }).directions).toContain(
+      "Ending: one ask. Use the call to action or follow-up in the notes if there is one; otherwise no send or follow ask beyond “More at 5 on [station]”.",
+    );
+    expect(materialsText({ ...s, ideaTone: "explainer", notes: "" }).directions).toContain("Ending: no send or follow ask beyond “More at 5 on [station]”.");
+    // Little answered: only what there is, and the directions still say what to do.
+    const bare = materialsText(newStoryInput({ material: "ideas", title: "Bike lane vote", script: "The council votes Tuesday." }));
+    expect(bare.story).toBe("Headline: Bike lane vote\n\nOutline and key facts:\nThe council votes Tuesday.");
+    expect(bare.directions).toBe("What to show: nothing is listed, so don't describe specific shots.\nEnding: one ask, the usual one for each platform.");
+    expect(materialsText({ ...s, assets: [], toldBy: "text" }).directions).toMatch(/^Who tells it: text on screen only, no voice\..*\nWhat to show: Drone shot\. Only describe these\./);
+    expect(materialsText({ ...s, assetsNote: "" }).directions).toContain("What to show: footage and interviews / sound. No specific shots are listed, so don't describe any.");
     // Answers to questions that aren't asked any more aren't sent, except key facts from before, which are still facts.
     const older = newStoryInput({ ...answers, oneLine: "old one-liner", hook: "old hook", audience: "old audience", cta: "old ask", keyFacts: "Vote is Nov. 18." });
-    expect(draftingNotes(older)).not.toMatch(/old (hook|audience|ask)/);
-    expect(storyFacts(older)).not.toContain("old one-liner");
-    expect(storyFacts(older)).toContain("Key facts:\nVote is Nov. 18.");
+    expect(JSON.stringify(materialsText(older))).not.toMatch(/old (one-liner|hook|audience|ask)/);
+    expect(materialsText(older).story).toContain("Key facts:\nVote is Nov. 18.");
     const pkg = { ...s, material: "package" as const };
-    expect(storyFacts(pkg)).toBe("");
+    expect(materialsText(pkg)).toEqual({ story: "", directions: "" });
     expect(draftingNotes(pkg)).toBe("Must include: old package note\nMust leave out: old package note");
+    expect(draftingNotes(s)).toBe("");
     // Saved and read back, malformed values dropped. Any slider length is kept (not just the old 15-second steps).
     expect(parseStoryInput(JSON.parse(JSON.stringify(s)))).toEqual(s);
     expect(parseStoryInput(JSON.parse(JSON.stringify(older)))).toEqual(older);
-    expect(parseStoryInput({ id: "x", title: "t", assets: ["photos", "camera", "nope"], ideaTone: "angry", quotes: 5, toldBy: "radio", leadWith: "joke" })).toMatchObject({ assets: ["photos"], ideaTone: null, quotes: "", toldBy: null, leadWith: null });
-    expect(parseStoryInput({ id: "x", title: "t", toldBy: "voiceover", leadWith: "fact" })).toMatchObject({ toldBy: "voiceover", leadWith: "fact" });
+    expect(parseStoryInput({ id: "x", title: "t", assets: ["photos", "camera", "nope"], ideaTone: "angry", quotes: 5, toldBy: "radio" })).toMatchObject({ assets: ["photos"], ideaTone: null, quotes: "", toldBy: null });
+    expect(parseStoryInput({ id: "x", title: "t", toldBy: "voiceover", leadWith: "fact" })).toMatchObject({ toldBy: "voiceover" });
+    expect(parseStoryInput({ id: "x", title: "t", leadWith: "fact" })).not.toHaveProperty("leadWith");
     expect(parseStoryInput({ ...s, hasScript: true, lengthS: 50 })).toMatchObject({ hasScript: true, lengthS: 50 });
     expect(parseStoryInput({ ...s, hasScript: "yes", lengthS: 47 })).toMatchObject({ hasScript: null, lengthS: null });
     expect(parseStoryInput({ ...s, lengthS: 185 })?.lengthS).toBeNull();
-    // Write puts every answer on its brief card, editable, rather than in read-only boxes.
-    const write = render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, story: s, onStory: () => {}, initial: { script: s.script, platforms: ["tiktok"] } }));
-    expect(write).toContain('data-testid="write-brief"');
-    expect(write).not.toContain('data-testid="write-story-facts"');
-    expect(write).not.toContain('data-testid="write-story-notes"');
-    expect(write).toContain("Your outline and key facts");
-    expect(write).not.toContain("Script from broadcast");
-    expect(render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never }))).toContain("Script from broadcast");
-    expect(write).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="write-go"/);
   });
 
   it("Write has no tone picker or $ markers, and takes optional editorial directions", () => {
@@ -251,51 +256,59 @@ describe("fixture states render", () => {
     expect(write({ script: "", platforms: ["x", "tiktok"] })).toContain("30s to 1min10s (green)");
     expect(write({ script: "", platforms: [] })).toContain("Pick a platform above");
     // With a script in hand on the ideas path, the box asks for the script, not an outline.
-    const scripted = render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, story: newStoryInput({ material: "ideas", hasScript: true }), onStory: () => {} }));
+    const scripted = render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, story: newStoryInput({ material: "ideas", hasScript: true }) }));
     expect(scripted).toContain("Your script");
-    expect(scripted).not.toContain("Your outline or notes");
+    expect(scripted).not.toContain("Written out from your story answers");
   });
 
-  it("Write's brief card: the story's answers as decisions, all editable, with what the draft does where one is missing", () => {
-    const brief = (story: Parameters<typeof newStoryInput>[0], platforms: ("tiktok" | "instagram" | "x" | "youtube")[] = ["tiktok"]) =>
-      render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, story: newStoryInput({ material: "ideas", title: "Bike lane vote", ...story }), onStory: () => {}, initial: { script: "", platforms } }));
-    // Nothing answered yet: every gap says what the draft will do instead.
-    const empty = brief({});
-    const card = empty.slice(empty.indexOf('data-testid="write-brief"'));
-    for (const row of ["Headline", "Opens on", "Leads with", "Told by", "Working with", "Tone", "How long should the video be?", "Ends with", "Additional notes"]) expect(card).toContain(row);
-    expect(card).toMatch(/data-testid="brief-headline"[^>]*value="Bike lane vote"/);
-    expect(card).toContain("Not given: the draft will mark the place to check.");
-    expect(card).toContain("No quotes: lines will be paraphrased and attributed.");
-    expect(card).toContain("Not set: the draft decides.");
-    expect(card).toContain("Nothing listed: the draft won&#x27;t describe specific shots.");
-    expect(card).toContain("Not set: the draft uses the careful, fact-first hooks.");
-    // With no quotes, "A quote" can't be picked; the draft chooses.
-    expect(card).toMatch(/<button[^>]*role="radio"[^>]*aria-checked="false"[^>]*disabled=""[^>]*data-testid="brief-lead-quote"/);
-    expect(card).toMatch(/aria-checked="true"[^>]*data-testid="brief-lead-any"/);
-    // Length, in words, and the platform's usual ending; the notes can be dictated, and there's no separate directions box.
-    expect(card).toMatch(/data-testid="brief-words"[^>]*>About <!-- -->75<!-- --> <!-- -->spoken words/);
-    expect(card).toContain("follow for updates, a real opinion question");
-    expect(card.match(/data-testid="mic"/g)).toHaveLength(1);
-    expect(empty).not.toContain('data-testid="write-directions"');
-    // Answered: the values are in editable fields, the gaps go, and the choices show.
-    const full = brief({ whereWhen: "Main Street, Testville", quotes: "\u201cIt's dangerous,\u201d said Ana Ruiz.", leadWith: "quote", toldBy: "text", assets: ["footage"], ideaTone: "light", notes: "Follow for the vote" });
-    expect(full).toMatch(/data-testid="brief-where"[^>]*value="Main Street, Testville"/);
-    expect(full).toMatch(/data-testid="brief-quotes"[^>]*>\u201cIt&#x27;s dangerous,\u201d said Ana Ruiz\.</);
-    expect(full).toMatch(/aria-checked="true"[^>]*data-testid="brief-lead-quote"/);
-    expect(full).toContain("It opens on the first quote. Put the one you want first.");
-    expect(full).toMatch(/aria-checked="true"[^>]*data-testid="brief-told-text"/);
-    expect(full).toMatch(/aria-checked="true"[^>]*data-testid="brief-asset-footage"/);
-    expect(full).toMatch(/aria-checked="true"[^>]*data-testid="brief-tone-light"/);
-    expect(full).toMatch(/data-testid="brief-notes"[^>]*>Follow for the vote</);
-    expect(full).not.toContain('data-testid="brief-gap"');
-    expect(full).toMatch(/words of on-screen text/);
-    // A serious story: the guide allows no send or follow ask beyond "More at 5".
-    expect(brief({ ideaTone: "breaking" })).toContain("no send or follow ask beyond \u201cMore at 5 on [station]\u201d");
-    // A broadcast script (not the Ideas path) keeps the plain slider and the directions box, no card.
+  it("Write on the Ideas path: the answers written out in two editable boxes with the slider between, and no separate card", () => {
+    const story = newStoryInput({ material: "ideas", hasScript: false, title: "Bike lane vote", script: "The council votes Tuesday.", toldBy: "text", ideaTone: "breaking" });
+    const built = materialsText(story);
+    const write = (initial: Parameters<typeof WriteScreen>[0]["initial"]) => render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, story, built, initial: { platforms: ["tiktok"], ...initial } }));
+    const html = write({ script: built.story, directions: built.directions, from: built });
+    expect(html).not.toContain('data-testid="write-brief"');
+    expect(html).not.toContain('data-testid="write-story-notes"');
+    expect(html).toContain(">Your story<");
+    expect(html).toContain("Written out from your story answers.");
+    expect(html).toMatch(/data-testid="write-script"[^>]*>Headline: Bike lane vote\n\nOutline and key facts:\nThe council votes Tuesday\.</);
+    expect(html).toMatch(/data-testid="write-directions"[^>]*>Who tells it: text on screen only, no voice\./);
+    expect(html).toContain("Ending: a serious story, so no send or follow ask beyond “More at 5 on [station]”.");
+    expect(html).toMatch(/data-testid="write-directions"[^>]*max[lL]ength="2000"/);
+    // In order: the story, the slider with its advice and the word budget, then the directions.
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    expect(at("write-script")).toBeLessThan(at("write-length"));
+    expect(at("platform-notes")).toBeLessThan(at("write-directions"));
+    expect(html).toMatch(/data-testid="write-words"[^>]*>About <!-- -->75<!-- --> <!-- -->words of on-screen text/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="write-go"/);
+    // No rebuild offer while the boxes hold what they were filled with.
+    expect(html).not.toContain('data-testid="write-stale"');
+    // An edited box whose answers have changed since gets the offer; the edit stays until it's taken.
+    const edited = write({ script: "My own words about the bike lane vote, edited.", directions: built.directions, from: { ...built, story: "Headline: Old headline" } });
+    expect(edited).toMatch(/data-testid="write-stale"[^>]*>Your story answers have changed since you edited <!-- -->Your story/);
+    expect(edited).toContain('data-testid="write-rebuild"');
+    expect(edited).toContain("My own words about the bike lane vote, edited.");
+    // A broadcast script keeps the plain slider and the short directions box, with no word budget.
     const broadcast = render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, initial: { script: "", platforms: ["tiktok"] } }));
-    expect(broadcast).not.toContain('data-testid="write-brief"');
-    expect(broadcast).toContain('data-testid="write-directions"');
-    expect(broadcast).toContain('data-testid="write-length"');
+    expect(broadcast).toContain("Script from broadcast");
+    expect(broadcast).not.toContain("Written out from your story answers");
+    expect(broadcast).toMatch(/data-testid="write-directions"[^>]*max[lL]ength="1000"/);
+    expect(broadcast).not.toContain('data-testid="write-words"');
+  });
+
+  it("Write's boxes follow the story answers until edited, and an edited box is only rebuilt when asked", () => {
+    const built = { story: "Headline: New", directions: "Tone: breaking." };
+    // Nothing saved yet, or saved before the boxes were written out: both start as the answers.
+    expect(openBoxes(built, null)).toEqual({ now: built, from: built });
+    expect(openBoxes(built, { story: "an old outline", directions: "" })).toEqual({ now: built, from: built });
+    // Saved but untouched: they follow the answers as they are now.
+    const old = { story: "Headline: Old", directions: "Tone: explainer." };
+    expect(openBoxes(built, { ...old, from: old })).toEqual({ now: built, from: built });
+    // An edited box keeps its text and what it was filled from; the other still follows.
+    const opened = openBoxes(built, { story: "Headline: Old, edited", directions: old.directions, from: old });
+    expect(opened).toEqual({ now: { story: "Headline: Old, edited", directions: built.directions }, from: { story: old.story, directions: built.directions } });
+    expect(staleBoxes(built, opened.now, opened.from)).toEqual(["story"]);
+    // Edited, but the answers haven't changed since it was filled: nothing to rebuild.
+    expect(staleBoxes(built, { story: "edited", directions: built.directions }, built)).toEqual([]);
   });
 
   it("renders a piece with best practices, filming steps and the prompt, script pre-filled", () => {

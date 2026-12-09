@@ -2,14 +2,14 @@
 import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, versionScript } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
 import { tasteFrom } from "@/lib/station-taste";
-import { isTargetLength, MAX_DIRECTIONS, MAX_IDEA_LINE, MAX_MUST } from "@/lib/story-input";
+import { isTargetLength, MAX_MUST, MAX_WRITE_DIRECTIONS } from "@/lib/story-input";
 import { takeAiRequest } from "@/lib/usage";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM } from "@/lib/view-models";
 
 const cleanTone = (t: unknown): Tone | null => (t === "light" || t === "serious" ? t : null);
 const cleanPlatforms = (platforms: unknown): Platform[] => (Array.isArray(platforms) ? PLATFORMS.filter((p) => platforms.includes(p)) : []);
-const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim().slice(0, MAX_DIRECTIONS + 2 * MAX_MUST + 5 * MAX_IDEA_LINE + 300) /* directions plus must include and leave out, or the ideas answers and notes */ : "");
+const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim().slice(0, MAX_WRITE_DIRECTIONS + 2 * MAX_MUST + 100) /* Write's directions box, plus a package's must include and leave out */ : "");
 
 /**
  * Drafts per-platform versions of an approved script, following the
