@@ -30,23 +30,39 @@ export interface StoryInput {
   suggestedPlatforms: Platform[];
   /** Optional editorial directions, free text, passed on to Write and Edit. */
   directions: string;
-  /** Guided flow: target length of the short video in seconds; null = not picked. */
+  /** Ideas path, asked with the platforms: whether the MSJ already has a script. Yes goes straight to Write and skips the Materials questions; null = not answered. */
+  hasScript: boolean | null;
+  /** Target length of the short video in seconds, set on Write's slider (a Chartbeat pick starts it at the platforms' shortest); null = not set. */
   lengthS: number | null;
   /** Optional: shots, soundbites or facts that have to be in, and what to keep out. */
   mustInclude: string;
   mustAvoid: string;
-  /** Ideas / outline path: the Materials questions. Write gets them; the Editor doesn't use them. */
+  /**
+   * Ideas / outline path: the Materials questions. Write gets them; the Editor
+   * doesn't use them. The outline and key facts are `script`, the one required
+   * answer.
+   */
+  whereWhen: string;
+  /** Quotes the MSJ will use, word for word with who said them. Typed or pasted only: no dictation, so nothing is misheard into a misquote. */
+  quotes: string;
+  assets: AssetId[];
+  assetsNote: string;
+  /** Who delivers the script: the MSJ on camera, a voiceover, or text on screen only; null = the draft decides. The Materials page's "You on camera" chip is the camera choice. */
+  toldBy: ToldBy | null;
+  /** What the script opens on: the first of the quotes, or the clearest fact; null = the draft decides. Set on Write's brief card. */
+  leadWith: LeadWith | null;
+  ideaTone: IdeaTone | null;
+  /** Additional notes: direction for the draft (a call to action, what to lead with, what to leave out), never stated as fact. */
+  notes: string;
+  /** No longer asked: the story in one sentence (the step 1 headline does that job), the hook, who it's for, key facts (now part of the outline) and the call to action (now in the notes). Kept so older stories don't lose them; key facts from before are still drafted from. */
   oneLine: string;
   hook: string;
   audience: string;
   keyFacts: string;
-  assets: AssetId[];
-  assetsNote: string;
-  ideaTone: IdeaTone | null;
   cta: string;
 }
 
-/** What an MSJ with ideas or an outline has to show the story with. */
+/** What an MSJ with ideas or an outline has to show the story with. Whether they're on camera is `toldBy`. */
 export const ASSETS = [
   { id: "footage", label: "Footage" },
   { id: "sound", label: "Interviews / sound" },
@@ -54,6 +70,28 @@ export const ASSETS = [
   { id: "photos", label: "Photos" },
 ] as const;
 export type AssetId = (typeof ASSETS)[number]["id"];
+
+/** Who delivers the script. It decides whether it's written to say to camera, to read over video, or as on-screen text. */
+export const TOLD_BY = [
+  { id: "camera", label: "You on camera", direction: "you on camera: write it for them to say to camera." },
+  { id: "voiceover", label: "Voiceover", direction: "voiceover: write it to be read over video." },
+  { id: "text", label: "Text on screen", direction: "text on screen only: no voice; the script is the on-screen text, in short cards, and the word budget counts it." },
+] as const;
+export type ToldBy = (typeof TOLD_BY)[number]["id"];
+
+/** What the script opens on. Hook guide: on social the soundbite often comes first; serious stories open on the clearest fact or the strongest quote. */
+export const LEAD_WITH = [
+  { id: "quote", label: "A quote", direction: "open on the first quote given, word for word and attributed." },
+  { id: "fact", label: "The clearest fact", direction: "open on the clearest fact, not a quote." },
+] as const;
+export type LeadWith = (typeof LEAD_WITH)[number]["id"];
+
+/**
+ * Spoken words a second, to turn a target length into a word budget. 2.5 (150
+ * a minute) is a common broadcast pace; it's an assumption, not from the Hub's
+ * guides or a measurement, so check it against real drafts.
+ */
+export const SPOKEN_WORDS_PER_SECOND = 2.5;
 
 /** The tone of an ideas story. Breaking and explainer are serious, so Write offers only the plain, fact-first hooks. */
 export const IDEA_TONES = [
@@ -63,6 +101,8 @@ export const IDEA_TONES = [
 ] as const satisfies readonly { id: string; label: string; body: string; tone: Tone }[];
 export type IdeaTone = (typeof IDEA_TONES)[number]["id"];
 export const MAX_IDEA_LINE = 300;
+/** Quotes word for word: room for a few soundbites. */
+export const MAX_QUOTES = 2000;
 
 /**
  * The short-video platforms the guided flow offers, in the order shown, with
@@ -134,57 +174,72 @@ export const SHORT_VIDEO_PLATFORMS: ShortVideoPlatform[] = [
     tip: "Post the vertical cut with one plain line of news, under 260 characters (from the step-by-step guide and the X post piece). Check the format with the social team.",
   },
 ];
-/** The target lengths offered, in seconds: 00:15 to 01:45 in 15-second steps. */
-export const LENGTH_OPTIONS = [15, 30, 45, 60, 75, 90, 105] as const;
-
-/** A length as a timecode: 15 → "00:15", 90 → "01:30". */
-export function timecode(s: number): string {
-  const t = Math.max(0, Math.round(s));
-  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-}
-export const MAX_MUST = 1000;
-
-/** The lengths that suit every picked platform with a known range, or null if none does or nothing's known. */
-export function recommendedLengths(platforms: Platform[]): number[] {
-  const ranges = SHORT_VIDEO_PLATFORMS.filter((p) => platforms.includes(p.id)).flatMap((p) => (p.range ? [p.range] : []));
-  if (!ranges.length) return [];
-  return LENGTH_OPTIONS.filter((l) => ranges.every(([lo, hi]) => l >= lo && l <= hi));
-}
-
-type NoteFields = "lengthS" | "mustInclude" | "mustAvoid" | "material" | "hook" | "audience" | "assets" | "assetsNote" | "ideaTone" | "cta";
+/** A target length is set on a slider, Write's and the Editor's alike: 15 seconds to 3 minutes, in 5-second steps. */
+export const LENGTH_MIN_S = 15;
+export const LENGTH_MAX_S = 180;
+export const LENGTH_STEP_S = 5;
+/** Whether a number is a length the sliders can be set to. */
+export const isTargetLength = (s: unknown): s is number => typeof s === "number" && Number.isInteger(s) && s >= LENGTH_MIN_S && s <= LENGTH_MAX_S && s % LENGTH_STEP_S === 0;
 
 /**
- * Direction for the AI drafts, as one block: target length, must include and
- * leave out, and on the ideas path the hook, audience, what there is to show,
- * tone and call to action. None of it is a fact; facts go in `storyFacts`.
+ * The lengths the platform step used to offer, 00:15 to 01:45. The Editor
+ * still shares only these with the story (components/edit/EditRoute.tsx).
+ */
+export const LENGTH_OPTIONS = [15, 30, 45, 60, 75, 90, 105] as const;
+export const MAX_MUST = 1000;
+
+/** The range of lengths, in seconds, that suits every picked platform with a known range; null if nothing's known or they don't overlap. */
+export function recommendedRange(platforms: readonly Platform[]): [number, number] | null {
+  const ranges = SHORT_VIDEO_PLATFORMS.filter((p) => platforms.includes(p.id)).flatMap((p) => (p.range ? [p.range] : []));
+  if (!ranges.length) return null;
+  const lo = Math.max(...ranges.map((r) => r[0]));
+  const hi = Math.min(...ranges.map((r) => r[1]));
+  return lo <= hi ? [lo, hi] : null;
+}
+
+type NoteFields = "mustInclude" | "mustAvoid" | "material" | "assets" | "assetsNote" | "toldBy" | "leadWith" | "ideaTone" | "notes";
+
+/**
+ * Direction for the AI drafts, as one block: must include and leave out, and
+ * on the ideas path what to open on, who tells it, what the MSJ is working
+ * with, the tone and their additional notes. None of it is a fact; facts go in `storyFacts`. The
+ * target length goes on its own, from Write's slider.
  */
 export function draftingNotes(s: Pick<StoryInput, NoteFields>): string {
   const ideas = s.material === "ideas";
   const assets = ASSETS.filter((a) => s.assets.includes(a.id)).map((a) => a.label.toLowerCase());
-  const show = [assets.join(", "), s.assetsNote.trim()].filter(Boolean).join(". ");
+  const working = [assets.join(", "), s.assetsNote.trim()].filter(Boolean).join(". ");
   return [
-    s.lengthS ? `Target length: about ${s.lengthS} seconds.` : "",
-    // Must include and leave out are the full package's questions; ideas have key facts instead.
+    // Must include and leave out are the full package's questions; ideas put them in the outline and notes instead.
     !ideas && s.mustInclude.trim() ? `Must include: ${s.mustInclude.trim()}` : "",
     !ideas && s.mustAvoid.trim() ? `Must leave out: ${s.mustAvoid.trim()}` : "",
-    ideas && s.hook.trim() ? `Hook for this platform: ${s.hook.trim()}` : "",
-    ideas && s.audience.trim() ? `Audience: ${s.audience.trim()}` : "",
-    ideas && show ? `Available to show: ${show}` : "",
+    ideas && s.leadWith ? `Lead with: ${LEAD_WITH.find((l) => l.id === s.leadWith)!.direction}` : "",
+    ideas && s.toldBy ? `Told by: ${TOLD_BY.find((t) => t.id === s.toldBy)!.direction}` : "",
+    ideas && working ? `Working with: ${working}` : "",
     ideas && s.ideaTone ? `Tone: ${IDEA_TONES.find((t) => t.id === s.ideaTone)!.label.toLowerCase()}.` : "",
-    ideas && s.cta.trim() ? `Call to action: ${s.cta.trim()}` : "",
+    ideas && s.notes.trim() ? `Additional notes: ${s.notes.trim()}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
 /**
- * On the ideas path, the story in one sentence and its key facts: material the
- * drafts may state, so they go with the outline rather than the directions
- * (which never add facts). Empty on the package path.
+ * On the ideas path, what the drafts may state besides the outline: the
+ * story's headline (its name from step 1), where and when, and the quotes,
+ * word for word. They go with the outline rather than the directions (which
+ * never add facts). Key facts from a story made before they joined the
+ * outline still go too. Empty on the package path.
  */
-export function storyFacts(s: Pick<StoryInput, "material" | "oneLine" | "keyFacts">): string {
+export function storyFacts(s: Pick<StoryInput, "material" | "title" | "whereWhen" | "quotes" | "keyFacts">): string {
   if (s.material !== "ideas") return "";
-  return [s.oneLine.trim() ? `The story in one sentence: ${s.oneLine.trim()}` : "", s.keyFacts.trim() ? `Key facts:\n${s.keyFacts.trim()}` : ""].filter(Boolean).join("\n\n");
+  return [
+    s.title.trim() ? `Headline: ${s.title.trim()}` : "",
+    s.whereWhen.trim() ? `Where and when: ${s.whereWhen.trim()}` : "",
+    s.quotes.trim() ? `Quotes, word for word:\n${s.quotes.trim()}` : "",
+    s.keyFacts.trim() ? `Key facts:\n${s.keyFacts.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** "package": the aired package (video and/or transcript). "ideas": notes or a story outline, text only. */
@@ -230,16 +285,22 @@ export function newStoryInput(seed: Partial<StoryInput> = {}): StoryInput {
     platforms: seed.platforms ?? [],
     suggestedPlatforms: seed.suggestedPlatforms ?? [],
     directions: seed.directions ?? "",
+    hasScript: seed.hasScript ?? null,
     lengthS: seed.lengthS ?? null,
     mustInclude: seed.mustInclude ?? "",
     mustAvoid: seed.mustAvoid ?? "",
-    oneLine: seed.oneLine ?? "",
-    hook: seed.hook ?? "",
+    whereWhen: seed.whereWhen ?? "",
+    quotes: seed.quotes ?? "",
     audience: seed.audience ?? "",
-    keyFacts: seed.keyFacts ?? "",
     assets: seed.assets ?? [],
     assetsNote: seed.assetsNote ?? "",
+    toldBy: seed.toldBy ?? null,
+    leadWith: seed.leadWith ?? null,
     ideaTone: seed.ideaTone ?? null,
+    notes: seed.notes ?? "",
+    oneLine: seed.oneLine ?? "",
+    hook: seed.hook ?? "",
+    keyFacts: seed.keyFacts ?? "",
     cta: seed.cta ?? "",
   };
 }
@@ -314,16 +375,22 @@ export function parseStoryInput(raw: unknown): StoryInput | null {
     platforms: Array.isArray(r.platforms) ? PLATFORMS.filter((p) => (r.platforms as unknown[]).includes(p)) : [],
     suggestedPlatforms: Array.isArray(r.suggestedPlatforms) ? PLATFORMS.filter((p) => (r.suggestedPlatforms as unknown[]).includes(p)) : [],
     directions: typeof r.directions === "string" ? r.directions.slice(0, MAX_DIRECTIONS) : "",
-    lengthS: LENGTH_OPTIONS.includes(r.lengthS as (typeof LENGTH_OPTIONS)[number]) ? (r.lengthS as number) : null,
+    hasScript: bool(r.hasScript),
+    lengthS: isTargetLength(r.lengthS) ? r.lengthS : null,
     mustInclude: typeof r.mustInclude === "string" ? r.mustInclude.slice(0, MAX_MUST) : "",
     mustAvoid: typeof r.mustAvoid === "string" ? r.mustAvoid.slice(0, MAX_MUST) : "",
-    oneLine: line(r.oneLine),
-    hook: line(r.hook),
+    whereWhen: line(r.whereWhen),
+    quotes: typeof r.quotes === "string" ? r.quotes.slice(0, MAX_QUOTES) : "",
     audience: line(r.audience),
-    keyFacts: typeof r.keyFacts === "string" ? r.keyFacts.slice(0, MAX_MUST) : "",
     assets: Array.isArray(r.assets) ? ASSETS.filter((a) => (r.assets as unknown[]).includes(a.id)).map((a) => a.id) : [],
     assetsNote: line(r.assetsNote),
+    toldBy: TOLD_BY.find((t) => t.id === r.toldBy)?.id ?? null,
+    leadWith: LEAD_WITH.find((l) => l.id === r.leadWith)?.id ?? null,
     ideaTone: IDEA_TONES.find((t) => t.id === r.ideaTone)?.id ?? null,
+    notes: typeof r.notes === "string" ? r.notes.slice(0, MAX_DIRECTIONS) : "",
+    oneLine: line(r.oneLine),
+    hook: line(r.hook),
+    keyFacts: typeof r.keyFacts === "string" ? r.keyFacts.slice(0, MAX_MUST) : "",
     cta: line(r.cta),
   });
 }

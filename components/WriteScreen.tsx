@@ -4,12 +4,24 @@ import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "./A
 import { useEffect, useRef, useState, useTransition } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { loadTaste, type StationTaste } from "@/lib/station-taste";
-import { MAX_DIRECTIONS } from "@/lib/story-input";
+import { draftingNotes, MAX_DIRECTIONS, recommendedRange, storyFacts, type StoryInput } from "@/lib/story-input";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM, WriteView } from "@/lib/view-models";
+import { LengthSlider } from "./LengthSlider";
+import { WriteBrief } from "./WriteBrief";
 import { btn, EmptyState, Notice, PageHeader, Pill } from "./ui";
 
-type Version = (script: string, platforms: Platform[], tone: Tone | null, directions?: string, station?: StationTaste | null) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
+type Version = (
+  script: string,
+  platforms: Platform[],
+  tone: Tone | null,
+  directions?: string,
+  station?: StationTaste | null,
+  lengthS?: number,
+) => Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>>;
+
+/** With no length saved: the shortest that suits the picked platforms, or 30 seconds (the Editor's default too). */
+const startLength = (platforms: readonly Platform[]) => recommendedRange(platforms)?.[0] ?? 30;
 
 export interface WriteState {
   script: string;
@@ -17,13 +29,17 @@ export interface WriteState {
   /** Not asked here any more; kept for stories that already have one (a Chartbeat pick). No tone = the careful, serious hook rules. */
   tone: Tone | null;
   directions: string;
+  /** Target length of the video scripts, in seconds, from the slider. */
+  lengthS: number;
   drafts: PlatformDraftVM[];
 }
 
 /**
  * Approved script in, per-platform drafts out. The server stores nothing; the
  * open project keeps the script and drafts on this device (`onSave`), and the
- * journalist edits and posts.
+ * journalist edits and posts. A story from the Ideas path gets the brief card:
+ * its answers, editable here and saved back to the story (`onStory`), drafted
+ * from as they stand when Draft is pressed.
  */
 export function WriteScreen({
   view,
@@ -32,45 +48,53 @@ export function WriteScreen({
   initial,
   onSave,
   storyNotes = "",
-  storyFacts = "",
-  ideas = false,
+  story,
+  onStory,
 }: {
   view: WriteView;
   onVersion: Version;
   initialDrafts?: PlatformDraftVM[];
   initial?: Partial<WriteState>;
   onSave?: (s: WriteState) => void;
-  /** Length, must include, must leave out and the ideas answers from the guided flow; sent along with the directions. */
+  /** A full package's must include and leave out, from the guided flow; sent along with the directions. */
   storyNotes?: string;
-  /** The ideas path's one-sentence story and key facts; drafted from along with the script. */
-  storyFacts?: string;
-  /** The story started from ideas or an outline, not a broadcast script. */
-  ideas?: boolean;
+  /** The open project's story. From the Ideas path it brings the brief card; its answers go with the draft. */
+  story?: StoryInput;
+  /** Saves a change made on the brief card back to the story. */
+  onStory?: (patch: Partial<StoryInput>) => void;
 }) {
+  // The story started from ideas or an outline, not a broadcast script; with a script in hand they paste it here rather than an outline.
+  const ideas = story?.material === "ideas";
+  const hasScript = ideas && story?.hasScript === true;
   const [script, setScript] = useState(initial?.script ?? "");
   const [platforms, setPlatforms] = useState<Platform[]>(initial?.platforms ?? view.defaultPlatforms);
-  const tone = initial?.tone ?? null;
+  // On the Ideas path the tone is set on the brief card; otherwise it's kept from the story (a Chartbeat pick). No tone = the careful, serious hook rules.
+  const tone = ideas ? story.tone : (initial?.tone ?? null);
   const [directions, setDirections] = useState(initial?.directions ?? "");
+  const [lengthS, setLengthS] = useState(() => initial?.lengthS ?? startLength(initial?.platforms ?? view.defaultPlatforms));
   const [drafts, setDrafts] = useState<PlatformDraftVM[]>(initial?.drafts ?? initialDrafts);
   const save = useRef(onSave);
   useEffect(() => {
     save.current = onSave;
   });
   // Saved only once something changes, so just opening Write doesn't pin today's script to it.
-  const last = useRef(JSON.stringify({ script, platforms, directions, drafts }));
+  const last = useRef(JSON.stringify({ script, platforms, directions, lengthS, drafts }));
   useEffect(() => {
-    const json = JSON.stringify({ script, platforms, directions, drafts });
+    const json = JSON.stringify({ script, platforms, directions, lengthS, drafts });
     if (json === last.current) return;
     last.current = json;
-    save.current?.({ script, platforms, tone, directions, drafts });
-  }, [script, platforms, tone, directions, drafts]);
+    save.current?.({ script, platforms, tone, directions, lengthS, drafts });
+  }, [script, platforms, tone, directions, lengthS, drafts]);
   const [remaining, setRemaining] = useState(Math.max(0, view.limit - view.usedToday));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const toggle = (p: Platform) => setPlatforms((all) => (all.includes(p) ? all.filter((x) => x !== p) : [...all, p]));
-  // On the ideas path, the one-sentence story and key facts go to the AI as material, ahead of the outline.
-  const material = [storyFacts.trim(), script.trim()].filter(Boolean).join("\n\n");
+  // On the ideas path, the headline, where and when, and quotes go to the AI as material, ahead of the outline;
+  // what to open on, who tells it, what there is to show, the tone and the notes go as direction.
+  const facts = ideas ? storyFacts(story) : "";
+  const notes = ideas ? draftingNotes(story) : storyNotes;
+  const material = [facts.trim(), script.trim()].filter(Boolean).join("\n\n");
   const tooShort = material.length < 40;
   const tooLong = material.length > view.maxChars;
 
@@ -78,7 +102,7 @@ export function WriteScreen({
     <PageHeader
       eyebrow="Versioning skill"
       title="Write"
-      subtitle={`${ideas ? "Your story's outline and answers are below." : "Paste the script from broadcast."} Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post.`}
+      subtitle={`${ideas ? (hasScript ? "Paste your script below." : "Your story's outline and answers are below.") : "Paste the script from broadcast."} Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post.`}
     />
   );
 
@@ -104,7 +128,7 @@ export function WriteScreen({
           if (tooShort || tooLong || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(material, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"), loadTaste());
+            const r = await onVersion(material, platforms, tone, [directions.trim(), notes].filter(Boolean).join("\n"), loadTaste(), lengthS);
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -117,7 +141,7 @@ export function WriteScreen({
       >
         <div className="flex flex-col gap-1.5">
           <label htmlFor="script" className="text-sm font-semibold">
-            {ideas ? "Your outline or notes" : "Script from broadcast"}
+            {ideas ? (hasScript ? "Your script" : "Your outline and key facts") : "Script from broadcast"}
           </label>
           <textarea
             id="script"
@@ -126,7 +150,7 @@ export function WriteScreen({
             maxLength={view.maxChars}
             rows={8}
             onChange={(e) => setScript(e.target.value)}
-            placeholder={ideas ? "What happened, who said what, what's next." : "Paste the script from broadcast, as it aired, including soundbites."}
+            placeholder={ideas ? (hasScript ? "Paste your script, including soundbites." : "What happened, names, numbers, dates, and anything that has to be in.") : "Paste the script from broadcast, as it aired, including soundbites."}
             aria-describedby="script-help"
             className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
           />
@@ -138,16 +162,9 @@ export function WriteScreen({
           </p>
         </div>
 
-        {storyFacts && (
-          <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-sm text-ink-2" data-testid="write-story-facts">
-            <span className="font-semibold text-ink">From your story, drafted along with the script:</span>
-            {"\n"}
-            {storyFacts}
-          </p>
-        )}
         {tooLong && (
           <Notice tone="amber">
-            With your story&apos;s key facts this is over {view.maxChars.toLocaleString()} characters. Shorten the script or the facts.
+            With the details from your story this is over {view.maxChars.toLocaleString()} characters. Shorten the outline or the quotes.
           </Notice>
         )}
 
@@ -172,28 +189,36 @@ export function WriteScreen({
           </div>
         </fieldset>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="write-directions" className="text-sm font-semibold">
-            Editorial directions <span className="font-normal text-ink-2">(optional)</span>
-          </label>
-          <textarea
-            id="write-directions"
-            data-testid="write-directions"
-            value={directions}
-            maxLength={MAX_DIRECTIONS}
-            rows={2}
-            onChange={(e) => setDirections(e.target.value)}
-            placeholder="e.g. Keep it measured, lead with the neighbors' concerns, don't name the street."
-            className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
-          />
-          <p className="text-xs text-ink-2">Tone, emphasis, what to lead with or leave out. It never adds facts.</p>
-          {storyNotes && (
-            <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-xs text-ink-2" data-testid="write-story-notes">
-              <span className="font-semibold text-ink">Also from your story: </span>
-              {storyNotes}
-            </p>
-          )}
-        </div>
+        {ideas && onStory ? (
+          <WriteBrief story={story} onChange={onStory} platforms={platforms} lengthS={lengthS} onLength={setLengthS} />
+        ) : (
+          <>
+            <LengthSlider value={lengthS} onChange={setLengthS} platforms={platforms} />
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="write-directions" className="text-sm font-semibold">
+                Editorial directions <span className="font-normal text-ink-2">(optional)</span>
+              </label>
+              <textarea
+                id="write-directions"
+                data-testid="write-directions"
+                value={directions}
+                maxLength={MAX_DIRECTIONS}
+                rows={2}
+                onChange={(e) => setDirections(e.target.value)}
+                placeholder="e.g. Keep it measured, lead with the neighbors' concerns, don't name the street."
+                className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
+              />
+              <p className="text-xs text-ink-2">Tone, emphasis, what to lead with or leave out. It never adds facts.</p>
+              {storyNotes && (
+                <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-xs text-ink-2" data-testid="write-story-notes">
+                  <span className="font-semibold text-ink">Also from your story: </span>
+                  {storyNotes}
+                </p>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" data-testid="write-go" disabled={tooShort || tooLong || platforms.length === 0 || pending || remaining === 0} className={`${btn.base} ${btn.primary}`}>

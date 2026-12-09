@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { aiConfigured, completeJson, completeText, extractJson, LlmTooLongError, streamText } from "@/lib/llm";
+import { lengthBlock } from "@/lib/ai";
+import { recommendedRange } from "@/lib/story-input";
 import { cleanDraft } from "@/lib/draft-text";
 import { mapTones, toneForSections } from "@/lib/tone-map";
 import type { Story } from "@/lib/types";
@@ -137,5 +139,26 @@ describe("tone map (no AI on Chartbeat data)", () => {
   it("only tags Chartbeat stories", () => {
     const base = { title: "t", url: null, concurrents: 0, capturedAt: "", tone: null, toneSource: null } as unknown as Story;
     expect(mapTones([{ ...base, id: "1", source: "chartbeat", sections: ["food"] }, { ...base, id: "2", source: "watchlist", sections: ["food"] }])).toEqual([{ id: "1", tone: "light" }]);
+  });
+});
+
+describe("Write's target length", () => {
+  it("goes to the AI as its own instruction with a word budget, for the video scripts only", () => {
+    const block = lengthBlock(30, ["tiktok", "x"]);
+    expect(block).toContain("Target length for the tiktok script: about 30 seconds read aloud, so about 75 spoken words");
+    expect(block).toContain("replaces the usual length in the platform rules");
+    expect(block).toContain("never pad or add facts");
+    expect(lengthBlock(90, ["instagram", "facebook"])).toContain("facebook, instagram scripts: about 90 seconds read aloud, so about 225 spoken words");
+    // No length, or only an X post or a long YouTube video: nothing to time.
+    expect(lengthBlock(null, ["tiktok"])).toBe("");
+    expect(lengthBlock(30, ["x", "youtube"])).toBe("");
+  });
+
+  it("recommends the range every picked platform with guidance agrees on", () => {
+    expect(recommendedRange(["tiktok", "youtube_shorts"])).toEqual([30, 60]);
+    expect(recommendedRange(["instagram", "tiktok"])).toEqual([30, 70]);
+    expect(recommendedRange(["x", "tiktok"])).toEqual([30, 70]);
+    expect(recommendedRange(["x"])).toBeNull();
+    expect(recommendedRange([])).toBeNull();
   });
 });
