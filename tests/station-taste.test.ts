@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captionPunctuationOf, DEFAULT_TASTE, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, stationName, tasteFrom, tasteMarkdown, tastePromptBlock, writerStyleLines } from "@/lib/station-taste";
+import { captionPunctuationOf, DEFAULT_TASTE, MIN_SHOT, paceOf, parseTaste, ReelStyle, StationTaste, stationName, tasteFrom, tasteMarkdown, tastePromptBlock, writerStyleLines } from "@/lib/station-taste";
 
 const wbz = StationTaste.parse({ station: "WBZ-TV", market: "Boston", confirmedBy: "Sam Lee", role: "Social lead", confirmedAt: "2026-11-27", pace: "quick", offLimits: "No minors' faces." });
 
@@ -27,7 +27,7 @@ describe("station taste", () => {
     expect(md).toContain("the Writer follows the station and its guardrails, and the Editor follows all of it");
     expect(md).not.toMatch(/montage.*per reel|Long holds/i);
     expect(md).toContain("Quick, 1.5 to 2.5 seconds");
-    expect(md).toContain("chosen per reel in the Editor");
+    expect(md).toContain("- **Cut timing:** the same for every reel. B-roll comes in just after the word it illustrates, never before, and a face that would flash for under 2 seconds between two cutaways is covered by the first.");
     expect(md).not.toMatch(/B-roll we use|Natural sound|unaired/);
     expect(md).toContain("No minors' faces.");
     expect(md).toContain("No AI-generated footage.");
@@ -56,11 +56,10 @@ describe("station taste", () => {
     expect(tasteFrom(wbz)).toEqual(wbz);
   });
 
-  it("takes cut timing and gaps from the reel, defaults for anything unset", () => {
-    expect(paceOf(wbz, { cueLead: 0.5, bridgeGap: 3 })).toEqual({ minShot: MIN_SHOT, cueLead: 0.5, bridgeGap: 3 });
-    expect(paceOf(wbz, { bridgeGap: 0 })).toMatchObject({ cueLead: 0.2, bridgeGap: 0 });
-    expect(reelStyleLines({})).toEqual([]);
-    expect(reelStyleLines({ cueLead: 0.5 })).toEqual(["Cut timing for this reel: after the phrase (0.5 s after the cue word starts)"]);
+  it("cuts every reel with the same timing and gaps, and drops the choices a reel can't make any more", () => {
+    expect(paceOf(wbz)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2 });
+    // A brief saved when it still asked for cut timing, gaps and look and sound keeps only its font and logo choice.
+    expect(ReelStyle.parse({ cueLead: 0.5, bridgeGap: 3, natSound: "up", stills: "static", credits: false, captionFont: "Georgia", logo: false })).toEqual({ captionFont: "Georgia", logo: false });
   });
 
   it("keeps caption punctuation unless a confirmed profile says to take it off", () => {

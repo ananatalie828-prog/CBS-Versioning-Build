@@ -79,7 +79,7 @@ export interface Brief {
   mustInclude: string;
   mustAvoid: string;
   direction: string;
-  /** Optional cut timing and look and sound for this reel; unset choices use the defaults. Missing in briefs saved before this existed. */
+  /** Optional caption font for this reel, and whether the station's logos show; unset choices use the defaults. Missing in briefs saved before this existed. */
   style?: ReelStyle;
 }
 

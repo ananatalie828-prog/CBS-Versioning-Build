@@ -6,7 +6,7 @@ import { detectFps } from "@/lib/edit/browser/media";
 import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
 import { LENGTH_MARKS_S, LENGTH_MAX_S, LENGTH_MIN_S, LENGTH_STEP_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import type { Brief } from "@/lib/edit/types";
-import { BRIDGE_GAPS, CAPTION_FONTS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
+import { CAPTION_FONTS, DEFAULT_REEL_STYLE, type ReelStyle } from "@/lib/station-taste";
 import { Radio } from "../StationSetup";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
@@ -83,7 +83,8 @@ export function BriefForm({
   const style = b.style ?? {};
   const setStyle = <K extends keyof ReelStyle>(k: K, v: ReelStyle[K]) => setB((x) => ({ ...x, style: { ...x.style, [k]: v } }));
   const pick = <K extends keyof ReelStyle>(k: K) => (style[k] ?? DEFAULT_REEL_STYLE[k]) as NonNullable<ReelStyle[K]>;
-  const styled = Object.values(style).some((v) => v !== undefined);
+  // Only the caption font is set here; the logo switch is the delivery step's and stays as it is.
+  const styled = style.captionFont !== undefined;
 
   const update = (key: string, patch: Partial<FileRow>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const addFiles = (list: FileList | File[]) => {
@@ -102,7 +103,7 @@ export function BriefForm({
 
   function submit() {
     const e: string[] = [];
-    if (!b.slug.trim()) e.push("Add a slug.");
+    if (!b.slug.trim()) e.push("Add a title.");
     if (!rows.length) e.push(b.source === "package" ? "Add the package proxy." : "Add at least one clip.");
     if (b.reporter !== "none" && !reporterFile) e.push(b.reporter === "recap_video" ? "Add the reporter's recap video, or pick Nothing new." : "Add the voiceover audio, or pick Nothing new.");
     if (b.reporter !== "none" && !b.reporterName.trim()) e.push("Add the reporter's name.");
@@ -127,10 +128,10 @@ export function BriefForm({
         </h2>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={ids.slug} className="text-sm font-semibold">
-            Slug
+            Title
           </label>
-          <input id={ids.slug} className={field} value={b.slug} onChange={(e) => set("slug", e.target.value)} placeholder="e.g. HARBOR FERRY STRIKE" data-testid="edit-slug" autoComplete="off" />
-          <p className="text-xs text-ink-2">The short story name your newsroom uses. Files are named after it.</p>
+          <input id={ids.slug} className={field} value={b.slug} onChange={(e) => set("slug", e.target.value)} placeholder="e.g. Harbor ferry strike" data-testid="edit-slug" autoComplete="off" />
+          <p className="text-xs text-ink-2">The story&apos;s title. Files are named after it.</p>
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
@@ -390,35 +391,14 @@ export function BriefForm({
         <DictationField label="Editing direction" optional value={b.direction} onChange={(v) => set("direction", v)} rows={2} placeholder="A line or two: how it should open, pacing, what to lean on." />
       </section>
 
-      <details className="group flex flex-col rounded-2xl bg-surface p-4" open={styled || undefined} data-testid="edit-style">
-        <summary className="cursor-pointer list-none">
-          <span className="text-lg font-semibold tracking-tight">Style for this reel</span> <span className="text-sm text-ink-3">(optional)</span>
-          <p className="text-sm text-ink-2">Leave these alone to use the defaults. Change them for this reel only.</p>
-        </summary>
-        <div className="mt-5 flex flex-col gap-6">
-          <Radio legend="When should b-roll come in?" hint="Relative to the word it illustrates. B-roll never comes in before the word." options={CUE_LEADS.map((c) => ({ value: c.value, label: c.label, hint: c.hint }))} value={pick("cueLead")} onChange={(v) => setStyle("cueLead", v)} testId="edit-cue" />
-          <Radio
-            legend="Gaps between cutaways"
-            hint="When the speaker's face would flash on screen between two cutaways for less than this, the first cutaway keeps running instead. A soundbite still always opens on the person talking."
-            options={BRIDGE_GAPS.map((g) => ({ value: g.value, label: g.label, hint: "hint" in g ? g.hint : undefined }))}
-            value={pick("bridgeGap")}
-            onChange={(v) => setStyle("bridgeGap", v)}
-            testId="edit-gap"
-          />
-          <p className="-mb-2 text-sm font-semibold text-ink-2">Look and sound: kept with the reel; the Editor will use these in a later version.</p>
-          <Radio legend="Natural sound under b-roll" options={(Object.keys(NAT_SOUND) as (keyof typeof NAT_SOUND)[]).map((k) => ({ value: k, label: NAT_SOUND[k] }))} value={pick("natSound")} onChange={(v) => setStyle("natSound", v)} />
-          <Radio legend="Photos and stills" options={(Object.keys(STILLS) as (keyof typeof STILLS)[]).map((k) => ({ value: k, label: STILLS[k] }))} value={pick("stills")} onChange={(v) => setStyle("stills", v)} />
-          <Radio
-            legend={'Courtesy credits ("Courtesy: family")'}
-            options={[
-              { value: true, label: "On" },
-              { value: false, label: "Off" },
-            ]}
-            value={pick("credits")}
-            onChange={(v) => setStyle("credits", v)}
-          />
-          {/* Shown once there is more than one font to pick. */}
-          {CAPTION_FONTS.length > 1 && (
+      {/* Shown while there is more than one font to pick. */}
+      {CAPTION_FONTS.length > 1 && (
+        <details className="group flex flex-col rounded-2xl bg-surface p-4" open={styled || undefined} data-testid="edit-style">
+          <summary className="cursor-pointer list-none">
+            <span className="text-lg font-semibold tracking-tight">Style for this reel</span> <span className="text-sm text-ink-3">(optional)</span>
+            <p className="text-sm text-ink-2">Leave it alone to use the default. Change it for this reel only.</p>
+          </summary>
+          <div className="mt-5 flex flex-col gap-6">
             <Radio
               legend="Caption font"
               hint="Used in the Premiere XML and the preview. It has to be installed on the computer that opens the XML in Premiere."
@@ -427,14 +407,14 @@ export function BriefForm({
               onChange={(v) => setStyle("captionFont", v)}
               testId="edit-font"
             />
-          )}
-          {styled && (
-            <button type="button" onClick={() => set("style", {})} className="self-start text-sm font-semibold text-blue-ink">
-              Back to the defaults
-            </button>
-          )}
-        </div>
-      </details>
+            {styled && (
+              <button type="button" onClick={() => setStyle("captionFont", undefined)} className="self-start text-sm font-semibold text-blue-ink">
+                Back to the default
+              </button>
+            )}
+          </div>
+        </details>
+      )}
 
       {errors.length > 0 && (
         <div role="alert" className="rounded-xl bg-red-soft px-4 py-3 text-sm text-red">

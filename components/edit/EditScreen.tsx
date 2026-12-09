@@ -48,7 +48,7 @@ interface Work {
 }
 
 /** The cut a plan makes. It reads the plan and the footage, and nothing from the Words step. */
-const cutOf = (plan: Plan, job: Job) => buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station, job.input.brief.style));
+const cutOf = (plan: Plan, job: Job) => buildCut(plan.beats, job.analyses, job.sources, paceOf(job.input.station));
 
 /**
  * Lays a plan over the real audio: exact times, long pauses and ums taken out.
@@ -331,7 +331,7 @@ export function EditScreen({
       // Nothing to quote means nothing to plan: say so here instead of failing at the plan.
       if (!Object.values(words).some((w) => w.length)) throw new MediaError("Couldn't hear any speech in the footage. Check that the video has its sound, then try again.");
 
-      // The station's confirmed style profile (set on /login) sets the pace; the brief sets this reel's cut timing and gaps.
+      // The station's confirmed style profile (set on /login) goes to the planner; cut timing and gaps are the same for every reel.
       const taste = loadTaste();
       const input: PlanInput = { brief: s.brief, ...(taste ? { station: taste } : {}), sources, words, shots };
       const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
