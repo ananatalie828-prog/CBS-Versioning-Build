@@ -18,6 +18,10 @@ import { MoreScreen } from "@/components/MoreScreen";
 import { PieceScreen } from "@/components/PieceScreen";
 import { EditScreen } from "@/components/edit/EditScreen";
 import { Delivery } from "@/components/edit/Delivery";
+import { PlanReview } from "@/components/edit/PlanReview";
+import { StationSetup } from "@/components/StationSetup";
+import type { StationLogoSet } from "@/components/useStationLogos";
+import { newLogo } from "@/lib/station-logo";
 
 const ok = async () => ({ ok: true as const });
 const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
@@ -218,15 +222,15 @@ describe("fixture states render", () => {
     expect(html).toContain("Did the reporter record anything new for this reel?");
     expect(html).toContain("Nothing new");
     expect(html).toContain("On-camera recap");
-    // Target length: the story's platform-step choices, 00:15 to 01:45, as timecodes.
-    expect(html).not.toContain('type="range"');
-    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>00:30</);
-    expect([...html.matchAll(/data-testid="edit-length-(\d+)"/g)].map((m) => Number(m[1]))).toEqual([15, 30, 45, 60, 75, 90, 105]);
-    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-30"/);
-    // The length picked on the platform step comes in already chosen.
+    // Target length is a slider up to 3 minutes, shown as 30s, 1min30s and so on.
+    expect(html).toMatch(/type="range"[^>]*min="15"[^>]*max="180"[^>]*step="5"[^>]*value="30"/);
+    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>30s</);
+    const marks = html.slice(html.indexOf('data-testid="edit-length-marks"'), html.indexOf('data-testid="edit-length-fit"'));
+    expect([...marks.matchAll(/>(\d+(?:min)?(?:\d+s)?)</g)].map((m) => m[1])).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]);
+    // The length picked on the platform step comes in already set on the slider.
     const picked = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialBrief: { lengthS: 75 } }));
-    expect(picked).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-75"/);
-    expect(picked).toMatch(/data-testid="edit-length-value"[^>]*>01:15</);
+    expect(picked).toMatch(/type="range"[^>]*value="75"/);
+    expect(picked).toMatch(/data-testid="edit-length-value"[^>]*>1min15s</);
     expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);
@@ -326,5 +330,83 @@ describe("fixture states render", () => {
     expect(html).toContain("musk_starlink_v4.xml");
     expect(html).toContain("musk_starlink_v4_preview.mp4");
     expect(html).not.toMatch(/\.srt|SRT/);
+  });
+
+  const logo = newLogo({ fileName: "WBZ News.png", width: 400, height: 200, opaque: true });
+  const second = newLogo({ fileName: "CBS Eye.png", width: 300, height: 300, opaque: false }, [logo]);
+  const actions = { add: async () => logo, change: () => {}, remove: async () => {} };
+  const pic = (name: string) => ({ blob: new Blob(), url: `blob:${name}` });
+  const station = (logos: StationLogoSet | undefined) => render(createElement(StationSetup, { initial: null, logos, logoActions: actions, onSave: () => {} }));
+
+  it("Station style asks only for an upload until there's a logo, then shows it on the phone with its controls", () => {
+    const none = station({ folder: "", logos: [] });
+    expect(none).toContain('data-testid="taste-logo-file"');
+    expect(none).toContain("(optional: PNG or JPEG, up to 5)");
+    expect(none).toContain('accept=".png,.jpg,.jpeg,image/png,image/jpeg"');
+    expect(none).toContain("kept in this browser as soon as you add it, until you remove it");
+    expect(none).not.toContain('data-testid="taste-logo-frame"');
+    expect(station(undefined)).toContain("Looking for your logos");
+
+    const html = station({ folder: "", logos: [{ logo, image: pic("wbz") }] });
+    expect(html).toContain('data-testid="taste-logo-frame"');
+    // The sample frame is a reel on a phone: a city photo, the status bar, and an app's buttons and account line. No striped zones.
+    expect(html).toContain('data-testid="taste-logo-phone"');
+    expect(html).toMatch(/<img[^>]*logo-sample-scene\.jpg/);
+    expect(html).toContain("9:41");
+    expect(html).toContain("yourstation");
+    expect(html).not.toContain("repeating-linear-gradient");
+    expect(html).not.toContain("striped");
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="taste-logo-spot-top_right"/); // the default spot
+    expect(html).toContain("13% of the frame&#x27;s width");
+    expect(html).not.toMatch(/type="range"[^>]*data-testid="taste-logo-size"/); // no size slider: the corners resize it
+    expect(html.match(/type="range"/g)).toHaveLength(1); // only opacity
+    expect(html).toMatch(/data-testid="taste-logo-opacity"/);
+    expect(html).toContain("From the Platform guide: Instagram lists watermarks among the things it shows less.");
+    expect(html).toContain("no see-through background"); // this one is opaque
+    expect(html).toContain('download="WBZ News.png"');
+    expect(html).not.toContain("where Instagram or TikTok put their buttons and text"); // the default spot is clear of them
+    expect(html).toContain("**WBZ News.png:** top right"); // in the TASTE.md preview
+  });
+
+  it("Station style shows every logo on the one phone, with corners only on the one picked", () => {
+    const html = station({ folder: "/Volumes/Graphics/Logos", logos: [{ logo, image: pic("wbz") }, { logo: second, image: pic("eye") }] });
+    expect(html.match(/data-testid="taste-logo-placed"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="taste-logo-corner"/g)).toHaveLength(4);
+    expect(html.match(/data-testid="taste-logo-item"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="taste-logo-download"/g)).toHaveLength(2);
+    expect(html).toContain("Your logos");
+    expect(html).toContain("Where WBZ News.png goes"); // the first is picked until another is
+    expect(html).toContain('value="/Volumes/Graphics/Logos"'); // one folder for all of them
+    expect(html).toContain("Where Premiere finds them:** /Volumes/Graphics/Logos.");
+
+    // A logo whose picture is gone from this browser: said in the list, left off the phone.
+    const gone = station({ folder: "", logos: [{ logo, image: null }] });
+    expect(gone).toContain("Not in this browser any more. Remove it and add it again.");
+    expect(gone).not.toContain('data-testid="taste-logo-placed"');
+    expect(gone).not.toContain('data-testid="taste-logo-download"');
+  });
+
+  it("Plan review has one switch for the station's logos, on by default, and shows them on the frames while it's on", () => {
+    const plan = { version: 1, target_s: 30, duration_s: 24.6, changed: null, feedback: null, why: [], checks: [], names: [], beats: [{ n: 1, audio: { kind: "SOT", speaker: "Mayor", text: "We said yes.", source: "s1", src_in: 0, src_out: 3, verified: true }, video: [{ shot: "s1-V1", source: "s1", src_in: 0, src_out: 3, label: "Mayor at podium", framing: "", cx: 0.5, cx_end: null, zoom: 1, cue: "" }], reel_in: 0, reel_out: 3, keep_pauses: false, trims: [], note: "", alternates: [] }] };
+    const at = (on: boolean, items = [{ src: "blob:logo", placement: logo }]) => render(createElement(PlanReview, { plans: [plan] as never, thumbs: { "s1-V1": "blob:frame" }, busy: false, onSend: () => {}, onApprove: () => {}, remaining: 5, logos: { items, on, onToggle: () => {} } }));
+    const on = at(true);
+    expect(on).toMatch(/role="switch" aria-checked="true"/);
+    expect(on).toContain("Station logo on this reel");
+    expect(on).toContain("On: top right, at 70% opacity");
+    expect(on.match(/data-testid="plan-logo-over"/g)).toHaveLength(2); // the sample beside the switch, and the shot
+    const off = at(false);
+    expect(off).toMatch(/role="switch" aria-checked="false"/);
+    expect(off).not.toContain('data-testid="plan-logo-over"');
+    // Two logos: still one switch, and both on every frame.
+    const two = at(true, [
+      { src: "blob:logo", placement: logo },
+      { src: "blob:eye", placement: second },
+    ]);
+    expect(two.match(/role="switch"/g)).toHaveLength(1);
+    expect(two).toContain("Station logos on this reel");
+    expect(two).toContain("On: all 2, where your station placed them");
+    expect(two.match(/data-testid="plan-logo-over"/g)).toHaveLength(4);
+    // No logo saved: no switch.
+    expect(render(createElement(PlanReview, { plans: [plan] as never, thumbs: {}, busy: false, onSend: () => {}, onApprove: () => {}, remaining: 5 }))).not.toContain('data-testid="plan-logo"');
   });
 });

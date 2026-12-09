@@ -27,6 +27,7 @@ import type { Cut, VideoClip } from "../cut";
 import { SEQUENCE, type Caption, type SourceInfo } from "../types";
 import { placement } from "../xml";
 import { captionBold } from "../../station-taste";
+import { logoBox, type Logo } from "../../station-logo";
 import { once, videoFor } from "./media";
 
 export class RenderError extends Error {}
@@ -39,6 +40,15 @@ export interface RenderInput {
   fps: number;
   /** The captions' font, the same one the XML names. Drawn with this computer's copy of it, or Arial if it hasn't one. */
   font?: string;
+  /** The station's logos on this reel, in drawing order: each PNG and where it goes, the same placement the XML gives Premiere. */
+  logos?: { blob: Blob; placement: Logo }[];
+}
+
+/** The logo as drawFrame takes it: the picture, its box as shares of the frame, and its opacity. */
+export interface DrawnLogo {
+  image: CanvasImageSource;
+  box: { left: number; top: number; width: number; height: number };
+  opacity: number;
 }
 
 const AUDIO_RATE = 48000;
@@ -163,8 +173,8 @@ export async function mixAudio(files: Map<string, File>, cut: Cut): Promise<Audi
 /** A caption font as a canvas font family: the font itself, then Arial where this computer doesn't have it. */
 export const fontStack = (font: string) => (font === "Arial" ? "Arial, Helvetica, sans-serif" : `"${font.replace(/["\\]/g, "")}", Arial, Helvetica, sans-serif`);
 
-/** Draws one frame of the reel: black, the picture with its framing, then the caption. */
-export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number, image: CanvasImageSource | null, clip: VideoClip | null, src: SourceInfo | undefined, progress: number, caption: string | null, font = "Arial") {
+/** Draws one frame of the reel: black, the picture with its framing, the logos, then the caption (so a caption crossing a logo stays readable). */
+export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number, image: CanvasImageSource | null, clip: VideoClip | null, src: SourceInfo | undefined, progress: number, caption: string | null, font = "Arial", logos: readonly DrawnLogo[] = []) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   if (image && clip && src) {
@@ -175,6 +185,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
     const dh = ((src.height * scale) / 100) * k;
     const offset = h0 * src.width * k; // Center horiz is the offset in sequence pixels over the source width
     ctx.drawImage(image, W / 2 + offset - dw / 2, H / 2 - dh / 2, dw, dh);
+  }
+  for (const logo of logos) {
+    ctx.save();
+    ctx.globalAlpha = logo.opacity;
+    ctx.drawImage(logo.image, logo.box.left * W, logo.box.top * H, logo.box.width * W, logo.box.height * H);
+    ctx.restore();
   }
   if (caption) {
     const size = Math.round(64 * (W / SEQUENCE.width));
@@ -284,6 +300,19 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
     [W, H] = [540, 960];
     if (!(await canEncodeVideo("avc", { width: W, height: H }))) throw new RenderError("This browser can't make MP4 video. Try a recent Chrome, Edge or Safari.");
   }
+  const logoImages: ImageBitmap[] = [];
+  const logos: DrawnLogo[] = [];
+  for (const l of input.logos ?? []) {
+    let image: ImageBitmap;
+    try {
+      image = await createImageBitmap(l.blob);
+    } catch {
+      logoImages.forEach((i) => i.close());
+      throw new RenderError(`The logo ${l.placement.fileName} couldn't be read. Remove it and add it again on the Station style page, or turn the logos off for this reel in Plan review.`);
+    }
+    logoImages.push(image);
+    logos.push({ image, box: logoBox(l.placement), opacity: l.placement.opacity });
+  }
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext("2d")!;
 
@@ -326,7 +355,7 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
       if (f1 <= f0) continue;
       // Any gap before this clip (there shouldn't be one) is filled with black, never skipped.
       for (; frame < f0; frame++) {
-        drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font);
+        drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font, logos);
         await video.add(frame / fps, 1 / fps);
       }
       const times: number[] = [];
@@ -334,7 +363,7 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
       let j = f0;
       for await (const image of readers.get(clip.source)!.frames(times)) {
         if (signal?.aborted) throw new RenderError("Stopped.");
-        drawFrame(ctx, W, H, image, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font);
+        drawFrame(ctx, W, H, image, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font, logos);
         await video.add(j / fps, 1 / fps);
         j++;
         frame = j;
@@ -342,7 +371,7 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
       }
     }
     for (; frame < total; frame++) {
-      drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font);
+      drawFrame(ctx, W, H, null, null, undefined, 0, captionAt(frame / fps), font, logos);
       await video.add(frame / fps, 1 / fps);
     }
     await audioDone;
@@ -357,5 +386,6 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
   } finally {
     for (const d of disposers) d();
     for (const i of inputs) i.dispose?.();
+    logoImages.forEach((i) => i.close());
   }
 }

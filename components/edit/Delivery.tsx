@@ -5,6 +5,7 @@ import type { Cut } from "@/lib/edit/cut";
 import { cleanFolder, folderProblem, usableFolder } from "@/lib/edit/folder";
 import { RenderError, renderPreview } from "@/lib/edit/browser/render";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
+import type { Logo } from "@/lib/station-logo";
 import { sequenceRate } from "@/lib/edit/xml";
 import { AccountabilityCheck, AccountabilityProvider, useAccountable } from "../Accountability";
 import { btn, field, Notice } from "../ui";
@@ -28,6 +29,9 @@ function download(name: string, data: Blob) {
 }
 
 
+/** No logos, as one array, so the preview isn't made again on every render. */
+const NO_LOGOS: { blob: Blob; placement: Logo }[] = [];
+
 export function Delivery({
   slug,
   version,
@@ -41,6 +45,7 @@ export function Delivery({
   folder,
   onFolder,
   font,
+  logos = NO_LOGOS,
 }: {
   slug: string;
   version: number;
@@ -57,6 +62,8 @@ export function Delivery({
   onFolder?: (folder: string) => void;
   /** The captions' font, the one the XML names. */
   font?: string;
+  /** The station's logos as the XML places them, drawn into the preview the same way. */
+  logos?: { blob: Blob; placement: Logo }[];
 }) {
   const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
@@ -71,7 +78,7 @@ export function Delivery({
   useEffect(() => {
     const abort = new AbortController();
     let url = "";
-    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font }, setProgress, abort.signal)
+    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font, logos }, setProgress, abort.signal)
       .then((blob) => {
         if (abort.signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -86,7 +93,9 @@ export function Delivery({
       abort.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [files, srcMap, sources, cut, captions, font, attempt]);
+  }, [files, srcMap, sources, cut, captions, font, logos, attempt]);
+  const logoNames = logos.map((l) => l.placement.fileName);
+  const nameList = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
   return (
     <AccountabilityProvider>
@@ -143,13 +152,13 @@ export function Delivery({
               <FileRow
                 type="XML"
                 name={`${base}.xml`}
-                desc={`The edit as a Premiere timeline, ${linked ? "pointing at your original footage" : "naming your original footage but not where it is"}. Captions as titles on V2, a marker at each beat.`}
+                desc={`The edit as a Premiere timeline, ${linked ? "pointing at your original footage" : "naming your original footage but not where it is"}. Captions as titles on V2${logos.length ? `, ${logos.length > 1 ? `your logos (${nameList(logoNames)}) on the tracks` : `your logo (${logoNames[0]}) on the track`} above them` : ""}, a marker at each beat.`}
                 onClick={() => download(`${base}.xml`, new Blob([xml], { type: "application/xml" }))}
               />
               <FileRow
                 type="MP4"
                 name={`${base}_preview.mp4`}
-                desc={`Review copy with captions burned in, ${cut.duration.toFixed(1)} s. Post the version you export from Premiere.`}
+                desc={`Review copy with captions${logos.length ? ` and your ${logos.length > 1 ? "logos" : "logo"}` : ""} burned in, ${cut.duration.toFixed(1)} s. Post the version you export from Premiere.`}
                 disabled={!preview}
                 busyLabel={!preview && !renderError ? `${Math.round(progress * 100)}%` : undefined}
                 onClick={() => preview && download(`${base}_preview.mp4`, preview.blob)}
@@ -202,6 +211,11 @@ export function Delivery({
             </h3>
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
               <li>File, Import, and choose the XML. Double-click the new sequence to open it. If the footage comes in offline, or Premiere asks where it is, point it at the originals.</li>
+              {logos.length > 0 && (
+                <li>
+                  If Premiere asks where {nameList(logoNames)} {logos.length > 1 ? "are" : "is"}, point it at the {logos.length > 1 ? "logos" : "logo"} you downloaded from the Station style page.
+                </li>
+              )}
               <li>Apply your template: caption track style, plate and headline. Shots shown as a whole frame have empty space above and below for the template to fill.</li>
             </ol>
           </section>

@@ -9,6 +9,7 @@
  * to by id, so saving the brief as it's typed doesn't copy the video again.
  * Files nothing refers to any more are deleted on the next save.
  */
+import type { Logo } from "../../station-logo";
 import type { BriefState, FileRow } from "@/components/edit/BriefForm";
 import type { Cut } from "../cut";
 import type { Caption, Plan, Shot, SourceAnalysis, SourceInfo, Word } from "../types";
@@ -35,6 +36,10 @@ export interface EditDelivery {
   xml: string;
   /** The captions' font, as the XML names it, so the preview draws the same one. Missing in files made before there was a choice: Arial. */
   font?: string;
+  /** The station's logos as the XML placed them, so the preview draws them the same. Missing or empty: none. */
+  logos?: Logo[];
+  /** The folder the XML says the logos are in, so a new footage folder keeps it. */
+  logoFolder?: string;
 }
 
 export interface EditSession {
@@ -206,4 +211,41 @@ export async function deleteEditSession(projectId: string): Promise<void> {
   } catch (err) {
     console.warn("Couldn't delete the Edit session", err);
   }
+}
+
+/* ---------- The station's logos ---------- */
+
+/**
+ * Each logo's PNG from the Station style page, kept with the footage under the
+ * logo's id. The keys have no project's prefix, so no project's save or delete
+ * ever reaches them. Their settings are kept apart (lib/station-logo).
+ */
+const logoKey = (id: string) => `@station/logo/${id}`;
+
+/** A logo's PNG, or null if it isn't in this browser (or can't be read). */
+export async function loadLogoImage(id: string): Promise<Blob | null> {
+  try {
+    const d = await db();
+    const blob = (await result(d.transaction(FILES, "readonly").objectStore(FILES).get(logoKey(id)))) as Blob | undefined;
+    return blob ?? null;
+  } catch (err) {
+    console.warn("Couldn't read a station logo", err);
+    return null;
+  }
+}
+
+/** Saves a logo's PNG. Throws if the browser won't keep it. */
+export async function saveLogoImage(id: string, blob: Blob): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(FILES, "readwrite");
+  tx.objectStore(FILES).put(blob, logoKey(id));
+  await done(tx);
+}
+
+/** Removes a logo's PNG. */
+export async function deleteLogoImage(id: string): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(FILES, "readwrite");
+  tx.objectStore(FILES).delete(logoKey(id));
+  await done(tx);
 }

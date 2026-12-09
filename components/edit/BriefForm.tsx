@@ -1,14 +1,12 @@
 "use client";
 import { Check, FileVideo, Info, Upload, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { recentFolders } from "@/lib/edit/browser/folders";
 import { detectFps } from "@/lib/edit/browser/media";
 import { cleanFolder, folderProblem, trimmedFileName } from "@/lib/edit/folder";
-import { lengthFit } from "@/lib/edit/length";
-import { LENGTH_OPTIONS, timecode } from "@/lib/story-input";
+import { LENGTH_MARKS_S, LENGTH_MAX_S, LENGTH_MIN_S, LENGTH_STEP_S, lengthFit, lengthLabel, lengthSpoken } from "@/lib/edit/length";
 import type { Brief } from "@/lib/edit/types";
 import { BRIDGE_GAPS, CAPTION_FONTS, CUE_LEADS, DEFAULT_REEL_STYLE, NAT_SOUND, STILLS, type ReelStyle } from "@/lib/station-taste";
-import { LengthOptions } from "../LengthOptions";
 import { Radio } from "../StationSetup";
 import { btn, field, Notice } from "../ui";
 import { DictationField } from "./DictationField";
@@ -35,6 +33,9 @@ export interface BriefState {
   reporterFile: File | null;
   originalFolder: string;
 }
+
+/** The width of the length slider's thumb, roughly, in Chrome and Safari: the marks under the slider allow for it. */
+const THUMB_PX = 16;
 
 export function BriefForm({
   initial,
@@ -131,24 +132,48 @@ export function BriefForm({
           <input id={ids.slug} className={field} value={b.slug} onChange={(e) => set("slug", e.target.value)} placeholder="e.g. HARBOR FERRY STRIKE" data-testid="edit-slug" autoComplete="off" />
           <p className="text-xs text-ink-2">The short story name your newsroom uses. Files are named after it.</p>
         </div>
-        <fieldset className="flex flex-col gap-2" id={ids.length}>
-          <legend className="mb-1 flex w-full items-baseline justify-between gap-3">
-            <span className="text-sm font-semibold">Target length</span>
-            <output className="text-base font-semibold tabular-nums text-blue-ink" data-testid="edit-length-value">
-              {timecode(b.lengthS)}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor={ids.length} className="text-sm font-semibold">
+              Target length
+            </label>
+            <output htmlFor={ids.length} className="text-base font-semibold tabular-nums text-blue-ink" data-testid="edit-length-value">
+              {lengthLabel(b.lengthS)}
             </output>
-          </legend>
-          {/* The same choices as the story's platform step, which also fills this in. */}
-          <LengthOptions value={b.lengthS} onPick={(l) => set("lengthS", l)} testIdPrefix="edit-length" />
-          {!(LENGTH_OPTIONS as readonly number[]).includes(b.lengthS) && (
-            <p className="text-xs text-amber-ink" data-testid="edit-length-off-list">
-              This plan was set to {timecode(b.lengthS)}, which isn&apos;t one of the choices. Pick one to change it.
-            </p>
-          )}
+          </div>
+          <input
+            id={ids.length}
+            type="range"
+            min={LENGTH_MIN_S}
+            max={LENGTH_MAX_S}
+            step={LENGTH_STEP_S}
+            value={Math.min(LENGTH_MAX_S, Math.max(LENGTH_MIN_S, b.lengthS))}
+            onChange={(e) => set("lengthS", Number(e.target.value))}
+            aria-valuetext={lengthSpoken(b.lengthS)}
+            className="h-6 w-full cursor-pointer accent-[var(--blue)]"
+            data-testid="edit-length"
+          />
+          <div aria-hidden className="relative h-6 text-xs tabular-nums text-ink-3" data-testid="edit-length-marks">
+            {LENGTH_MARKS_S.map((t, i, all) => {
+              const f = (t - LENGTH_MIN_S) / (LENGTH_MAX_S - LENGTH_MIN_S);
+              // The thumb's centre runs from half a thumb in from each end, so a mark sits where the thumb would be at that length.
+              const at = `calc(${f * 100}% + ${(0.5 - f) * THUMB_PX}px)`;
+              // 30s, 1min30s and 2min30s would crowd on a phone, so they show from a wider screen up.
+              const half = i > 0 && i < all.length - 1 && t % 60 !== 0 ? "hidden sm:block" : "";
+              return (
+                <Fragment key={t}>
+                  <span className={`absolute top-0 h-1.5 w-px bg-ink-3 ${half}`} style={{ left: at }} />
+                  <span className={`absolute top-2 ${half}`} style={i === 0 ? { left: 0 } : i === all.length - 1 ? { right: 0 } : { left: at, transform: "translateX(-50%)" }}>
+                    {lengthLabel(t)}
+                  </span>
+                </Fragment>
+              );
+            })}
+          </div>
           <p className="text-xs text-ink-2" data-testid="edit-length-fit">
             {lengthFit(b.lengthS)} The plan lands within about 2 seconds of this. With an on-camera recap from the reporter, the whole recap is used, so the reel can run longer.
           </p>
-        </fieldset>
+        </div>
       </section>
 
       <section className="flex flex-col gap-5" aria-labelledby="src-h">

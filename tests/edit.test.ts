@@ -16,6 +16,7 @@ import { approveAllNames, buildEditedCaptions, captionLines, forNewPlan, handEdi
 import { buildXml, CAPTION_TITLE, fillScale, fitScale, horiz, pathUrl, placement } from "@/lib/edit/xml";
 import { canReframe, cropImageStyle, cropWindow, reframe } from "@/lib/edit/framing";
 import { drawFrame, fontStack } from "@/lib/edit/browser/render";
+import { logoBox, logoMotion, newLogo } from "@/lib/station-logo";
 import { CAPTION_FONTS, captionBold, captionFontOf, paceOf, ReelStyle } from "@/lib/station-taste";
 
 /** A fake source: words at given times, loud while a word is spoken, quiet otherwise. */
@@ -1070,6 +1071,68 @@ describe("the caption font", () => {
     expect(fonts).toEqual(['43px "Impact", Arial, Helvetica, sans-serif']);
     const style = (xml: string) => [...xml.matchAll(/<parameterid>fontstyle<\/parameterid>[\s\S]*?<value>([^<]*)<\/value>/g)].map((m) => m[1]);
     expect(style(buildXml({ name: "Reel", cut, beats, sources: [info], captions, captionStyle: { ...CAPTION_TITLE, font: "Impact", bold: captionBold("Impact") } }))).toEqual(captions.map(() => "1"));
+  });
+
+  const logo = newLogo({ fileName: "WBZ News.png", width: 400, height: 200, opaque: false });
+  const second = newLogo({ fileName: "CBS Eye.png", width: 300, height: 300, opaque: false }, [logo]);
+  const folder = "/Volumes/Graphics/Logos";
+
+  it("puts each of the station's logos on its own track above the captions, the whole length of the reel", () => {
+    const xml = buildXml({ name: "Reel", cut, beats, sources: [info], captions, logos: [logo, second], logoFolder: folder });
+    const tracks = xml.split("<track>").slice(1);
+    expect(tracks).toHaveLength(6); // picture, captions, the two logos, then the two audio tracks
+    expect(xml.indexOf("clipitem-logo-2")).toBeLessThan(xml.indexOf("<numOutputChannels>")); // in the video, before the audio
+    const total = Math.round(cut.duration * (30000 / 1001));
+    // In the order they were added, so a later logo sits above an earlier one.
+    const [first, next] = [tracks[2], tracks[3]];
+    expect(first).toContain('<clipitem id="clipitem-logo-1">');
+    expect(first).toContain("<name>WBZ News.png</name>");
+    expect(first).toContain("<pathurl>file://localhost/Volumes/Graphics/Logos/WBZ%20News.png</pathurl>");
+    expect(first).toMatch(new RegExp(`<start>0</start>\\s*<end>${total}</end>`));
+    const m = logoMotion(logo);
+    expect(first).toContain(`<value>${Math.round(m.scale * 1e6) / 1e6}</value>`);
+    expect(first).toContain(`<horiz>${Math.round(m.horiz * 1e6) / 1e6}</horiz>`);
+    expect(first).toMatch(/<parameterid>opacity<\/parameterid>[\s\S]*?<value>70<\/value>/);
+    expect(next).toContain('<clipitem id="clipitem-logo-2">');
+    expect(next).toContain('<file id="file-logo-2">');
+    expect(next).toContain("<pathurl>file://localhost/Volumes/Graphics/Logos/CBS%20Eye.png</pathurl>");
+    expect(next).toContain(`<horiz>${Math.round(logoMotion(second).horiz * 1e6) / 1e6}</horiz>`); // top left, so left of centre
+    expect(logoMotion(second).horiz).toBeLessThan(0);
+    // No folder: the files are named, with no path that can't be right.
+    expect(buildXml({ name: "Reel", cut, beats, sources: [info], captions, logos: [logo] })).not.toContain("Logos/WBZ");
+    // No logos, no track.
+    expect(buildXml({ name: "Reel", cut, beats, sources: [info], captions, logos: [] })).not.toContain("clipitem-logo");
+    expect(buildXml({ name: "Reel", cut, beats, sources: [info], captions })).not.toContain("clipitem-logo");
+  });
+
+  it("draws the logos into the preview where the XML puts them, in order, faded, and under the caption", () => {
+    const calls: string[] = [];
+    let alpha = 1;
+    const ctx = {
+      fillRect() {},
+      save() {},
+      restore() {
+        alpha = 1;
+      },
+      set globalAlpha(a: number) {
+        alpha = a;
+      },
+      drawImage(_img: unknown, x: number, y: number, w: number, h: number) {
+        calls.push(`image ${Math.round(x)},${Math.round(y)} ${Math.round(w)}x${Math.round(h)} at ${alpha}`);
+      },
+      strokeText() {},
+      fillText() {
+        calls.push("caption");
+      },
+      set font(_f: string) {},
+    } as unknown as CanvasRenderingContext2D;
+    const [a, b] = [logoBox(logo), logoBox(second)];
+    const at = (x: typeof a, o: number) => `image ${Math.round(x.left * 720)},${Math.round(x.top * 1280)} ${Math.round(x.width * 720)}x${Math.round(x.height * 1280)} at ${o}`;
+    drawFrame(ctx, 720, 1280, null, null, undefined, 0, "We waited", "Arial", [
+      { image: {} as CanvasImageSource, box: a, opacity: 0.7 },
+      { image: {} as CanvasImageSource, box: b, opacity: 0.4 },
+    ]);
+    expect(calls).toEqual([at(a, 0.7), at(b, 0.4), "caption"]);
   });
 });
 
