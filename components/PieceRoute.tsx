@@ -9,6 +9,7 @@ import type { PieceView } from "@/lib/view-models";
 import { Loading } from "./Loading";
 import { PieceScreen } from "./PieceScreen";
 import { NoProject } from "./ProjectProvider";
+import { useStationTaste } from "./useStationTaste";
 import { useCurrentStory } from "./useCurrentStory";
 import { btn, Notice } from "./ui";
 
@@ -19,6 +20,7 @@ import { btn, Notice } from "./ui";
  */
 export function PieceRoute({ pieceId, aiEnabled, maxChars }: { pieceId: string; aiEnabled: boolean; maxChars: number }) {
   const { story, ready, missing } = useCurrentStory();
+  const taste = useStationTaste();
   const projectId = story?.id ?? null;
   const saved = useMemo(() => (projectId ? readSlot(projectId, pieceSlot(pieceId), parsePieceSlot) : null), [projectId, pieceId]);
   if (missing) return <NoProject />;
@@ -52,7 +54,7 @@ export function PieceRoute({ pieceId, aiEnabled, maxChars }: { pieceId: string; 
       filmSteps: def.filmSteps ?? [],
       tools: def.tools ?? [],
       inputHint: def.inputHint,
-      promptTemplate: buildPiecePrompt(def, piece.platforms, "", story.tone),
+      promptTemplate: buildPiecePrompt(def, piece.platforms, "", story.tone, taste ?? null),
     },
     aiEnabled,
     maxChars,

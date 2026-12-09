@@ -4,15 +4,17 @@ import { z } from "zod";
  * A station's style profile: the editing choices that are a matter of taste
  * rather than CBS policy. Modeled on the TASTE.md file in b-roll-finder by
  * Louise de Sadeleer (MIT License, see skills/vendor/louisedesadeleer/): the
- * method stays fixed in code, a short profile holds the taste, and nothing
- * counts as the station's profile until someone confirms it.
+ * method stays fixed in code and a short profile holds the taste. Every
+ * question is optional: the profile counts as soon as it's saved, and the
+ * defaults stand in for anything left alone.
  *
  * The defaults are b-roll-finder's general rules (beats of about 2 to 4
  * seconds, nothing under about 1.2 seconds, land just after the word, bridge a
  * face that would flash for under about 2 seconds between cutaways). The
- * station's social lead sets the pace and guardrails on the /login page; cut
- * timing and look and sound are optional per-reel choices in the Editor's brief
- * (ReelStyle below).
+ * station sets its pace, captions and guardrails on the Station style page
+ * (/login); the Writer follows its name and guardrails, the Editor all of it.
+ * Cut timing and look and sound are optional per-reel choices in the Editor's
+ * brief (ReelStyle below).
  *
  * Demo scope: kept on this device (localStorage), like projects. A real
  * deployment would keep one profile per station in CBS's own database.
@@ -59,7 +61,7 @@ export const FIXED_RULES = [
   "Every line is copied word for word from what was said, and a journalist approves every cut before it posts.",
 ];
 
-/** b-roll-finder's readability floor: anything shorter can't be read, except inside one quick montage. */
+/** b-roll-finder's readability floor: anything shorter can't be read, except inside a quick montage. */
 export const MIN_SHOT = 1.2;
 
 const text = (max: number) => z.string().max(max).catch("").default("");
@@ -68,12 +70,12 @@ export const StationTaste = z.object({
   version: z.literal(1).catch(1).default(1),
   station: text(80),
   market: text(80),
+  /** Who last saved the profile, if they gave a name. The key is from when the page asked someone to confirm it, kept so saved profiles still load. */
   confirmedBy: text(80),
   role: text(80),
-  confirmedAt: text(10), // YYYY-MM-DD; empty = not confirmed
+  /** When it was last saved, YYYY-MM-DD. */
+  confirmedAt: text(10),
   pace: z.enum(["quick", "standard", "unhurried"]).catch("standard").default("standard"),
-  montage: z.enum(["once", "never"]).catch("once").default("once"),
-  longHold: z.enum(["once", "never"]).catch("once").default("once"),
   captionPunctuation: z.enum(["keep", "strip"]).catch("keep").default("keep"),
   offLimits: text(1000),
   onBrand: text(1000),
@@ -127,10 +129,8 @@ export const captionFontOf = (r?: ReelStyle | null): string => (CAPTION_FONTS.fi
 /** Whether a caption font is set bold. Only a font with no bold face of its own (Impact) is set plain. */
 export const captionBold = (font: string): boolean => CAPTION_FONTS.find((f) => f.value === font)?.bold !== false;
 
-export const isConfirmed = (t: StationTaste | null | undefined): t is StationTaste => Boolean(t && t.confirmedAt && t.confirmedBy.trim() && t.station.trim());
-
-/** The station's caption punctuation. Like the rest of the profile, it only counts once someone has confirmed it. */
-export const captionPunctuationOf = (t?: StationTaste | null): CaptionPunctuation => (isConfirmed(t) ? t.captionPunctuation : "keep");
+/** The station's caption punctuation, once a profile is saved; until then captions keep it. */
+export const captionPunctuationOf = (t?: StationTaste | null): CaptionPunctuation => t?.captionPunctuation ?? "keep";
 
 /** What the cutter enforces. With no profile, b-roll-finder's defaults. */
 export interface Pace {
@@ -140,31 +140,40 @@ export interface Pace {
   cueLead: number;
   /** A face showing for less than this between two cutaways is covered by the first cutaway. 0 = never. */
   bridgeGap: number;
-  /** One quick montage per reel may go under minShot. */
-  montage: boolean;
 }
 
-export function paceOf(t?: StationTaste | null, reel?: ReelStyle | null): Pace {
-  const s = t ?? DEFAULT_TASTE;
-  return { minShot: MIN_SHOT, cueLead: reel?.cueLead ?? DEFAULT_REEL_STYLE.cueLead, bridgeGap: reel?.bridgeGap ?? DEFAULT_REEL_STYLE.bridgeGap, montage: s.montage === "once" };
+/** The station's profile doesn't change these yet (its shot length goes to the planner); the reel's own choices do. */
+export function paceOf(_t?: StationTaste | null, reel?: ReelStyle | null): Pace {
+  return { minShot: MIN_SHOT, cueLead: reel?.cueLead ?? DEFAULT_REEL_STYLE.cueLead, bridgeGap: reel?.bridgeGap ?? DEFAULT_REEL_STYLE.bridgeGap };
 }
 
 const cueLabel = (v: number) => CUE_LEADS.find((c) => c.value === v)?.label ?? `${v} s after the word`;
 const bridgeLabel = (v: number) => (v === 0 ? "never: always cut back to the face" : `a face showing for under ${v} second${v === 1 ? "" : "s"} between two cutaways`);
 
+const stationLine = (t: StationTaste) => {
+  const station = t.station.trim();
+  const market = t.market.trim();
+  return station ? `Station: ${station}${market ? `, ${market}` : ""}` : market ? `Market: ${market}` : "";
+};
+const guardrailLines = (t: StationTaste) => [t.offLimits.trim() ? `Off-limits: ${t.offLimits.trim()}` : "", t.onBrand.trim() ? `On-brand: ${t.onBrand.trim()}` : ""];
+
 /** The station's style as the Edit planner reads it. */
 export function tastePromptBlock(t: StationTaste): string {
   const p = PACES[t.pace];
-  const lines = [
-    `Station: ${t.station || "not given"}${t.market ? `, ${t.market}` : ""}`,
-    `Pace: b-roll shots about ${p.low} to ${p.high} seconds; nothing under ${MIN_SHOT} seconds`,
-    `Quick montage: ${t.montage === "once" ? "at most one per reel" : "none"}`,
-    `Long hold over 5 seconds: ${t.longHold === "once" ? "at most one per reel, only on an explainer shot" : "none"}`,
-    t.offLimits.trim() ? `Off-limits: ${t.offLimits.trim()}` : "",
-    t.onBrand.trim() ? `On-brand: ${t.onBrand.trim()}` : "",
-  ];
-  return lines.filter(Boolean).join("\n");
+  return [stationLine(t), `Pace: b-roll shots about ${p.low} to ${p.high} seconds; nothing under ${MIN_SHOT} seconds`, ...guardrailLines(t)].filter(Boolean).join("\n");
 }
+
+/**
+ * The station's style as the Writer reads it: who the station is and its
+ * guardrails. Pace and captions are the Editor's. Empty when the station has
+ * saved nothing, or nothing the Writer uses.
+ */
+export function writerStyleLines(t?: StationTaste | null): string[] {
+  return t ? [stationLine(t), ...guardrailLines(t)].filter(Boolean) : [];
+}
+
+/** The station's name for "Full story at [TIME] on [STATION]", when it gave one. */
+export const stationName = (t?: StationTaste | null): string => t?.station.trim() ?? "";
 
 /** The reel's own cut timing for the planner: only what the journalist set. */
 export function reelStyleLines(r?: ReelStyle | null): string[] {
@@ -178,25 +187,26 @@ export function reelStyleLines(r?: ReelStyle | null): string[] {
 /** The profile written out as a TASTE.md, the file the station keeps and edits. */
 export function tasteMarkdown(t: StationTaste): string {
   const p = PACES[t.pace];
-  const confirmed = isConfirmed(t) ? `Confirmed-by: ${t.confirmedBy.trim()}${t.role.trim() ? `, ${t.role.trim()}` : ""} (${t.confirmedAt})` : "Confirmed-by: (not confirmed yet: answer the setup questions)";
-  const blank = "_(fill in)_";
+  const by = t.confirmedBy.trim() ? `${t.confirmedBy.trim()}${t.role.trim() ? `, ${t.role.trim()}` : ""} ` : "";
+  const saved = t.confirmedAt ? `Saved: ${by}(${t.confirmedAt})` : "Not saved yet: the defaults below apply until someone saves the Station style page.";
+  const blank = "_(none given)_";
   return `# TASTE.md: ${t.station.trim() || "Station"} style profile
 
-${confirmed}
+${saved}
 
-> The editing choices that are a matter of taste at ${t.station.trim() || "this station"}${t.market.trim() ? ` (${t.market.trim()})` : ""}. The versioning tool's Editor reads this before it plans a reel. CBS policy is fixed and listed at the bottom; nothing here overrides it. Format adapted from b-roll-finder by Louise de Sadeleer (MIT).
+> The choices that are a matter of taste at ${t.station.trim() || "this station"}${t.market.trim() ? ` (${t.market.trim()})` : ""}. The versioning tool reads this before it drafts: the Writer follows the station and its guardrails, and the Editor follows all of it. Every answer is optional; the defaults stand in for anything left alone. CBS policy is fixed and listed at the bottom; nothing here overrides it. Format adapted from b-roll-finder by Louise de Sadeleer (MIT).
 
 ## Pace
 
 - **Shot length:** ${p.label}, ${p.low} to ${p.high} seconds a b-roll shot.
-- **Shortest shot:** ${MIN_SHOT} seconds. Anything shorter can't be read.
-- **Quick montages** (3 to 4 fast shots on a list): ${t.montage === "once" ? "at most one per reel" : "never"}.
-- **Long holds** over 5 seconds: ${t.longHold === "once" ? "at most one per reel, only on an explainer shot" : "never"}.
+- **Shortest shot:** ${MIN_SHOT} seconds, except inside a quick montage. Anything shorter can't be read.
 - When in doubt: fewer, real, obvious. One clearly right shot per idea.
 
 Cut timing and look and sound are chosen per reel in the Editor.
 
-## Captions
+## Editor
+
+### Captions
 
 - **Punctuation at the end of a caption:** ${t.captionPunctuation === "strip" ? "taken off (commas and periods; question marks and exclamation marks stay)" : "kept, as written"}.
 
@@ -233,6 +243,12 @@ export function parseTaste(raw: string | null): StationTaste | null {
 }
 
 export const loadTaste = (): StationTaste | null => parseTaste(rawTaste());
+
+/** The profile as a request carries it from the browser, checked and trimmed to size, or null. */
+export function tasteFrom(v: unknown): StationTaste | null {
+  const parsed = StationTaste.safeParse(v);
+  return parsed.success ? parsed.data : null;
+}
 
 export function saveTaste(t: StationTaste) {
   try {

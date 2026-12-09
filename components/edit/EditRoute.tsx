@@ -5,7 +5,6 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { heldPackage } from "@/lib/edit/browser/handoff";
 import { loadEditSession, saveEditSession, type EditSession } from "@/lib/edit/browser/session-store";
 import { storyStarted, writeSlot } from "@/lib/projects";
-import { isConfirmed } from "@/lib/station-taste";
 import { LENGTH_OPTIONS } from "@/lib/story-input";
 import { Loading } from "../Loading";
 import { NoProject } from "../ProjectProvider";
@@ -27,7 +26,8 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   const id = story?.id ?? null;
   const [loaded, setLoaded] = useState<{ id: string; session: EditSession | null } | null>(null);
   const taste = useStationTaste();
-  const station = taste === undefined ? null : isConfirmed(taste) ? taste.station : "";
+  // Nothing saved on the Station style page yet: the Editor uses the general defaults.
+  const noStyle = taste === null;
   useEffect(() => {
     if (!id) return;
     let live = true;
@@ -73,11 +73,11 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
         )
       )}
       {title && <Kicker tone="blue">{title}</Kicker>}
-      {station === "" && (
+      {noStyle && (
         <Notice tone="blue">
-          Cuts use the general pace and timing until your station sets its own.{" "}
+          Cuts use the general pace and timing. Your station can set its own, if it likes.{" "}
           <Link href="/login" className="font-semibold text-blue-ink underline">
-            Set up your station
+            Station style
           </Link>
         </Notice>
       )}

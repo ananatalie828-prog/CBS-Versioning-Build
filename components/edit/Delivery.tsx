@@ -36,7 +36,6 @@ export function Delivery({
   captions,
   warnings,
   xml,
-  srt,
   sources,
   files,
   folder,
@@ -50,7 +49,6 @@ export function Delivery({
   captions: Caption[];
   warnings: string[];
   xml: string;
-  srt: string;
   sources: SourceInfo[];
   files: Map<string, File>;
   /** The folder with the originals, from the brief. Blank means the XML can't say where the footage is. */
@@ -82,7 +80,7 @@ export function Delivery({
       .catch((err) => {
         if (abort.signal.aborted) return;
         console.error(err);
-        setRenderError(err instanceof RenderError ? err.message : "The preview couldn't be made in this browser. The XML and SRT are ready, and they have everything Premiere needs.");
+        setRenderError(err instanceof RenderError ? err.message : "The preview couldn't be made in this browser. The XML is ready, and it has everything Premiere needs.");
       });
     return () => {
       abort.abort();
@@ -148,7 +146,6 @@ export function Delivery({
                 desc={`The edit as a Premiere timeline, ${linked ? "pointing at your original footage" : "naming your original footage but not where it is"}. Captions as titles on V2, a marker at each beat.`}
                 onClick={() => download(`${base}.xml`, new Blob([xml], { type: "application/xml" }))}
               />
-              <FileRow type="SRT" name={`${base}.srt`} desc={`${captions.length} captions, timed to the audio. Import into Premiere as a caption track.`} onClick={() => download(`${base}.srt`, new Blob([srt], { type: "text/plain" }))} />
               <FileRow
                 type="MP4"
                 name={`${base}_preview.mp4`}
@@ -174,7 +171,7 @@ export function Delivery({
             <h3 id="caps-h" className="text-lg font-semibold tracking-tight">
               Captions
             </h3>
-            <p className="text-sm text-ink-2">These are the words you confirmed in the Words step, the same in the SRT, the preview and the XML. Only the timing comes from the audio.</p>
+            <p className="text-sm text-ink-2">These are the words you confirmed in the Words step, the same in the preview and the XML. Only the timing comes from the audio.</p>
             <div className="max-h-80 overflow-auto rounded-2xl bg-surface">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-surface-2 text-left text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3 uppercase">
@@ -205,9 +202,6 @@ export function Delivery({
             </h3>
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
               <li>File, Import, and choose the XML. Double-click the new sequence to open it. If the footage comes in offline, or Premiere asks where it is, point it at the originals.</li>
-              <li>Import the SRT too. Double-click it so it opens in the Source monitor.</li>
-              <li>Open the sequence in the Timeline. Drag the picture from the Source monitor onto the timeline, at the very start, above the video tracks. A caption track appears.</li>
-              <li>If you use the SRT captions, hide the V2 caption titles (eye icon) so they don&apos;t show twice.</li>
               <li>Apply your template: caption track style, plate and headline. Shots shown as a whole frame have empty space above and below for the template to fill.</li>
             </ol>
           </section>

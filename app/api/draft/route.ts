@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, streamPiece } from "@/lib/ai";
 import { VISITOR_COOKIE } from "@/lib/hub";
 import { buildPiecePrompt, pieceById } from "@/lib/pieces";
+import { tasteFrom } from "@/lib/station-taste";
 import { PLATFORMS, type ActionError } from "@/lib/types";
 import { takeAiRequest } from "@/lib/usage";
 
@@ -13,10 +14,11 @@ const fail = (error: ActionError, status: number) => Response.json({ error }, { 
 /**
  * Drafts one piece and streams the text as it's written. The prompt is built
  * here from lib/pieces.ts, never taken from the browser, and holds only the
- * pasted text, the platforms and the tone. Nothing is stored.
+ * pasted text, the platforms, the tone and the station's style (checked and
+ * capped by its schema). Nothing is stored.
  */
 export async function POST(request: Request) {
-  let body: { pieceId?: unknown; platforms?: unknown; input?: unknown; tone?: unknown };
+  let body: { pieceId?: unknown; platforms?: unknown; input?: unknown; tone?: unknown; station?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -34,7 +36,7 @@ export async function POST(request: Request) {
   const remaining = takeAiRequest(visitor);
   if (remaining < 0) return fail("rate_limited", 429);
 
-  const chunks = streamPiece(buildPiecePrompt(def, platforms, text, tone));
+  const chunks = streamPiece(buildPiecePrompt(def, platforms, text, tone, tasteFrom(body.station)));
   // Wait for the first words before answering, so a failure is a clean error, not half a draft.
   let first: IteratorResult<string>;
   try {

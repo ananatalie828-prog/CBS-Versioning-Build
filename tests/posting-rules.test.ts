@@ -3,6 +3,7 @@ import { POSTING_RULES, RuleFileSchema, suggestAccounts } from "@/lib/posting-ru
 import { buildPiecePrompt, piecesFor, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
 import { excludedFrameworks, frameworksFor, HOOK_FRAMEWORKS } from "@/lib/hooks";
 import { pieceById, REVIEW_LINE } from "@/lib/pieces";
+import { StationTaste } from "@/lib/station-taste";
 import { newStoryInput, parseStoryInput, planFor, storyPieces, topicsFromSections, type StoryInput } from "@/lib/story-input";
 
 describe("posting rules", () => {
@@ -149,6 +150,22 @@ describe("hooks follow the story's tone (hook-creator + prompt coach)", () => {
     expect(p).toContain("Here is my material:\nThe mayor said yes.");
     expect(p).toContain("Write [CHECK: what's missing]");
     expect(p.trim().endsWith(REVIEW_LINE)).toBe(true);
+  });
+
+  it("writes as the station when it has saved a style, and leaves the placeholders when it hasn't", () => {
+    const def = pieceById("captions")!;
+    const station = StationTaste.parse({ station: "WBZ-TV", market: "Boston", offLimits: "No crime-scene victims.", onBrand: "Neighborly, local first." });
+    const p = buildPiecePrompt(def, ["facebook"], "The mayor said yes.", "light", station);
+    expect(p.startsWith("You are a social media editor for WBZ-TV, a local CBS station.")).toBe(true);
+    expect(p).toContain("My station's style (from its TASTE.md). Follow it for voice and what to leave out; it never adds facts:\n- Station: WBZ-TV, Boston\n- Off-limits: No crime-scene victims.\n- On-brand: Neighborly, local first.");
+    expect(p).toContain('"Full story at [TIME] on WBZ-TV"');
+    expect(p).toContain("on-brand for WBZ-TV.");
+    // Cutting choices are the Editor's, not the Writer's.
+    expect(p).not.toMatch(/Pace|Punctuation/);
+    const none = buildPiecePrompt(def, ["facebook"], "The mayor said yes.", "light", null);
+    expect(none).toBe(buildPiecePrompt(def, ["facebook"], "The mayor said yes.", "light"));
+    expect(none).toContain('"Full story at [TIME] on [STATION]"');
+    expect(none).not.toContain("My station's style");
   });
 
   it("every story gets the 10-option Hook options piece", () => {

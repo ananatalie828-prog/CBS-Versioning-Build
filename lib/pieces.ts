@@ -1,6 +1,7 @@
 import { hookBlock, toneRule } from "./hooks";
 import { PLATFORM_LABEL } from "./messages";
 import { REACH_ORDER } from "./posting-rules";
+import { stationName, writerStyleLines, type StationTaste } from "./station-taste";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
 /**
@@ -263,21 +264,26 @@ export const REVIEW_LINE = "This is a draft. I will review and edit it before an
  * The prompt for a piece, exactly as the hub sends it and as the MSJ can copy it
  * into Claude or Scout. Built in the prompt coach's order: role, context,
  * source, task, best practices, must-keep, fact rule, output, review line.
- * It carries the story's tone and what the MSJ pastes, nothing else from the
- * hub (Chartbeat data can't go to an outside AI, and titles may be unaired).
+ * It carries the story's tone, the station's style from its TASTE.md (its
+ * name, market and guardrails, whatever it filled in) and what the MSJ pastes,
+ * nothing else from the hub (Chartbeat data can't go to an outside AI, and
+ * titles may be unaired).
  */
-export function buildPiecePrompt(def: PieceDef, platforms: Platform[], input: string, tone: Tone | null = null): string {
+export function buildPiecePrompt(def: PieceDef, platforms: Platform[], input: string, tone: Tone | null = null, station: StationTaste | null = null): string {
   const names = platforms.map((p) => PLATFORM_LABEL[p]).join(", ");
+  const name = stationName(station);
+  const style = writerStyleLines(station);
+  const styleBlock = style.length ? `\nMy station's style (from its TASTE.md). Follow it for voice and what to leave out; it never adds facts:\n${style.map((l) => `- ${l}`).join("\n")}\n` : "";
   const practices = [
     ...practicesFor(def, platforms),
     ...(def.id === "captions" ? platforms.map((p) => PLATFORM_CAPTION_RULES[p]).filter((r): r is string => Boolean(r)) : []),
     ...(VERTICAL_PIECES.has(def.id) ? VERTICAL_RULES : []),
   ];
   const toneWord = tone === "light" ? "a light story" : tone === "serious" ? "a serious story" : "a story (tone not given)";
-  return `You are ${def.role} for a local CBS station.
+  return `You are ${def.role} for ${name ? `${name}, a local CBS station` : "a local CBS station"}.
 
 Context: ${toneWord}, versioned for ${names}. ${toneRule(tone)}
-
+${styleBlock}
 Here is my material:
 ${input.trim() || SCRIPT_PLACEHOLDER}
 
@@ -286,9 +292,9 @@ Task: write ${def.ask}.
 Best practices:
 ${practices.map((b) => `- ${b}`).join("\n")}
 ${def.hookCount > 0 ? `\n${hookBlock(tone, def.hookCount)}\n` : ""}
-Must keep: the strongest soundbite word for word and attributed, names and titles as written, and a push to the newscast written as "Full story at [TIME] on [STATION]".
+Must keep: the strongest soundbite word for word and attributed, names and titles as written, and a push to the newscast written as "Full story at [TIME] on ${name || "[STATION]"}".
 
-Use only facts, names, numbers and quotes from my material. Do not add or guess anything. Write [CHECK: what's missing] where information is missing. Plain, conversational, on-brand for a local CBS station.
+Use only facts, names, numbers and quotes from my material. Do not add or guess anything. Write [CHECK: what's missing] where information is missing. Plain, conversational, on-brand for ${name || "a local CBS station"}.
 
 Output: ${def.output}
 

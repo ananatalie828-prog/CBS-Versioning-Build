@@ -36,8 +36,6 @@ const isActive = (pathname: string, href: string) =>
 
 export function AppNav() {
   const pathname = usePathname();
-  // Station setup is a step of its own, with no nav.
-  if (pathname === "/login") return null;
   return <Sidebar pathname={pathname} />;
 }
 

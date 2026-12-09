@@ -1,6 +1,7 @@
 "use server";
 import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, versionScript } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
+import { tasteFrom } from "@/lib/station-taste";
 import { MAX_DIRECTIONS, MAX_IDEA_LINE, MAX_MUST } from "@/lib/story-input";
 import { takeAiRequest } from "@/lib/usage";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
@@ -12,7 +13,8 @@ const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim(
 
 /**
  * Drafts per-platform versions of an approved script, following the
- * journalist's optional editorial directions. Shares the daily AI limit with
+ * journalist's optional editorial directions and the station's style from its
+ * TASTE.md (checked and capped by its schema). Shares the daily AI limit with
  * Ask and piece drafts. Nothing is stored: not the script, not the drafts.
  */
 export async function versionAction(
@@ -20,6 +22,7 @@ export async function versionAction(
   platforms: Platform[],
   tone: Tone | null,
   directions?: string,
+  station?: unknown,
 ): Promise<ActionResult<{ drafts: PlatformDraftVM[]; remaining: number }>> {
   const text = typeof script === "string" ? script.trim() : "";
   const wanted = cleanPlatforms(platforms);
@@ -28,7 +31,7 @@ export async function versionAction(
   const remaining = takeAiRequest(await visitorId());
   if (remaining < 0) return { ok: false, error: "rate_limited" };
   try {
-    return { ok: true, data: { drafts: await versionScript(text, wanted, cleanTone(tone), cleanDirections(directions)), remaining } };
+    return { ok: true, data: { drafts: await versionScript(text, wanted, cleanTone(tone), cleanDirections(directions), tasteFrom(station)), remaining } };
   } catch (err) {
     console.error("versioning failed", err);
     return { ok: false, error: err instanceof LlmTooLongError ? "too_long" : "server_error" };

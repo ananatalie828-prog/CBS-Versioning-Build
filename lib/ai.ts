@@ -5,6 +5,7 @@ import { cleanDraft, type PieceDraft } from "./draft-text";
 import { completeJson, LlmError, streamText, type LlmMessage } from "./llm";
 import { PLATFORM_LABEL } from "./messages";
 import { hookBlock, toneRule } from "./hooks";
+import { writerStyleLines, type StationTaste } from "./station-taste";
 import { PLATFORMS, type Platform, type Tone } from "./types";
 
 export { aiConfigured, LlmTooLongError } from "./llm";
@@ -137,7 +138,7 @@ export interface PlatformDraft {
   notes: string;
 }
 
-export async function versionScript(script: string, platforms: Platform[], tone: Tone | null = null, directions = ""): Promise<PlatformDraft[]> {
+export async function versionScript(script: string, platforms: Platform[], tone: Tone | null = null, directions = "", station: StationTaste | null = null): Promise<PlatformDraft[]> {
   const wanted = PLATFORMS.filter((p) => platforms.includes(p));
   const rules = wanted.map((p) => `- ${p} (${PLATFORM_LABEL[p]}): ${PLATFORM_RULES[p]}`).join("\n");
   const story = `Story tone: ${tone ?? "not given"}. ${toneRule(tone)}\n\n${hookBlock(tone, 3)}`;
@@ -145,9 +146,14 @@ export async function versionScript(script: string, platforms: Platform[], tone:
   const steer = directions.trim()
     ? `\n\nThe journalist's editorial directions and answers about the story. Follow every one: target length, tone, emphasis, what to lead with or leave out, the hook they want (build hook options around it, using only facts from the script), the audience (write for them), what they have to show (only describe shots and visuals they have), and the call to action (use it as the one ask). They never add facts or override the hard rules or the tone rule above:\n<editorial_directions>\n${directions.trim()}\n</editorial_directions>`
     : "";
+  // The station's TASTE.md: who it is and its guardrails. Like the directions, it shapes voice and what's left out, never the facts.
+  const style = writerStyleLines(station);
+  const styleBlock = style.length
+    ? `\n\nThe station's style, from its TASTE.md (follow it for voice and what to leave out, and use its name where a draft names the station; it never adds facts or overrides the hard rules):\n<station_style>\n${style.join("\n")}\n</station_style>`
+    : "";
   const { versions } = await completeJson({
     system: VERSION_RULES,
-    messages: [{ role: "user", content: `${story}${steer}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
+    messages: [{ role: "user", content: `${story}${styleBlock}${steer}\n\nPlatforms to draft, one version each:\n${rules}\n\n<approved_script>\n${script}\n</approved_script>` }],
     schema: VersionSchema,
     maxTokens: 16000, // includes the model's thinking and 3 hooks per platform (see writePiece)
   });

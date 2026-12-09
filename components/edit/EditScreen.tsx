@@ -1,7 +1,6 @@
 "use client";
 import { Check, LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toSrt } from "@/lib/edit/captions";
 import { buildCut } from "@/lib/edit/cut";
 import { checkFileSize, decodeAudio, detectFps, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
 import { recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
@@ -16,7 +15,7 @@ import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
-import { captionBold, captionFontOf, captionPunctuationOf, isConfirmed, loadTaste, paceOf } from "@/lib/station-taste";
+import { captionBold, captionFontOf, captionPunctuationOf, loadTaste, paceOf } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
 import { btn, EmptyState, Notice, PageHeader } from "../ui";
 import { BriefForm, newRow, type BriefState } from "./BriefForm";
@@ -328,7 +327,7 @@ export function EditScreen({
 
       // The station's confirmed style profile (set on /login) sets the pace; the brief sets this reel's cut timing and gaps.
       const taste = loadTaste();
-      const input: PlanInput = { brief: s.brief, ...(isConfirmed(taste) ? { station: taste } : {}), sources, words, shots };
+      const input: PlanInput = { brief: s.brief, ...(taste ? { station: taste } : {}), sources, words, shots };
       const next: Job = { input, analyses, sources: new Map(sources.map((x) => [x.id, x])), files: new Map(entries.map((e) => [e.id, e.file])), thumbs };
       setWork({ step: "plan", detail: "Claude thinks it through first, then writes the beats. Usually 1 to 3 minutes.", pct: null });
       const r = await onPlan(input, (n) => setWork({ step: "plan", detail: `Writing the plan: ${n} beat${n === 1 ? "" : "s"} so far`, pct: null }));
@@ -425,12 +424,12 @@ export function EditScreen({
     const cut = cutOf(plan, c);
     const sources = sourcesIn(c, briefState.originalFolder);
     const { fps } = sequenceRate(sources);
-    // One set of captions, made once, for the SRT, the XML's titles and the preview alike.
+    // One set of captions, made once, for the XML's titles and the preview alike.
     const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
     // The font goes into the XML's titles and the preview alike, so the preview shows what Premiere will draw.
     const font = captionFontOf(briefState.brief.style);
     const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) } });
-    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, srt: toSrt(captions), font };
+    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, font };
     setDelivery(d);
     setStage("delivery");
     persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d, edits });
@@ -609,7 +608,6 @@ export function EditScreen({
           captions={delivery.captions}
           warnings={delivery.warnings}
           xml={delivery.xml}
-          srt={delivery.srt}
           sources={sourceList}
           files={job.files}
           folder={briefState.originalFolder}

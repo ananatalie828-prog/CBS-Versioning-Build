@@ -1,25 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { captionPunctuationOf, DEFAULT_TASTE, isConfirmed, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, tasteMarkdown, tastePromptBlock } from "@/lib/station-taste";
+import { captionPunctuationOf, DEFAULT_TASTE, MIN_SHOT, paceOf, parseTaste, reelStyleLines, StationTaste, stationName, tasteFrom, tasteMarkdown, tastePromptBlock, writerStyleLines } from "@/lib/station-taste";
 
 const wbz = StationTaste.parse({ station: "WBZ-TV", market: "Boston", confirmedBy: "Sam Lee", role: "Social lead", confirmedAt: "2026-11-27", pace: "quick", offLimits: "No minors' faces." });
 
 describe("station taste", () => {
-  it("defaults to b-roll-finder's general rules and isn't confirmed", () => {
+  it("defaults to b-roll-finder's general rules before anything is saved", () => {
     expect(DEFAULT_TASTE.pace).toBe("standard");
-    expect(paceOf(null)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2, montage: true });
-    expect(isConfirmed(DEFAULT_TASTE)).toBe(false);
-    expect(tasteMarkdown(DEFAULT_TASTE)).toContain("not confirmed yet");
+    expect(paceOf(null)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2 });
+    expect(tasteMarkdown(DEFAULT_TASTE)).toContain("Not saved yet: the defaults below apply");
   });
 
-  it("counts as the station's only once a person confirms it", () => {
-    expect(isConfirmed(wbz)).toBe(true);
-    expect(isConfirmed({ ...wbz, confirmedBy: " " })).toBe(false);
-    expect(isConfirmed({ ...wbz, confirmedAt: "" })).toBe(false);
+  it("asks for nothing: a profile saved with every question left alone still counts, and says only what was given", () => {
+    const blank = { ...DEFAULT_TASTE, confirmedAt: "2026-12-08", captionPunctuation: "strip" as const };
+    expect(captionPunctuationOf(blank)).toBe("strip");
+    expect(tasteMarkdown(blank)).toContain("Saved: (2026-12-08)");
+    expect(tasteMarkdown(blank)).toContain("**Off-limits:** _(none given)_");
+    expect(tastePromptBlock(blank)).not.toContain("Station:");
+    expect(writerStyleLines(blank)).toEqual([]);
+    expect(stationName(blank)).toBe("");
   });
 
-  it("writes a TASTE.md with the confirmation line, pace and the fixed CBS rules, and no per-reel choices", () => {
+  it("writes a TASTE.md with who saved it, pace, the Editor's captions and the fixed CBS rules, and no per-reel choices", () => {
     const md = tasteMarkdown(wbz);
-    expect(md).toContain("Confirmed-by: Sam Lee, Social lead (2026-11-27)");
+    expect(md).toContain("Saved: Sam Lee, Social lead (2026-11-27)");
+    expect(md).toContain("## Editor\n\n### Captions\n");
+    expect(md).toContain("the Writer follows the station and its guardrails, and the Editor follows all of it");
+    expect(md).not.toMatch(/montage.*per reel|Long holds/i);
     expect(md).toContain("Quick, 1.5 to 2.5 seconds");
     expect(md).toContain("chosen per reel in the Editor");
     expect(md).not.toMatch(/B-roll we use|Natural sound|unaired/);
@@ -31,12 +37,27 @@ describe("station taste", () => {
     const block = tastePromptBlock(wbz);
     expect(block).toContain("b-roll shots about 1.5 to 2.5 seconds");
     expect(block).toContain("Off-limits: No minors' faces.");
-    expect(paceOf(wbz)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2, montage: true });
-    expect(paceOf({ ...wbz, montage: "never" }).montage).toBe(false);
+    // No limit on quick montages or long holds: the station isn't asked, and the planner isn't told one.
+    expect(block).not.toMatch(/montage|long hold/i);
+    expect(paceOf(wbz)).toEqual({ minShot: MIN_SHOT, cueLead: 0.2, bridgeGap: 2 });
+  });
+
+  it("gives the Writer the station's name, market and guardrails, and nothing about cutting", () => {
+    expect(writerStyleLines(wbz)).toEqual(["Station: WBZ-TV, Boston", "Off-limits: No minors' faces."]);
+    expect(writerStyleLines({ ...wbz, station: "", onBrand: "Neighborly." })).toEqual(["Market: Boston", "Off-limits: No minors' faces.", "On-brand: Neighborly."]);
+    expect(writerStyleLines(null)).toEqual([]);
+    expect(stationName(wbz)).toBe("WBZ-TV");
+  });
+
+  it("checks the profile a request brings from the browser", () => {
+    expect(tasteFrom(null)).toBeNull();
+    expect(tasteFrom("WBZ-TV")).toBeNull();
+    expect(tasteFrom({ station: "WBZ-TV", offLimits: "x".repeat(5000) })).toMatchObject({ station: "WBZ-TV", offLimits: "" });
+    expect(tasteFrom(wbz)).toEqual(wbz);
   });
 
   it("takes cut timing and gaps from the reel, defaults for anything unset", () => {
-    expect(paceOf(wbz, { cueLead: 0.5, bridgeGap: 3 })).toEqual({ minShot: MIN_SHOT, cueLead: 0.5, bridgeGap: 3, montage: true });
+    expect(paceOf(wbz, { cueLead: 0.5, bridgeGap: 3 })).toEqual({ minShot: MIN_SHOT, cueLead: 0.5, bridgeGap: 3 });
     expect(paceOf(wbz, { bridgeGap: 0 })).toMatchObject({ cueLead: 0.2, bridgeGap: 0 });
     expect(reelStyleLines({})).toEqual([]);
     expect(reelStyleLines({ cueLead: 0.5 })).toEqual(["Cut timing for this reel: after the phrase (0.5 s after the cue word starts)"]);
@@ -47,8 +68,8 @@ describe("station taste", () => {
     expect(captionPunctuationOf(null)).toBe("keep");
     expect(captionPunctuationOf(wbz)).toBe("keep");
     expect(captionPunctuationOf({ ...wbz, captionPunctuation: "strip" })).toBe("strip");
-    // Not the station's choice until someone has confirmed the profile.
-    expect(captionPunctuationOf({ ...wbz, captionPunctuation: "strip", confirmedAt: "" })).toBe("keep");
+    // Saved without a name or station, it still counts.
+    expect(captionPunctuationOf({ ...wbz, captionPunctuation: "strip", station: "", confirmedBy: "" })).toBe("strip");
     // A profile saved before this setting existed keeps punctuation, and junk falls back to it.
     expect(parseTaste(JSON.stringify({ station: "KPIX", pace: "quick" }))).toMatchObject({ captionPunctuation: "keep" });
     expect(parseTaste(JSON.stringify({ station: "KPIX", captionPunctuation: "sometimes" }))).toMatchObject({ captionPunctuation: "keep" });
@@ -62,5 +83,10 @@ describe("station taste", () => {
     expect(parseTaste(JSON.stringify({ pace: "warp", station: "KPIX" }))).toMatchObject({ pace: "standard", station: "KPIX" });
     // A profile saved before cut timing moved to the Editor still loads; the old fields are dropped.
     expect(parseTaste(JSON.stringify({ station: "KPIX", cueLead: 0.5, brollTypes: ["nat"] }))).not.toHaveProperty("cueLead");
+    // So does one saved when the page asked for a montage and long-hold limit.
+    const old = parseTaste(JSON.stringify({ station: "KPIX", montage: "never", longHold: "once" }));
+    expect(old).toMatchObject({ station: "KPIX" });
+    expect(old).not.toHaveProperty("montage");
+    expect(old).not.toHaveProperty("longHold");
   });
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { errorMessage, PLATFORM_LABEL } from "@/lib/messages";
 import { EDIT_PIECES, SCRIPT_PLACEHOLDER } from "@/lib/pieces";
+import { loadTaste } from "@/lib/station-taste";
 import type { ActionError } from "@/lib/types";
 import { cleanDraft } from "@/lib/draft-text";
 import type { PieceView } from "@/lib/view-models";
@@ -179,7 +180,7 @@ export function PieceScreen({
                   const res = await fetch(draftUrl, {
                     method: "POST",
                     headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ pieceId: piece.id, platforms: piece.platforms, input, tone: view.tone }),
+                    body: JSON.stringify({ pieceId: piece.id, platforms: piece.platforms, input, tone: view.tone, station: loadTaste() }),
                   });
                   if (!res.ok || !res.body) {
                     const body = (await res.json().catch(() => ({}))) as { error?: ActionError };
