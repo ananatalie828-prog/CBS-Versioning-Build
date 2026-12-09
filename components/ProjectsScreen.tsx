@@ -2,7 +2,7 @@
 import { ChevronRight, FolderOpen, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
-import { progressLine, projectProgress, type Project, type ProjectProgress } from "@/lib/projects";
+import { progressLine, projectHome, projectProgress, type Project, type ProjectProgress } from "@/lib/projects";
 import { Loading } from "./Loading";
 import { useProjects } from "./ProjectProvider";
 import { btn, EmptyState, PageHeader } from "./ui";
@@ -23,7 +23,7 @@ export function ProjectsScreen() {
       rows={rows}
       onOpen={(id) => {
         open(id);
-        router.push("/start");
+        router.push(projectHome(projectProgress(id)));
       }}
       onCreate={() => {
         create();
@@ -94,7 +94,7 @@ export function ProjectList({
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate font-semibold">{p.name}</span>
-                      <span className="truncate text-sm text-ink-2">{headline && headline !== p.name ? headline : progress.started ? "Story started" : "No story yet"}</span>
+                      <span className="truncate text-sm text-ink-2">{headline && headline !== p.name ? headline : progress.started ? "Story started" : progress.edit ? "Started in the Editor" : progress.writeStarted ? "Started in Write" : "No story yet"}</span>
                       <span className="text-xs text-ink-3">
                         {line ? `${line} · ` : ""}Edited {ago(p.updatedAt)}
                       </span>

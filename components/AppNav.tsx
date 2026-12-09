@@ -16,8 +16,8 @@ interface NavItem {
 const HUB: NavItem[] = [
   { href: "/", label: "Home", icon: House, hint: "What the Hub is and how to work with it" },
   { href: "/projects", label: "Projects", icon: FolderOpen, hint: "All your projects, or start a new one" },
-  { href: "/write", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
-  { href: "/edit", label: "Editor", icon: Clapperboard, hint: "Cut the aired package into a vertical video" },
+  { href: "/write?new=1", label: "Write", icon: PenLine, hint: "Hooks, scripts and captions per platform" },
+  { href: "/edit?new=1", label: "Editor", icon: Clapperboard, hint: "Cut the aired package into a vertical video" },
   { href: "/guide", label: "Guides", icon: BookOpen, hint: "Platform best practices and the field card" },
   { href: "/learn", label: "Learn", icon: GraduationCap, hint: "Prompting lessons" },
   { href: "/ask", label: "Ask", icon: MessageCircleQuestion, hint: "\"How do I…\" assistant" },
@@ -32,7 +32,7 @@ const isActive = (pathname: string, href: string) =>
     ? pathname === "/"
     : href === "/projects"
       ? pathname === "/projects" || pathname === "/start" || pathname.startsWith("/version")
-      : pathname === href || pathname.startsWith(`${href}/`);
+      : pathname === href.split("?")[0] || pathname.startsWith(`${href.split("?")[0]}/`);
 
 export function AppNav() {
   const pathname = usePathname();
@@ -91,4 +91,4 @@ function Sidebar({ pathname }: { pathname: string }) {
   );
 }
 
-export const MORE_ITEMS = { hub: [hub("/edit"), hub("/learn"), STATION], linked: LINKED };
+export const MORE_ITEMS = { hub: [hub("/edit?new=1"), hub("/learn"), STATION], linked: LINKED };

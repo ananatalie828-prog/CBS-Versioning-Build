@@ -6,6 +6,7 @@ import {
   DEFAULT_PROJECT_NAME,
   listProjects,
   progressLine,
+  projectHome,
   projectProgress,
   readSlot,
   readStory,
@@ -101,5 +102,23 @@ describe("projects on this device", () => {
     expect(listProjects(s)).toEqual([]);
     expect(readStory("x", s).id).toBe("x");
     expect(listProjects(null)).toEqual([]);
+  });
+});
+
+describe("a project begun from the Write or Editor menu", () => {
+  it("opens back where it was begun, and says so in the list", () => {
+    const s = memory();
+    const w = createProject("Snow parking", s);
+    writeSlot(w.id, "write", { script: "Boston city councilors voted", drafts: [] }, s);
+    expect(projectHome(projectProgress(w.id, s))).toBe("/write");
+    expect(progressLine(projectProgress(w.id, s))).toBe("Script in Write");
+    const e = createProject("Ferry", s);
+    writeSlot(e.id, "edit-meta", { stage: "brief", version: 0 }, s);
+    expect(projectHome(projectProgress(e.id, s))).toBe("/edit");
+    expect(progressLine(projectProgress(e.id, s))).toBe("Editor: brief started");
+    // One begun with the story questions goes back to them, whatever else it holds.
+    writeStory(w.id, newStoryInput({ title: "Snow parking", script: "x" }), s);
+    expect(projectHome(projectProgress(w.id, s))).toBe("/start");
+    expect(projectHome(projectProgress(createProject("Empty", s).id, s))).toBe("/start");
   });
 });

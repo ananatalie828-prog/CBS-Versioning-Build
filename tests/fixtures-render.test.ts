@@ -28,7 +28,7 @@ const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
 
 describe("fixture states render", () => {
   const project = { id: "p1", name: "News article 5", createdAt: 0, updatedAt: Date.now() };
-  const progress = (patch: Partial<ProjectProgress> = {}): ProjectProgress => ({ story: newStoryInput({ id: "p1" }), started: false, piecesDrafted: 0, writeDrafts: 0, questions: 0, edit: null, ...patch });
+  const progress = (patch: Partial<ProjectProgress> = {}): ProjectProgress => ({ story: newStoryInput({ id: "p1" }), started: false, piecesDrafted: 0, writeDrafts: 0, writeStarted: false, questions: 0, edit: null, ...patch });
 
   it("Home only explains the Hub; the projects are on their own page", () => {
     const html = render(createElement(HomeScreen));

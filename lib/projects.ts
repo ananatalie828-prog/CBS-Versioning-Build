@@ -229,6 +229,8 @@ export interface ProjectProgress {
   started: boolean;
   piecesDrafted: number;
   writeDrafts: number;
+  /** A script typed in Write, drafted or not. */
+  writeStarted: boolean;
   questions: number;
   edit: EditMeta | null;
 }
@@ -246,23 +248,33 @@ export function projectProgress(id: string, s: Store | null = local()): ProjectP
       /* ignore */
     }
   }
-  const write = get(s, slotKey(id, "write")) as { drafts?: unknown } | null;
+  const write = get(s, slotKey(id, "write")) as { drafts?: unknown; script?: unknown } | null;
   const ask = get(s, slotKey(id, "ask"));
   return {
     story,
     started: storyStarted(story),
     piecesDrafted,
     writeDrafts: Array.isArray(write?.drafts) ? write.drafts.length : 0,
+    writeStarted: typeof write?.script === "string" && write.script.trim() !== "",
     questions: Array.isArray(ask) ? ask.filter((m) => (m as { role?: string })?.role === "user").length : 0,
     edit: readSlot(id, "edit-meta", parseEditMeta, s),
   };
 }
 
 /** "3 piece drafts · Edit: plan v2", or "" if nothing has been made yet. */
+/** Where opening a project goes: a project begun in Write or the Editor, with no story yet, goes back there. */
+export function projectHome(p: ProjectProgress): "/start" | "/write" | "/edit" {
+  if (p.started) return "/start";
+  if (p.edit) return "/edit";
+  if (p.writeStarted) return "/write";
+  return "/start";
+}
 export function progressLine(p: ProjectProgress): string {
   const parts: string[] = [];
   if (p.piecesDrafted) parts.push(`${p.piecesDrafted} piece draft${p.piecesDrafted === 1 ? "" : "s"}`);
   if (p.writeDrafts) parts.push(`${p.writeDrafts} Write draft${p.writeDrafts === 1 ? "" : "s"}`);
+  else if (p.writeStarted) parts.push("Script in Write");
+  if (p.edit?.stage === "brief") parts.push("Editor: brief started");
   if (p.edit?.stage === "review") parts.push(`Edit: plan v${p.edit.version}`);
   if (p.edit?.stage === "words") parts.push(`Edit: checking the words (v${p.edit.version})`);
   if (p.edit?.stage === "delivery") parts.push(`Edit: files ready (v${p.edit.version})`);

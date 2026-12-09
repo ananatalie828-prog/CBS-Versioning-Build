@@ -1,6 +1,7 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import type { ComponentProps } from "react";
 import { useMemo } from "react";
 import { readSlot, readStory, writeSlot, writeStory } from "@/lib/projects";
@@ -8,6 +9,7 @@ import { draftingNotes, isTargetLength, materialsText, MAX_DIRECTIONS, MAX_WRITE
 import { PLATFORMS, type Platform } from "@/lib/types";
 import type { PlatformDraftVM } from "@/lib/view-models";
 import { Loading } from "./Loading";
+import { NewProjectNote, nameFrom, useNewProject } from "./NewProject";
 import { NoProject, useOpenProject } from "./ProjectProvider";
 import { WriteScreen, type WriteState } from "./WriteScreen";
 
@@ -42,7 +44,9 @@ function parseWrite(raw: unknown): Partial<WriteState> | null {
  */
 export function WriteRoute(props: Omit<ComponentProps<typeof WriteScreen>, "initial" | "onSave">) {
   const { project, missing } = useOpenProject();
-  const id = project?.id ?? null;
+  // From the menu (?new=1) Write starts blank, and the first typing makes a new project. With no project open, it goes there too.
+  const fresh = useSearchParams().get("new") === "1";
+  const id = fresh ? null : (project?.id ?? null);
   const loaded = useMemo(() => {
     if (!id) return null;
     const saved = readSlot(id, "write", parseWrite);
@@ -84,9 +88,25 @@ export function WriteRoute(props: Omit<ComponentProps<typeof WriteScreen>, "init
     }
     return { guided, story: null, notes: "", initial: saved ?? { script: story.script, tone: story.tone, directions: story.directions, lengthS: story.lengthS ?? undefined } };
   }, [id]);
-  if (missing) return <NoProject />;
+  if (fresh) return <NewWrite {...props} />;
+  if (missing) return <NoProject to="/write?new=1" />;
   if (!id || !loaded) return <Loading />;
   return <ProjectWrite key={id} id={id} loaded={loaded} {...props} />;
+}
+
+function NewWrite(props: Omit<ComponentProps<typeof WriteScreen>, "initial" | "onSave">) {
+  const { project, ensure } = useNewProject();
+  const onSave = (s: WriteState) => {
+    // Picking platforms or a length alone doesn't make a project; typing does.
+    if (!project && !s.script.trim() && !s.directions.trim()) return;
+    writeSlot(ensure(nameFrom(s.script)), "write", s);
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <NewProjectNote project={project} what="Start typing your script" />
+      <WriteScreen {...props} onSave={onSave} />
+    </div>
+  );
 }
 
 type Loaded = { guided: boolean; story: StoryInput | null; notes: string; built?: MaterialsBoxes; initial: Partial<WriteState> };

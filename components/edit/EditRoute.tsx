@@ -1,12 +1,14 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ComponentProps } from "react";
 import { heldPackage } from "@/lib/edit/browser/handoff";
 import { loadEditSession, saveEditSession, type EditSession } from "@/lib/edit/browser/session-store";
 import { storyStarted, writeSlot } from "@/lib/projects";
 import { LENGTH_OPTIONS } from "@/lib/story-input";
 import { Loading } from "../Loading";
+import { NewProjectNote, nameFrom, useNewProject } from "../NewProject";
 import { NoProject } from "../ProjectProvider";
 import { Kicker, Notice } from "../ui";
 import { useCurrentStory } from "../useCurrentStory";
@@ -22,6 +24,31 @@ import { EditScreen } from "./EditScreen";
  * story page comes in as the package.
  */
 export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initialBrief" | "initialFiles" | "initialSession" | "onSession">) {
+  // From the menu (?new=1) the Editor starts blank, and the first thing filled in makes a new project.
+  const fresh = useSearchParams().get("new") === "1";
+  if (fresh) return <NewEdit {...props} />;
+  return <ProjectEdit {...props} />;
+}
+
+function NewEdit(props: Omit<ComponentProps<typeof EditScreen>, "initialBrief" | "initialFiles" | "initialSession" | "onSession">) {
+  const { project, ensure } = useNewProject();
+  const onSession = (s: EditSession) => {
+    const b = s.brief;
+    // Opening the page isn't enough: a title, a direction or a file is.
+    if (!project && !b.brief.slug.trim() && !b.brief.direction?.trim() && b.rows.length === 0) return;
+    const id = ensure(nameFrom(b.brief.slug || b.rows[0]?.file?.name?.replace(/\.[^.]+$/, "") || ""));
+    void saveEditSession(id, s);
+    writeSlot(id, "edit-meta", { stage: s.stage, version: s.plans.at(-1)?.version ?? 0 });
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <NewProjectNote project={project} what="Add your footage or start typing" />
+      <EditScreen {...props} onSession={onSession} />
+    </div>
+  );
+}
+
+function ProjectEdit(props: Omit<ComponentProps<typeof EditScreen>, "initialBrief" | "initialFiles" | "initialSession" | "onSession">) {
   const { story, ready, missing, update } = useCurrentStory();
   const id = story?.id ?? null;
   const [loaded, setLoaded] = useState<{ id: string; session: EditSession | null } | null>(null);
@@ -37,7 +64,7 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
     };
   }, [id]);
 
-  if (missing) return <NoProject />;
+  if (missing) return <NoProject to="/edit?new=1" />;
   if (!ready || !story || loaded?.id !== story.id) return <Loading />;
   const title = story.title.trim();
   const pkg = heldPackage(story.id);
