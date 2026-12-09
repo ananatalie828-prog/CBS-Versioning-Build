@@ -1,6 +1,6 @@
 /**
- * The hub's mark: the CBS eye in black, as in the WBZ News and CBS News Boston
- * logos. `Logo` adds the "MSJ Hub / CBS News Boston" lockup.
+ * The hub's mark: the CBS eye in black, as in the WBZ News and CBS News
+ * logos. `Logo` adds the "MSJ Hub / CBS News" lockup.
  */
 export function LogoMark({ size = 36, className = "" }: { size?: number; className?: string }) {
   return (
@@ -18,7 +18,7 @@ export function Logo({ project }: { project?: string | null }) {
       <LogoMark size={34} />
       <span className="flex min-w-0 flex-col leading-none">
         <span className="font-display text-[1.375rem] font-bold tracking-tight">MSJ Hub</span>
-        <span className="mt-1 text-[0.625rem] font-bold tracking-[0.12em] text-ink-2 uppercase">CBS News Boston</span>
+        <span className="mt-1 text-[0.625rem] font-bold tracking-[0.12em] text-ink-2 uppercase">CBS News</span>
         {project && <span className="mt-1.5 truncate text-xs font-medium text-ink-2">{project}</span>}
       </span>
     </span>

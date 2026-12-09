@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { createElement } from "react";
 import * as F from "@/lib/fixtures/views";
-import { HomeScreen, ProjectHome } from "@/components/HomeScreen";
+import { HomeScreen } from "@/components/HomeScreen";
 import { ProjectList } from "@/components/ProjectsScreen";
-import { newStoryInput } from "@/lib/story-input";
+import { draftingNotes, newStoryInput, parseStoryInput, storyFacts } from "@/lib/story-input";
 import type { ProjectProgress } from "@/lib/projects";
 import { Flow, StartFlow } from "@/components/StartFlow";
 import { ChatScreen } from "@/components/ChatScreen";
@@ -29,15 +29,26 @@ const render = (el: Parameters<typeof renderToString>[0]) => renderToString(el);
 describe("fixture states render", () => {
   const project = { id: "p1", name: "News article 5", createdAt: 0, updatedAt: Date.now() };
   const progress = (patch: Partial<ProjectProgress> = {}): ProjectProgress => ({ story: newStoryInput({ id: "p1" }), started: false, piecesDrafted: 0, writeDrafts: 0, questions: 0, edit: null, ...patch });
-  const home = (view: typeof F.homeOk, p = progress(), fresh = false) => render(createElement(ProjectHome, { view, project, progress: p, fresh, onRename: () => {} }));
 
-  it("opens on the project list: pick a project or start a new one, no sign-in", () => {
+  it("Home only explains the Hub; the projects are on their own page", () => {
+    const html = render(createElement(HomeScreen));
+    expect(html).toContain("MSJ Hub");
+    expect(html).toContain("CBS News");
+    expect(html).not.toContain("Boston");
+    expect(html).toContain("What the Hub is");
+    expect(html).toContain("How to work with it");
+    expect(html).toContain("The Hub will guide you through the rest.");
+    expect(html).toContain('href="/projects"');
+    expect(html).not.toContain('data-testid="new-project"');
+    expect(html).not.toMatch(/sign in|log in/i);
+  });
+
+  it("Projects lists every project with New project, and no Hub explanation", () => {
     const empty = render(createElement(ProjectList, { rows: [], onOpen: () => {}, onCreate: () => {}, onRemove: () => {} }));
-    expect(empty).toContain("MSJ Hub");
-    expect(empty).not.toContain("Which project do you want to open?");
+    expect(empty).toContain("Projects");
     expect(empty).toContain('data-testid="new-project"');
     expect(empty).toContain("No projects yet");
-    expect(empty).not.toMatch(/sign in|log in/i);
+    expect(empty).not.toContain("What the Hub is");
     const story = newStoryInput({ id: "p1", title: "Neighbors push back on a cell tower", tone: "serious" });
     const listed = render(createElement(ProjectList, { rows: [{ project, progress: progress({ story, started: true, piecesDrafted: 2, edit: { stage: "review", version: 2 } }) }], onOpen: () => {}, onCreate: () => {}, onRemove: () => {} }));
     expect(listed).toContain("News article 5");
@@ -45,82 +56,117 @@ describe("fixture states render", () => {
     expect(listed).toContain("2 piece drafts · Edit: plan v2");
   });
 
-  it("a project's home asks 'What story are you versioning?' with Chartbeat's top stories below until the story starts", () => {
-    const html = home(F.homeOk);
-    expect(html).toContain("News article 5");
-    expect(html).toContain("What story are you versioning?");
-    expect(html).toContain('href="/start"');
-    expect(html).toContain(`href="/start?from=${F.homeOk.chartbeat[0].id}"`);
-    expect(html.match(/data-testid="chartbeat-story"/g)).toHaveLength(F.homeOk.chartbeat.length);
-    expect(home(F.homeStale)).toContain("more than 30 minutes old");
-    expect(home(F.homeNoData)).toContain("No Chartbeat data yet");
-    // Once started, it's the story to continue and the rest of the project's work.
-    const started = home(F.homeOk, progress({ story: newStoryInput({ id: "p1", title: "Pumpkin regatta" }), started: true, writeDrafts: 3 }));
-    expect(started).toContain("Continue the story");
-    expect(started).toContain("3 drafts saved");
-    expect(started).not.toContain('data-testid="chartbeat-story"');
-    // A new project starts by asking for its name.
-    expect(home(F.homeOk, progress(), true)).toContain("Name this project");
-    // Without a project open (or before the browser is read), it waits.
-    expect(render(createElement(HomeScreen, { view: F.homeOk }))).toContain('data-testid="loading"');
-  });
-
   it("the story page waits for this device's saved answers before drawing (no flash of an empty form)", () => {
-    expect(render(createElement(StartFlow, { seed: F.storyChartbeat }))).toContain('data-testid="loading"');
+    expect(render(createElement(StartFlow, { seed: F.storyChartbeat, chartbeat: F.homeOk }))).toContain('data-testid="loading"');
   });
 
-  it("the guided flow asks one question at a time and only offers Edit video for a full package", () => {
-    const flow = (patch: Parameters<typeof newStoryInput>[0], initialStep?: "story" | "have" | "platform" | "material" | "next") =>
-      render(createElement(Flow, { story: newStoryInput({ id: "p1", ...patch }), projectName: "News article 5", onChange: () => {}, initialStep }));
-    // A new story opens on its first question, with the project as step 1 and Next waiting for an answer.
-    const first = flow({});
+  it("the guided flow: story, what you have, platform, materials, then Edit for a package or Write for ideas", () => {
+    const flow = (patch: Parameters<typeof newStoryInput>[0], initialStep?: "story" | "have" | "platform" | "material", chartbeat: typeof F.homeOk | null = null) =>
+      render(createElement(Flow, { story: newStoryInput({ id: "p1", ...patch }), onChange: () => {}, chartbeat, initialStep }));
+    // A new story opens on its name, which is the project's name: asked once, with Chartbeat's picks below.
+    const first = flow({}, undefined, F.homeOk);
     expect(first).toContain('data-step="story"');
-    expect(first).toContain("Step 2 of 6");
-    expect(first).toContain("Project: News article 5");
+    expect(first).toContain("Step 1 of 5");
+    expect(first).not.toContain("Project:");
     expect(first).toMatch(/<button[^>]*disabled=""[^>]*data-testid="flow-next"/);
-    // It picks up at the first open question: platform comes right after the story.
-    expect(flow({ title: "Cell tower" })).toContain('data-step="platform"');
-    expect(flow({ title: "Cell tower", platforms: ["tiktok"] })).toContain('data-step="have"');
-    const have = flow({ title: "Cell tower", platforms: ["tiktok"] }, "have");
+    expect(first).toContain(`href="/start?from=${F.homeOk.chartbeat[0].id}"`);
+    expect(first.match(/data-testid="chartbeat-story"/g)).toHaveLength(F.homeOk.chartbeat.length);
+    expect(flow({}, undefined, F.homeStale)).toContain("more than 30 minutes old");
+    expect(flow({}, undefined, F.homeNoData)).toContain("No Chartbeat data yet");
+    // A Chartbeat story is named from it, and the picks go away.
+    const picked = flow({ title: "Pumpkin regatta", source: "chartbeat" }, "story", F.homeOk);
+    expect(picked).toContain('value="Pumpkin regatta"');
+    expect(picked).toContain('data-testid="from-chartbeat"');
+    expect(picked).not.toContain('data-testid="chartbeat-story"');
+    // It picks up at the first open question: what you have comes right after the story, then the platform.
+    expect(flow({ title: "Cell tower" })).toContain('data-step="have"');
+    const have = flow({ title: "Cell tower" }, "have");
     expect(have).toContain("Full package");
     expect(have).toContain("Ideas / story outline");
-    // Four short-video platforms, none picked for you: no long-form YouTube, and no X until it has rules.
-    const platforms = flow({ title: "Cell tower" }, "platform");
-    expect(platforms.match(/data-testid="pick-/g)).toHaveLength(4);
-    expect(platforms).not.toContain('data-testid="pick-x"');
+    expect(flow({ title: "Cell tower", material: "ideas" })).toContain('data-step="platform"');
+    // Five platforms, X included, none picked for you; no long-form YouTube.
+    const platforms = flow({ title: "Cell tower", material: "ideas" }, "platform");
+    expect(platforms.match(/data-testid="pick-/g)).toHaveLength(5);
+    expect(platforms).toContain('data-testid="pick-x"');
     expect(platforms).not.toContain('data-testid="pick-youtube"');
-    expect(platforms).toContain("Instagram Reels");
     expect(platforms).not.toMatch(/aria-checked="true"/);
     expect(platforms).toContain("Pick a platform to see the lengths that work there.");
-    // Length advice follows the picked platforms.
-    const picked = flow({ title: "Cell tower", platforms: ["tiktok", "youtube_shorts"] }, "platform");
-    expect(picked).toContain("30 to 60 s (green)");
-    // Each picked platform gets its notes under the length question; the cards stay short.
-    expect(picked).toContain('data-testid="platform-notes"');
-    expect(picked).toContain("a frame that loops back to the start");
-    expect(picked).not.toContain("Keep text off the bottom 35%");
-    expect(picked).not.toContain("Creator Rewards");
-    expect(platforms).not.toContain('data-testid="platform-notes"');
-    // Material is text on both paths: paste the transcript or the outline. The video goes in the Editor.
-    const pkgMaterial = flow({ title: "Cell tower", material: "package", platforms: ["tiktok"] }, "material");
-    expect(pkgMaterial).toContain('data-testid="story-script"');
-    expect(pkgMaterial).not.toContain('data-testid="video-drop"');
-    expect(pkgMaterial).toContain('data-testid="story-directions"');
-    expect(pkgMaterial).toContain('data-testid="story-include"');
-    expect(pkgMaterial).toContain('data-testid="story-avoid"');
-    const ideasMaterial = flow({ title: "Cell tower", material: "ideas", platforms: ["tiktok"] }, "material");
-    expect(ideasMaterial).toContain('data-testid="story-script"');
-    expect(ideasMaterial).not.toContain('data-testid="video-drop"');
-    // The last step branches on what you have.
+    // Lengths are timecodes from 00:15 to 01:45.
+    for (const t of ["00:15", "00:30", "00:45", "01:00", "01:15", "01:30", "01:45"]) expect(platforms).toContain(`>${t}<`);
+    expect(platforms).not.toMatch(/\d+ s</);
+    const tt = flow({ title: "Cell tower", material: "ideas", platforms: ["tiktok", "youtube_shorts"] }, "platform");
+    expect(tt).toContain("00:30, 00:45, 01:00 (green)");
+    expect(tt).toContain('data-testid="platform-notes"');
+    expect(tt).toContain("a frame that loops back to the start");
+    // X has no length guidance, so on its own nothing is recommended, and it doesn't narrow the others.
+    expect(flow({ title: "Cell tower", material: "ideas", platforms: ["x"] }, "platform")).toContain("No length guidance");
+    expect(flow({ title: "Cell tower", material: "ideas", platforms: ["x", "tiktok"] }, "platform")).toContain("00:30, 00:45, 01:00 (green)");
+    // Materials is the last question, and its button is the next tool: Edit for a full package (no plan step), Write for ideas.
     const done = { title: "Cell tower", platforms: ["instagram" as const], script: "Neighbors packed the meeting to oppose the tower." };
-    const pkgNext = flow({ ...done, material: "package" });
-    expect(pkgNext).toContain('data-step="next"');
-    expect(pkgNext).toContain('data-testid="go-edit"');
-    expect(pkgNext).toContain('data-testid="go-write"');
-    const ideasNext = flow({ ...done, material: "ideas" });
-    expect(ideasNext).toContain('data-testid="go-write"');
-    expect(ideasNext).not.toContain('data-testid="go-edit"');
-    expect(ideasNext).not.toContain('href="/edit"');
+    const pkg = flow({ ...done, material: "package" });
+    expect(pkg).toContain('data-step="material"');
+    expect(pkg).toContain('data-testid="story-script"');
+    expect(pkg).toContain('data-testid="story-include"');
+    expect(pkg).toContain('data-testid="go-edit"');
+    expect(pkg).toContain('href="/edit"');
+    expect(pkg).not.toContain('data-testid="go-write"');
+    expect(pkg).not.toContain('data-step="next"');
+    const ideas = flow({ ...done, material: "ideas" });
+    expect(ideas).toContain('data-testid="go-write"');
+    expect(ideas).not.toContain('data-testid="go-edit"');
+    expect(ideas).not.toContain('href="/edit"');
+    // Ideas get their own questions; the package's editorial notes stay on the package path.
+    for (const id of ["story-one-line", "story-hook", "story-audience", "story-facts", "story-assets", "asset-footage", "asset-sound", "asset-graphics", "asset-photos", "tone-breaking", "tone-explainer", "tone-light", "story-cta", "story-script"])
+      expect(ideas).toContain(`data-testid="${id}"`);
+    expect(ideas).not.toContain('data-testid="story-include"');
+    expect(ideas).not.toContain('data-testid="story-avoid"');
+    expect(ideas).not.toContain('data-testid="story-directions"');
+    expect(pkg).not.toContain('data-testid="story-one-line"');
+    // The story in one sentence is required before Write opens.
+    expect(ideas).toMatch(/<button[^>]*disabled=""[^>]*data-testid="go-write"/);
+    expect(ideas).not.toContain('href="/write"');
+    const ready = flow({ ...done, material: "ideas", oneLine: "Neighbors fight a cell tower by the school." });
+    expect(ready).toContain('href="/write"');
+    expect(ready).toMatch(/<a[^>]*data-testid="go-write"/);
+  });
+
+  it("the ideas answers reach Write: facts as material, the rest as direction, and only on the ideas path", () => {
+    const answers = {
+      material: "ideas" as const,
+      oneLine: "Neighbors fight a cell tower by the school.",
+      keyFacts: "Vote is Nov. 18.",
+      hook: "60 neighbors. One tower.",
+      audience: "Parents",
+      assets: ["footage" as const, "photos" as const],
+      assetsNote: "Drone shot",
+      ideaTone: "explainer" as const,
+      cta: "Follow for the vote",
+      lengthS: 45,
+    };
+    const s = newStoryInput({ ...answers, mustInclude: "old package note", mustAvoid: "old package note" });
+    expect(storyFacts(s)).toBe("The story in one sentence: Neighbors fight a cell tower by the school.\n\nKey facts:\nVote is Nov. 18.");
+    const notes = draftingNotes(s);
+    expect(notes).toContain("Target length: about 45 seconds.");
+    expect(notes).toContain("Hook for this platform: 60 neighbors. One tower.");
+    expect(notes).toContain("Audience: Parents");
+    expect(notes).toContain("Available to show: footage, photos. Drone shot");
+    expect(notes).toContain("Tone: explainer.");
+    expect(notes).toContain("Call to action: Follow for the vote");
+    expect(notes).not.toContain("Vote is Nov. 18"); // facts never go in the directions
+    expect(notes).not.toContain("old package note"); // must include / leave out are package-only
+    const pkg = { ...s, material: "package" as const };
+    expect(storyFacts(pkg)).toBe("");
+    expect(draftingNotes(pkg)).toBe("Target length: about 45 seconds.\nMust include: old package note\nMust leave out: old package note");
+    // Saved and read back, malformed values dropped.
+    expect(parseStoryInput(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(parseStoryInput({ id: "x", title: "t", assets: ["photos", "nope"], ideaTone: "angry" })).toMatchObject({ assets: ["photos"], ideaTone: null });
+    // Write shows the facts and drafts from them.
+    const write = render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never, storyFacts: storyFacts(s), ideas: true, initial: { script: "", platforms: ["tiktok"] } }));
+    expect(write).toContain('data-testid="write-story-facts"');
+    expect(write).toContain("Key facts:");
+    expect(write).not.toContain("Script from broadcast");
+    expect(render(createElement(WriteScreen, { view: F.writeReady, onVersion: ok as never }))).toContain("Script from broadcast");
+    expect(write).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="write-go"/);
   });
 
   it("Write has no tone picker or $ markers, and takes optional editorial directions", () => {
@@ -176,11 +222,15 @@ describe("fixture states render", () => {
     expect(html).toContain("Did the reporter record anything new for this reel?");
     expect(html).toContain("Nothing new");
     expect(html).toContain("On-camera recap");
-    // Target length is a slider up to 3 minutes, shown as 30s, 1min30s and so on.
-    expect(html).toMatch(/type="range"[^>]*min="15"[^>]*max="180"[^>]*step="5"[^>]*value="30"/);
-    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>30s</);
-    const marks = html.slice(html.indexOf('data-testid="edit-length-marks"'), html.indexOf('data-testid="edit-length-fit"'));
-    expect([...marks.matchAll(/>(\d+(?:min)?(?:\d+s)?)</g)].map((m) => m[1])).toEqual(["15s", "30s", "1min", "1min30s", "2min", "2min30s", "3min"]);
+    // Target length: the story's platform-step choices, 00:15 to 01:45, as timecodes.
+    expect(html).not.toContain('type="range"');
+    expect(html).toMatch(/data-testid="edit-length-value"[^>]*>00:30</);
+    expect([...html.matchAll(/data-testid="edit-length-(\d+)"/g)].map((m) => Number(m[1]))).toEqual([15, 30, 45, 60, 75, 90, 105]);
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-30"/);
+    // The length picked on the platform step comes in already chosen.
+    const picked = render(createElement(EditScreen, { view: F.editReady, onPlan: ok as never, onRevise: ok as never, initialBrief: { lengthS: 75 } }));
+    expect(picked).toMatch(/aria-checked="true"[^>]*data-testid="edit-length-75"/);
+    expect(picked).toMatch(/data-testid="edit-length-value"[^>]*>01:15</);
     expect(html).toContain("Suits Instagram Reels, TikTok, YouTube Shorts and Facebook Reels.");
     expect(html.match(/data-testid="mic"/g)).toHaveLength(3); // must include, must leave out, editing direction
     expect(html).not.toMatch(/Video type|Tone|Sensitivity/);

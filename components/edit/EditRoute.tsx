@@ -5,6 +5,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { heldPackage } from "@/lib/edit/browser/handoff";
 import { loadEditSession, saveEditSession, type EditSession } from "@/lib/edit/browser/session-store";
 import { storyStarted, writeSlot } from "@/lib/projects";
+import { LENGTH_OPTIONS } from "@/lib/story-input";
 import { Loading } from "../Loading";
 import { NoProject } from "../ProjectProvider";
 import { Kicker, Notice } from "../ui";
@@ -21,7 +22,7 @@ import { EditScreen } from "./EditScreen";
  * story page comes in as the package.
  */
 export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initialBrief" | "initialFiles" | "initialSession" | "onSession">) {
-  const { story, ready, missing } = useCurrentStory();
+  const { story, ready, missing, update } = useCurrentStory();
   const id = story?.id ?? null;
   const [loaded, setLoaded] = useState<{ id: string; session: EditSession | null } | null>(null);
   const taste = useStationTaste();
@@ -43,8 +44,14 @@ export function EditRoute(props: Omit<ComponentProps<typeof EditScreen>, "initia
   let session = loaded.session;
   // A video dropped on the story page since Edit was last open joins a brief that has no footage yet.
   if (session && pkg && session.stage === "brief" && session.brief.rows.length === 0) session = { ...session, brief: { ...session.brief, rows: [newRow(pkg)] } };
+  // Until a plan is drafted, the length picked on the story's platform step is the target here too.
+  if (session && session.stage === "brief" && story.lengthS && session.brief.brief.lengthS !== story.lengthS)
+    session = { ...session, brief: { ...session.brief, brief: { ...session.brief.brief, lengthS: story.lengthS } } };
 
   const onSession = (s: EditSession) => {
+    // ...and a length picked here goes back to the story, so the two always agree.
+    const l = s.brief.brief.lengthS;
+    if (s.stage === "brief" && l !== story.lengthS && (LENGTH_OPTIONS as readonly number[]).includes(l)) update({ ...story, lengthS: l });
     void saveEditSession(story.id, s);
     writeSlot(story.id, "edit-meta", { stage: s.stage, version: s.plans.at(-1)?.version ?? 0 });
   };
