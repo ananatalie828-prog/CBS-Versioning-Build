@@ -98,9 +98,9 @@ export const MAX_QUOTES = 2000;
 /**
  * The short-video platforms the guided flow offers, in the order shown, with
  * the length, hook and ending advice from the platform guide
- * (content/guide/02-platform-specs.md, 09-platform-best-practices.md). X has
- * no length guidance in the guides yet, so it has no range and never narrows
- * the recommended lengths.
+ * (content/guide/02-platform-specs.md, 09-platform-best-practices.md). X's
+ * guide (12-x-for-news.md) gives only a maximum, so it has no range and never
+ * narrows the recommended lengths.
  */
 export interface ShortVideoPlatform {
   id: Platform;
@@ -157,12 +157,12 @@ export const SHORT_VIDEO_PLATFORMS: ShortVideoPlatform[] = [
   {
     id: "x",
     label: "X",
-    body: "The vertical cut on the station's X account",
-    length: "no X length in the guide yet; ask the social team",
+    body: "The vertical or 16:9 cut on the station's X account",
+    length: "up to 2:20 on a standard account; shorter is watched through more often",
     range: null,
     hook: "first 1 to 3 seconds",
-    ending: "one ask",
-    tip: "Post the vertical cut with one plain line of news, under 260 characters (from the step-by-step guide and the X post piece). Check the format with the social team.",
+    ending: "\"Full story at 5 on [station]\"",
+    tip: "Post the cut with the confirmed news and who confirmed it in the text, so it works without a click. Captions on, one or two hashtags at most. See X for news.",
   },
 ];
 /** A target length is set on a slider, Write's and the Editor's alike: 15 seconds to 3 minutes, in 5-second steps. */

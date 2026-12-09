@@ -59,7 +59,9 @@ Pick one. Asking for everything gets nothing.
 
 **YouTube (feed).** Post the aired package, not a long-form cut: the feed is close to broadcast. Clean it up for social (no TV banners or lower thirds, no faces cut off). Title, thumbnail and opening make one honest promise.
 
-**Facebook and X.** No platform-specific rules in the guide yet. Use the vertical rules above and check with the social team.
+**Facebook.** No platform-specific rules in the guide yet. Use the vertical rules above and check with the social team.
+
+**X.** Breaking news and live updates. The post has to carry the news on its own, and updates go in one thread. See **X for news**.
 
 ## Serious stories
 Keep the hook and caption rules but drop the attention tricks. Hook with the facts of what happened, not suspense. No music. No send or follow ask beyond "More at 5 on [station]". Don't name a victim unless your aired script does. How to handle the family is your call and your editor's.

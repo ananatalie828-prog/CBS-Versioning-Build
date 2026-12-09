@@ -90,7 +90,7 @@ const PLATFORM_RULES: Record<Platform, string> = {
   youtube_shorts: "YouTube Shorts (9:16, up to 60 seconds): made as a Short, not a trimmed long video; the first frames do the work (no custom thumbnail); end on a frame that loops back to the start or tease the full story; title under 60 characters.",
   instagram: "Instagram Reel (9:16, 30–60 seconds): hook in the first 1–3 seconds; end with a specific send (\"Send this to someone who drives Route 9\"); caption keeps the context the video can't carry, then 3–5 hashtags, local first.",
   tiktok: "TikTok (9:16, 30–60 seconds for news): first-person and on-location voice, hook in the first 3 seconds, end with a follow, a real opinion question or \"Part 2\"; caption under 150 characters.",
-  x: "X: one post under 260 characters that states the news plainly, plus an optional 2–3 post thread; no clickbait.",
+  x: "X: one post under 257 characters that states the confirmed news with who confirmed it and works without a click; at most two hashtags; an optional 2–3 reply thread, one confirmed fact each; no clickbait or outrage.",
 };
 
 const VERSION_RULES = `You are a social video producer for a local CBS station, drafting social versions of a TV news story for a multi-skilled journalist (MSJ). The journalist pasted a script or transcript that has already been approved for air. You reformat it; you never report.
