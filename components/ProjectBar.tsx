@@ -26,7 +26,7 @@ export function ProjectBar() {
         {project && <span className="truncate text-sm font-medium text-ink-2">{project.name}</span>}
       </p>
       {pathname === "/login" && (
-        <Link href="/" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-blue-ink">
+        <Link href="/projects" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-blue-ink">
           <ArrowLeftRight aria-hidden size={16} />
           Projects
         </Link>

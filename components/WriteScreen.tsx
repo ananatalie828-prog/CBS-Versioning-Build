@@ -31,14 +31,20 @@ export function WriteScreen({
   initial,
   onSave,
   storyNotes = "",
+  storyFacts = "",
+  ideas = false,
 }: {
   view: WriteView;
   onVersion: Version;
   initialDrafts?: PlatformDraftVM[];
   initial?: Partial<WriteState>;
   onSave?: (s: WriteState) => void;
-  /** Length, must include and must leave out from the guided flow; sent along with the directions. */
+  /** Length, must include, must leave out and the ideas answers from the guided flow; sent along with the directions. */
   storyNotes?: string;
+  /** The ideas path's one-sentence story and key facts; drafted from along with the script. */
+  storyFacts?: string;
+  /** The story started from ideas or an outline, not a broadcast script. */
+  ideas?: boolean;
 }) {
   const [script, setScript] = useState(initial?.script ?? "");
   const [platforms, setPlatforms] = useState<Platform[]>(initial?.platforms ?? view.defaultPlatforms);
@@ -62,13 +68,16 @@ export function WriteScreen({
   const [pending, start] = useTransition();
 
   const toggle = (p: Platform) => setPlatforms((all) => (all.includes(p) ? all.filter((x) => x !== p) : [...all, p]));
-  const tooShort = script.trim().length < 40;
+  // On the ideas path, the one-sentence story and key facts go to the AI as material, ahead of the outline.
+  const material = [storyFacts.trim(), script.trim()].filter(Boolean).join("\n\n");
+  const tooShort = material.length < 40;
+  const tooLong = material.length > view.maxChars;
 
   const header = (
     <PageHeader
       eyebrow="Versioning skill"
       title="Write"
-      subtitle="Paste the approved TV script. Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post."
+      subtitle={`${ideas ? "Your story's outline and answers are below." : "Paste the script from broadcast."} Get three hook options, a script and a caption for each platform. You keep the words: edit, check, then post.`}
     />
   );
 
@@ -91,10 +100,10 @@ export function WriteScreen({
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (tooShort || platforms.length === 0 || pending) return;
+          if (tooShort || tooLong || platforms.length === 0 || pending) return;
           setError(null);
           start(async () => {
-            const r = await onVersion(script, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"));
+            const r = await onVersion(material, platforms, tone, [directions.trim(), storyNotes].filter(Boolean).join("\n"));
             if (r.ok) {
               setDrafts(r.data.drafts);
               setRemaining(r.data.remaining);
@@ -107,7 +116,7 @@ export function WriteScreen({
       >
         <div className="flex flex-col gap-1.5">
           <label htmlFor="script" className="text-sm font-semibold">
-            Approved script or transcript
+            {ideas ? "Your outline or notes" : "Script from broadcast"}
           </label>
           <textarea
             id="script"
@@ -116,7 +125,7 @@ export function WriteScreen({
             maxLength={view.maxChars}
             rows={8}
             onChange={(e) => setScript(e.target.value)}
-            placeholder="Paste the script as it aired, including soundbites."
+            placeholder={ideas ? "What happened, who said what, what's next." : "Paste the script from broadcast, as it aired, including soundbites."}
             aria-describedby="script-help"
             className="w-full min-w-0 rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base leading-relaxed text-ink transition-colors duration-200 placeholder:text-ink-3 focus:border-blue focus:outline-none"
           />
@@ -127,6 +136,19 @@ export function WriteScreen({
             </span>
           </p>
         </div>
+
+        {storyFacts && (
+          <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-sm text-ink-2" data-testid="write-story-facts">
+            <span className="font-semibold text-ink">From your story, drafted along with the script:</span>
+            {"\n"}
+            {storyFacts}
+          </p>
+        )}
+        {tooLong && (
+          <Notice tone="amber">
+            With your story&apos;s key facts this is over {view.maxChars.toLocaleString()} characters. Shorten the script or the facts.
+          </Notice>
+        )}
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Platforms</legend>
@@ -173,7 +195,7 @@ export function WriteScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" data-testid="write-go" disabled={tooShort || platforms.length === 0 || pending || remaining === 0} className={`${btn.base} ${btn.primary}`}>
+          <button type="submit" data-testid="write-go" disabled={tooShort || tooLong || platforms.length === 0 || pending || remaining === 0} className={`${btn.base} ${btn.primary}`}>
             {pending ? <LoaderCircle aria-hidden size={18} className="animate-spin" /> : <Sparkles aria-hidden size={18} />}
             {pending ? "Drafting…" : `Draft ${platforms.length} version${platforms.length === 1 ? "" : "s"}`}
           </button>

@@ -7,10 +7,9 @@ import { isConfirmed } from "@/lib/station-taste";
 import { Loading } from "./Loading";
 import { useProjects } from "./ProjectProvider";
 import { useStationTaste } from "./useStationTaste";
-import { btn, EmptyState } from "./ui";
-import { LogoMark } from "./Logo";
+import { btn, EmptyState, PageHeader } from "./ui";
 
-/** The front door: pick a project, or start a new one. */
+/** Every project on this device: open one, or start a new one (which opens on the story's first question). */
 export function ProjectsScreen() {
   const { ready, projects, open, create, remove, refresh } = useProjects();
   const router = useRouter();
@@ -32,11 +31,11 @@ export function ProjectsScreen() {
       rows={rows}
       onOpen={(id) => {
         open(id);
-        router.push("/home");
+        router.push("/start");
       }}
       onCreate={() => {
         create();
-        router.push("/home?new=1");
+        router.push("/start");
       }}
       onRemove={(p) => {
         if (window.confirm(`Delete "${p.name}"? Its story, drafts and Edit footage are removed from this device.`)) remove(p.id);
@@ -67,49 +66,17 @@ export function ProjectList({
   onRemove: (p: Project) => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-8 lg:pt-8" data-testid="projects">
-      <header className="flex flex-col items-center gap-3 text-center">
-        <LogoMark size={64} />
-        <div className="flex flex-col items-center gap-1">
-          <h1 className="text-[2.5rem] leading-none font-bold">MSJ Hub</h1>
-          <p className="text-xs font-bold tracking-[0.14em] text-ink-2 uppercase">CBS News Boston</p>
-        </div>
-      </header>
-
-      <section aria-labelledby="about-h" className="flex flex-col gap-3 rounded-2xl bg-surface p-5" data-testid="about-hub">
-        <h2 id="about-h" className="font-semibold">
-          What the Hub is
-        </h2>
-        <p className="text-sm text-ink-2 text-pretty">
-          The MSJ Hub has social versioning best practices and your station&apos;s style preferences built in, so it suggests what to post, how to
-          open it and what to shoot. Follow the workflow to version a story from start to finish, or go straight to a tool for one
-          piece: a vertical video, hooks, scripts or captions.
-        </p>
-        <h3 className="pt-1 text-sm font-semibold">How to work with it</h3>
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-ink-2 marker:font-semibold marker:text-blue">
-          <li>
-            <span className="font-semibold text-ink">Open or start a project</span> for your story and give it a name.
-          </li>
-          <li>
-            <span className="font-semibold text-ink">Answer a few short questions,</span> one at a time: the story, which platforms the short video is for (with
-            the length that suits them), and what you have (a full package or ideas and an outline). Add your transcript or outline, and any editorial notes.
-          </li>
-          <li>
-            <span className="font-semibold text-ink">Go to the next step.</span> Write / plan drafts the versions for your platforms. With a full package you can
-            also open the Editor to cut a vertical video. Your answers go with you, and you can go back and change them any time.
-          </li>
-          <li>
-            <span className="font-semibold text-ink">Check and post it yourself.</span> Everything the AI writes is a draft, so check it against your script.
-            Assignments stay in WolfTech.
-          </li>
-        </ol>
-        <p className="text-xs text-ink-3">Already know which tool you need? Every tool is also in the sidebar.</p>
-      </section>
-
-      <button type="button" onClick={onCreate} data-testid="new-project" className={`${btn.base} ${btn.primary} self-center`}>
-        <Plus aria-hidden size={18} />
-        New project
-      </button>
+    <div className="flex flex-col gap-6" data-testid="projects">
+      <PageHeader
+        title="Projects"
+        subtitle="One project per story. Open one to pick up where you left off, or start a new one."
+        aside={
+          <button type="button" onClick={onCreate} data-testid="new-project" className={`${btn.base} ${btn.primary} shrink-0`}>
+            <Plus aria-hidden size={18} />
+            New project
+          </button>
+        }
+      />
 
       {rows.length === 0 ? (
         <EmptyState title="No projects yet">Start one with New project. It stays on this device.</EmptyState>

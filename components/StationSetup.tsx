@@ -23,7 +23,7 @@ export function StationSetupRoute() {
       initial={saved}
       onConfirm={(t) => {
         saveTaste(t);
-        router.push("/");
+        router.push("/projects");
       }}
     />
   );
@@ -64,7 +64,7 @@ export function StationSetup({ initial, onConfirm }: { initial: StationTaste | n
       }}
     >
       {returning && (
-        <Link href="/" className="-mb-6 inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
+        <Link href="/projects" className="-mb-6 inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-blue-ink">
           <ArrowLeft aria-hidden size={16} />
           Back to projects
         </Link>

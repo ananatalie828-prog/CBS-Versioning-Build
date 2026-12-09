@@ -1,48 +1,73 @@
 "use client";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Clapperboard, FileText, Lightbulb, PenLine, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Lightbulb, PenLine, Video } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { storyStarted } from "@/lib/projects";
+import { useEffect, useState, type ReactNode } from "react";
+import { DEFAULT_PROJECT_NAME } from "@/lib/projects";
 import {
-  LENGTH_OPTIONS,
+  ASSETS,
+  IDEA_TONES,
   MAX_DIRECTIONS,
+  MAX_IDEA_LINE,
   MAX_MUST,
   MAX_STORY_SCRIPT,
   recommendedLengths,
   SHORT_VIDEO_PLATFORMS,
-  storyPieces,
+  storyFacts,
+  timecode,
   type StoryInput,
   type StoryMaterial,
 } from "@/lib/story-input";
 import type { Platform } from "@/lib/types";
+import type { HomeView } from "@/lib/view-models";
+import { ChartbeatPicks } from "./ChartbeatPicks";
+import { LengthOptions } from "./LengthOptions";
 import { Loading } from "./Loading";
-import { NoProject, useOpenProject } from "./ProjectProvider";
+import { NoProject, useOpenProject, useProjects } from "./ProjectProvider";
 import { btn, field, Pill } from "./ui";
 import { useCurrentStory } from "./useCurrentStory";
 
+/** Nothing beyond a name yet: a Chartbeat pick may still fill the story in. */
+const onlyNamed = (s: StoryInput) => s.source === "own" && !s.script.trim() && s.material === null && s.platforms.length === 0;
+
 /**
- * The guided path for a short video version, one question at a time: the
- * story, the platform(s) and length, what you have, your material and
- * editorial notes, then where to go next. Every answer is
- * saved to the project's story as it's given, so Back, Next and jumping to an
- * earlier step never lose anything, and Write and Edit open with it filled in.
+ * A project's guided questions, one at a time: the story (which is also the
+ * project's name), what you have, the platform and length, and your materials.
+ * The last step is the tool itself: Edit for a full package, Write for ideas
+ * or an outline. Every answer is saved to the project's story as it's given,
+ * so Back, Next and jumping to an earlier step never lose anything, and Write
+ * and Edit open with it filled in.
  */
-export function StartFlow({ seed }: { seed: StoryInput | null }) {
-  // A Chartbeat pick fills the project's story if nothing's been entered yet; it never overwrites one.
-  const { story, ready, missing, update } = useCurrentStory((saved) => (seed && !storyStarted(saved) ? { ...seed, id: saved.id } : saved));
+export function StartFlow({ seed, chartbeat = null }: { seed: StoryInput | null; chartbeat?: HomeView | null }) {
   const { project } = useOpenProject();
+  const { rename } = useProjects();
+  // A Chartbeat pick fills a story that has nothing but a name; it never overwrites work.
+  // A project from before the story was its name brings that name along.
+  const { story, ready, missing, update } = useCurrentStory((saved) => {
+    if (seed && onlyNamed(saved)) return { ...seed, id: saved.id };
+    if (!saved.title.trim() && project && project.name !== DEFAULT_PROJECT_NAME) return { ...saved, title: project.name };
+    return saved;
+  });
+  const projectId = project?.id ?? null;
+  const title = story?.title ?? null;
+  // The project is named after its story: one name, asked once.
+  useEffect(() => {
+    if (projectId && title !== null && title.trim() && title.trim() !== project?.name) rename(projectId, title);
+  }, [projectId, title, project?.name, rename]);
+  // Once a Chartbeat pick is applied, drop it from the address so a reload doesn't offer it again.
+  useEffect(() => {
+    if (seed && ready) window.history.replaceState(null, "", "/start");
+  }, [seed, ready]);
   if (missing) return <NoProject />;
   if (!ready || !story || !project) return <Loading />;
   // A Chartbeat pick opens on the first question, so the MSJ reviews what was filled in.
-  return <Flow story={story} projectName={project.name} onChange={update} initialStep={seed ? "story" : undefined} />;
+  return <Flow story={story} onChange={update} chartbeat={chartbeat} initialStep={seed ? "story" : undefined} />;
 }
 
 const STEPS = [
   { id: "story", label: "Story" },
-  { id: "platform", label: "Platform" },
   { id: "have", label: "What you have" },
-  { id: "material", label: "Material" },
-  { id: "next", label: "Next step" },
+  { id: "platform", label: "Platform" },
+  { id: "material", label: "Materials" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
@@ -51,22 +76,26 @@ const SHORT = SHORT_VIDEO_PLATFORMS.map((p) => p.id);
 const shortPicks = (s: StoryInput) => SHORT.filter((p) => s.platforms.includes(p));
 const shortLabel = (p: Platform) => SHORT_VIDEO_PLATFORMS.find((x) => x.id === p)?.label ?? p;
 
-/** Whether a step has what it needs to move on. Length, material and the editorial boxes are optional. */
+/** Whether a step has what it needs to move on. Length is optional; on the ideas path, the story in one sentence is required. */
 function answered(step: StepId, s: StoryInput): boolean {
   if (step === "story") return s.title.trim().length > 0;
   if (step === "have") return s.material !== null;
   if (step === "platform") return shortPicks(s).length > 0;
+  if (step === "material") return s.material !== "ideas" || s.oneLine.trim().length > 0;
   return true;
 }
 
-/** Where to pick up: the first question still open, or the last step if all are answered. */
+/** Where to pick up: the first question still open, or the materials if all are answered. */
 function firstOpen(s: StoryInput): number {
   const i = STEPS.findIndex((st) => !answered(st.id, s));
-  if (i >= 0) return i;
-  return s.script.trim() ? STEPS.length - 1 : STEPS.findIndex((st) => st.id === "material");
+  return i >= 0 ? i : STEPS.length - 1;
 }
 
-export function Flow({ story, projectName, onChange, initialStep }: { story: StoryInput; projectName: string; onChange: (s: StoryInput) => void; initialStep?: StepId }) {
+/** Where the flow ends: Edit for a full package (no plan step), Write for ideas or an outline. */
+const destination = (s: StoryInput) =>
+  s.material === "package" ? { href: "/edit", label: "Edit", icon: Clapperboard, testId: "go-edit" } : { href: "/write", label: "Write", icon: PenLine, testId: "go-write" };
+
+export function Flow({ story, onChange, chartbeat = null, initialStep }: { story: StoryInput; onChange: (s: StoryInput) => void; chartbeat?: HomeView | null; initialStep?: StepId }) {
   const [at, setAt] = useState(() => (initialStep ? STEPS.findIndex((s) => s.id === initialStep) : firstOpen(story)));
   const set = (patch: Partial<StoryInput>) => onChange({ ...story, ...patch });
   const step = STEPS[at].id;
@@ -77,32 +106,46 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
     window.scrollTo?.({ top: 0 });
   };
   const ok = answered(step, story);
+  const last = at === STEPS.length - 1;
+  const dest = destination(story);
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" data-testid="start-flow" data-step={step}>
-      <Stepper projectName={projectName} at={at} canOpen={canOpen} onOpen={go} />
+      <Stepper story={story} at={at} canOpen={canOpen} onOpen={go} />
 
       <section aria-labelledby="q" className="flex flex-col gap-5">
         {step === "story" && (
-          <Question title="What's the story?" hint="A short headline is enough. It names the story everywhere in this project." htmlFor="story-title">
-            <input
-              id="story-title"
-              data-testid="story-title"
-              maxLength={300}
-              autoComplete="off"
-              autoFocus
-              value={story.title}
-              onChange={(e) => set({ title: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && ok && go(at + 1)}
-              placeholder="e.g. Neighbors push back on a proposed cell tower"
-              className={`${field} min-h-12 text-lg`}
-            />
-            {story.source === "chartbeat" && <Pill tone="blue">From Chartbeat</Pill>}
-          </Question>
+          <>
+            <Question title="What's the story?" hint="A short headline is enough. It's also the project's name, so it shows in your project list and the sidebar." htmlFor="story-title">
+              <input
+                id="story-title"
+                data-testid="story-title"
+                maxLength={300}
+                autoComplete="off"
+                autoFocus
+                value={story.title}
+                onChange={(e) => set({ title: e.target.value })}
+                onKeyDown={(e) => e.key === "Enter" && ok && go(at + 1)}
+                placeholder="e.g. Neighbors push back on a proposed cell tower"
+                className={`${field} min-h-12 text-lg`}
+              />
+              {story.source === "chartbeat" && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2" data-testid="from-chartbeat">
+                  <Pill tone="blue">From Chartbeat</Pill>
+                  Named from the published story. Change it if you like.
+                </p>
+              )}
+            </Question>
+            {chartbeat && onlyNamed(story) && (
+              <div className="border-t border-line pt-5">
+                <ChartbeatPicks view={chartbeat} />
+              </div>
+            )}
+          </>
         )}
 
         {step === "have" && (
-          <Question title="What do you have?" hint="This decides which tools you can use next.">
+          <Question title="What do you have?" hint="This decides where you end up: a full package goes to the Editor, ideas or an outline go to Write.">
             <div role="radiogroup" aria-labelledby="q" className="grid gap-3 sm:grid-cols-2">
               <OptionCard
                 on={story.material === "package"}
@@ -126,11 +169,11 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
 
         {step === "platform" && (
           <Question
-            title="What platform is this for?"
+            title="What platform are you versioning for?"
             hint={
               story.source === "chartbeat" && story.platforms.length > 0
-                ? "The short video version. Recommended platforms and a length are pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
-                : "The short video version. Pick one or more; nothing is picked for you."
+                ? "Recommended platforms and a length are pre-picked from what Chartbeat shows for this story, plus the station's Facebook and YouTube Shorts baseline. Change any."
+                : "Pick one or more; nothing is picked for you."
             }
           >
             <div role="group" aria-labelledby="q" className="grid gap-3 sm:grid-cols-2">
@@ -154,14 +197,10 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
           </Question>
         )}
 
-        {step === "material" && (
+        {step === "material" && story.material === "package" && (
           <Question
-            title={story.material === "package" ? "Add the transcript or script" : "Add your ideas or outline"}
-            hint={
-              story.material === "package"
-                ? "Paste the transcript or approved script, including soundbites. You add the video itself in the Editor."
-                : "A few lines on what happened, who said what and what's next, or your outline."
-            }
+            title="Add the transcript or script"
+            hint="Paste the transcript or approved script, including soundbites. You add the video itself in the Editor."
             htmlFor="story-script"
           >
             <textarea
@@ -171,25 +210,17 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
               maxLength={MAX_STORY_SCRIPT}
               value={story.script}
               onChange={(e) => set({ script: e.target.value })}
-              placeholder={story.material === "package" ? "Paste the script as it aired, including soundbites." : "e.g. Town council votes tonight on the cell tower. Neighbors worried about property values…"}
+              placeholder="Paste the script as it aired, including soundbites."
               className={`${field} py-2`}
             />
-            {story.source === "chartbeat" && story.url && (
-              <p className="rounded-xl bg-blue-soft px-3 py-2 text-sm text-blue-ink" data-testid="prefilled-note">
-                Filled in from the{" "}
-                <a href={story.url} target="_blank" rel="noreferrer" className="underline">
-                  published story
-                </a>
-                . Swap in your aired script, or edit and delete anything that doesn&apos;t match what you reported.
-              </p>
-            )}
+            <PrefilledNote story={story} />
             <p className="text-xs text-ink-3">Approved or aired material only. No unaired plans or source names.</p>
 
             <fieldset className="flex flex-col gap-4 rounded-2xl bg-surface p-4" data-testid="editorial">
               <legend className="sr-only">Editorial notes</legend>
               <div>
                 <p className="font-semibold">Editorial notes <span className="font-normal text-ink-2">(all optional)</span></p>
-                <p className="text-sm text-ink-2">Write and the Editor both get these.</p>
+                <p className="text-sm text-ink-2">The Editor gets these.</p>
               </div>
               <TextBox
                 id="story-include"
@@ -212,7 +243,7 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
           </Question>
         )}
 
-        {step === "next" && <NextStep story={story} onEdit={(i) => go(i)} />}
+        {step === "material" && story.material === "ideas" && <IdeasMaterials story={story} set={set} />}
       </section>
 
       <nav aria-label="Steps" className="flex items-center justify-between gap-3 border-t border-line pt-5">
@@ -222,39 +253,41 @@ export function Flow({ story, projectName, onChange, initialStep }: { story: Sto
             Back
           </button>
         ) : (
-          <Link href="/home" className={`${btn.base} ${btn.secondary}`}>
+          <Link href="/projects" className={`${btn.base} ${btn.secondary}`}>
             <ArrowLeft aria-hidden size={18} />
-            Project home
+            All projects
           </Link>
         )}
-        {step !== "next" && (
-          <div className="flex items-center gap-3">
-            {!ok && <span className="hidden text-sm text-ink-3 sm:inline">{step === "story" ? "Add a headline to go on" : step === "have" ? "Pick one to go on" : "Pick at least one"}</span>}
-            <button type="button" onClick={() => go(at + 1)} disabled={!ok} className={`${btn.base} ${btn.primary}`} data-testid="flow-next">
-              {step === "material" && !story.script.trim() ? "Skip for now" : "Next"}
+        <div className="flex items-center gap-3">
+          {!ok && <span className="hidden text-sm text-ink-3 sm:inline">{step === "story" ? "Name the story to go on" : step === "have" ? "Pick one to go on" : step === "platform" ? "Pick at least one" : "Add the story in one sentence to go on"}</span>}
+          {last && ok ? (
+            <Link href={dest.href} className={`${btn.base} ${btn.primary}`} data-testid={dest.testId}>
+              {`Go to ${dest.label}`}
+              <ArrowRight aria-hidden size={18} />
+            </Link>
+          ) : (
+            <button type="button" onClick={() => go(at + 1)} disabled={!ok} className={`${btn.base} ${btn.primary}`} data-testid={last ? dest.testId : "flow-next"}>
+              {last ? `Go to ${dest.label}` : "Next"}
               <ArrowRight aria-hidden size={18} />
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </nav>
     </div>
   );
 }
 
-function Stepper({ projectName, at, canOpen, onOpen }: { projectName: string; at: number; canOpen: (i: number) => boolean; onOpen: (i: number) => void }) {
-  const total = STEPS.length + 1; // the project counts as step 1
+/** The four questions, then the tool they lead to as the last step. */
+function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number; canOpen: (i: number) => boolean; onOpen: (i: number) => void }) {
+  const total = STEPS.length + 1;
+  const dest = story.material ? destination(story) : null;
+  const ready = canOpen(STEPS.length);
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm font-semibold text-blue" data-testid="flow-progress">
-        {`Step ${at + 2} of ${total} · ${STEPS[at].label}`}
+        {`Step ${at + 1} of ${total} · ${STEPS[at].label}`}
       </p>
       <ol className="flex flex-wrap gap-1.5 text-xs font-semibold">
-        <li>
-          <Link href="/" title="Switch project" className="inline-flex min-h-8 max-w-[14rem] items-center gap-1 rounded-full bg-green-soft px-3 text-green">
-            <Check aria-hidden size={12} />
-            <span className="truncate">{`Project: ${projectName}`}</span>
-          </Link>
-        </li>
         {STEPS.map((s, i) => {
           const current = i === at;
           const open = canOpen(i);
@@ -276,6 +309,18 @@ function Stepper({ projectName, at, canOpen, onOpen }: { projectName: string; at
             </li>
           );
         })}
+        <li>
+          {dest && ready ? (
+            <Link href={dest.href} data-testid="step-go" className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-ink transition-colors duration-200 hover:bg-surface-2">
+              {dest.label}
+              <ArrowRight aria-hidden size={12} />
+            </Link>
+          ) : (
+            <span data-testid="step-go" className="inline-flex min-h-8 items-center rounded-full bg-surface px-3 text-ink-3">
+              {dest ? dest.label : "Write or Edit"}
+            </span>
+          )}
+        </li>
       </ol>
     </div>
   );
@@ -301,34 +346,13 @@ function LengthPicker({ story, onPick }: { story: StoryInput; onPick: (s: number
       <legend className="mb-1 font-semibold">
         How long should the video be? <span className="font-normal text-ink-2">(optional)</span>
       </legend>
-      <div role="radiogroup" aria-label="Target length" className="flex flex-wrap gap-2">
-        {LENGTH_OPTIONS.map((l) => {
-          const on = story.lengthS === l;
-          const rec = good.includes(l);
-          return (
-            <button
-              key={l}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onPick(on ? null : l)}
-              data-testid={`length-${l}`}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 ${
-                on ? "border-blue bg-blue-soft text-blue-ink" : rec ? "border-green text-ink hover:bg-surface" : "border-line-strong text-ink hover:bg-surface"
-              }`}
-            >
-              {on && <Check aria-hidden size={14} />}
-              {l} s
-            </button>
-          );
-        })}
-      </div>
+      <LengthOptions value={story.lengthS} recommended={good} onPick={(l) => onPick(story.lengthS === l ? null : l)} />
       <p className="text-sm text-ink-2" data-testid="length-advice">
         {picks.length === 0
           ? "Pick a platform to see the lengths that work there."
           : good.length
-            ? `Recommended for ${picks.length === 1 ? shortLabel(picks[0]) : "all your platforms"}: ${good[0]} to ${good.at(-1)} s (green). If you were asked for a set length, use it. Otherwise use the shortest version that fully tells the story; don't pad.`
-            : "No one length suits every platform you picked; see the notes below. Use the shortest version that fully tells the story; don't pad."}
+            ? `Recommended for ${picks.length === 1 ? shortLabel(picks[0]) : "your platforms"}: ${good.map(timecode).join(", ")} (green). If you were asked for a set length, use it. Otherwise use the shortest version that fully tells the story; don't pad.`
+            : "No length guidance for the platform you picked yet; see the notes below. Use the shortest version that fully tells the story; don't pad."}
       </p>
       {picks.length > 0 && (
         <ul className="flex flex-col gap-2" data-testid="platform-notes">
@@ -359,6 +383,175 @@ function LengthPicker({ story, onPick }: { story: StoryInput; onPick: (s: number
         </ul>
       )}
     </fieldset>
+  );
+}
+
+function PrefilledNote({ story }: { story: StoryInput }) {
+  if (story.source !== "chartbeat" || !story.url) return null;
+  return (
+    <p className="rounded-xl bg-blue-soft px-3 py-2 text-sm text-blue-ink" data-testid="prefilled-note">
+      Filled in from the{" "}
+      <a href={story.url} target="_blank" rel="noreferrer" className="underline">
+        published story
+      </a>
+      . Swap in your own notes, or edit and delete anything that doesn&apos;t match what you reported.
+    </p>
+  );
+}
+
+/** One short answer on a line of its own. */
+function Line({ id, label, hint, value, onChange, placeholder, optional = true }: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void; placeholder: string; optional?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="font-semibold">
+        {label} {optional ? <span className="font-normal text-ink-2">(optional)</span> : <span className="font-normal text-ink-2">(required)</span>}
+      </label>
+      {hint && <p className="-mt-1 text-sm text-ink-2">{hint}</p>}
+      <input id={id} data-testid={id} maxLength={MAX_IDEA_LINE} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={field} />
+    </div>
+  );
+}
+
+/**
+ * Materials for ideas or an outline: what the story is, how to open it, who
+ * it's for, the facts, what there is to show, the tone and the ask. Write
+ * gets all of it: the one-sentence story and key facts as material, the rest
+ * as direction.
+ */
+function IdeasMaterials({ story, set }: { story: StoryInput; set: (patch: Partial<StoryInput>) => void }) {
+  const facts = storyFacts(story);
+  const thin = (facts + story.script).trim().length > 0 && (facts + "\n\n" + story.script).trim().length < 40;
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h1 id="q" className="text-[1.75rem] leading-tight font-bold tracking-tight text-balance">
+          Tell us about the story
+        </h1>
+        <p className="text-ink-2 text-pretty">Only the first question is required. Write uses the rest to shape the hook, the script and the caption.</p>
+      </div>
+
+      <div className="flex flex-col gap-5" data-testid="ideas-materials">
+        <Line
+          id="story-one-line"
+          label="What's the story in one sentence?"
+          optional={false}
+          value={story.oneLine}
+          onChange={(oneLine) => set({ oneLine })}
+          placeholder="e.g. Neighbors want the town to stop a 120-foot cell tower next to the elementary school."
+        />
+        <Line
+          id="story-hook"
+          label="What's the hook for this platform?"
+          hint="The first line or image that stops the scroll. Any fact in it should also be in your key facts or outline."
+          value={story.hook}
+          onChange={(hook) => set({ hook })}
+          placeholder="e.g. 60 neighbors. One 120-foot tower."
+        />
+        <Line id="story-audience" label="Who's it for?" value={story.audience} onChange={(audience) => set({ audience })} placeholder="e.g. Parents in the district, commuters on Route 9" />
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="story-facts" className="font-semibold">
+            Key facts and must-include points <span className="font-normal text-ink-2">(optional)</span>
+          </label>
+          <p className="-mt-1 text-sm text-ink-2">Names, numbers, dates and quotes, confirmed only. The drafts won&apos;t state anything that isn&apos;t here or in your outline.</p>
+          <textarea
+            id="story-facts"
+            data-testid="story-facts"
+            rows={4}
+            maxLength={MAX_MUST}
+            value={story.keyFacts}
+            onChange={(e) => set({ keyFacts: e.target.value })}
+            placeholder={"e.g. Zoning board votes Nov. 18 at 7 p.m.\n“We weren't asked,” said parent Dana Ortiz."}
+            className={`${field} py-2`}
+          />
+        </div>
+
+        <fieldset className="flex flex-col gap-2" data-testid="story-assets">
+          <legend className="mb-1 font-semibold">
+            What do you have to show it? <span className="font-normal text-ink-2">(optional)</span>
+          </legend>
+          <p className="-mt-1 text-sm text-ink-2">This decides whether it can be a video, or text and graphics only.</p>
+          <div className="flex flex-wrap gap-2">
+            {ASSETS.map((a) => {
+              const on = story.assets.includes(a.id);
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  onClick={() => set({ assets: on ? story.assets.filter((x) => x !== a.id) : ASSETS.map((x) => x.id).filter((x) => x === a.id || story.assets.includes(x)) })}
+                  data-testid={`asset-${a.id}`}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 ${on ? "border-blue bg-blue-soft text-blue-ink" : "border-line-strong text-ink hover:bg-surface"}`}
+                >
+                  {on && <Check aria-hidden size={14} />}
+                  {a.label}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            aria-label="More about what you have"
+            data-testid="story-assets-note"
+            maxLength={MAX_IDEA_LINE}
+            autoComplete="off"
+            value={story.assetsNote}
+            onChange={(e) => set({ assetsNote: e.target.value })}
+            placeholder="e.g. Drone shot of the site, sit-down with the principal"
+            className={field}
+          />
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-2" data-testid="story-tone">
+          <legend className="mb-1 font-semibold">
+            Tone <span className="font-normal text-ink-2">(optional)</span>
+          </legend>
+          <div role="radiogroup" aria-label="Tone" className="grid gap-2 sm:grid-cols-3">
+            {IDEA_TONES.map((t) => {
+              const on = story.ideaTone === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  // The tone also sets serious or light, which decides the hooks Write offers.
+                  onClick={() => set(on ? { ideaTone: null, tone: null } : { ideaTone: t.id, tone: t.tone })}
+                  data-testid={`tone-${t.id}`}
+                  className={`flex flex-col gap-0.5 rounded-2xl border-2 p-3 text-left transition-colors duration-200 ${on ? "border-blue bg-blue-soft" : "border-line bg-bg hover:border-blue/50"}`}
+                >
+                  <span className="text-sm font-semibold">{t.label}</span>
+                  <span className="text-xs text-ink-2">{t.body}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <Line id="story-cta" label="Any call to action or follow-up?" value={story.cta} onChange={(cta) => set({ cta })} placeholder={'e.g. "Follow for the vote results", "Full story at 6"'} />
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="story-script" className="font-semibold">
+            Your outline or notes <span className="font-normal text-ink-2">(optional)</span>
+          </label>
+          <p className="-mt-1 text-sm text-ink-2">Anything else: what happened, who said what, what&apos;s next.</p>
+          <textarea
+            id="story-script"
+            data-testid="story-script"
+            rows={5}
+            maxLength={MAX_STORY_SCRIPT}
+            value={story.script}
+            onChange={(e) => set({ script: e.target.value })}
+            placeholder="e.g. Town council votes tonight on the cell tower. Neighbors worried about property values…"
+            className={`${field} py-2`}
+          />
+          <PrefilledNote story={story} />
+        </div>
+
+        <p className="text-xs text-ink-3">Approved or confirmed material only. No unaired plans or source names.</p>
+        {thin && <p className="text-sm text-amber-ink">Write needs a bit more to work from: add a key fact or a line of outline.</p>}
+      </div>
+    </>
   );
 }
 
@@ -427,113 +620,5 @@ function OptionCard({
         {on && <Check size={12} strokeWidth={3} />}
       </span>
     </button>
-  );
-}
-
-/** The answers so far, then where to go: Edit video only for a full package. */
-function NextStep({ story, onEdit }: { story: StoryInput; onEdit: (step: number) => void }) {
-  const idx = (id: StepId) => STEPS.findIndex((s) => s.id === id);
-  const pkg = story.material === "package";
-  const words = story.script.trim() ? story.script.trim().split(/\s+/).length : 0;
-  const pieces = storyPieces(story);
-  const none = <span className="text-ink-3">None</span>;
-  const rows: [string, ReactNode, StepId][] = [
-    ["Story", story.title.trim(), "story"],
-    ["Platform", shortPicks(story).map(shortLabel).join(", "), "platform"],
-    ["Length", story.lengthS ? `${story.lengthS} s` : <span className="text-ink-3">Not set</span>, "platform"],
-    ["You have", pkg ? "Full package" : "Ideas / story outline", "have"],
-    [
-      pkg ? "Transcript" : "Outline",
-      words ? `${words.toLocaleString()} word${words === 1 ? "" : "s"}` : <span className="text-amber-ink">Not added yet</span>,
-      "material",
-    ],
-    ["Include", story.mustInclude.trim() || none, "material"],
-    ["Leave out", story.mustAvoid.trim() || none, "material"],
-    ["Directions", story.directions.trim() || none, "material"],
-  ];
-
-  return (
-    <>
-      <div className="flex flex-col gap-1">
-        <h1 id="q" className="text-[1.75rem] leading-tight font-bold tracking-tight">
-          {pkg ? "What do you want to do first?" : "Next: write and plan"}
-        </h1>
-        <p className="text-ink-2">Your answers go with you. Come back here any time to change them.</p>
-      </div>
-
-      <div className={`grid gap-3 ${pkg ? "sm:grid-cols-2" : ""}`} data-testid="flow-destinations">
-        {pkg && (
-          <Destination
-            href="/edit"
-            icon={Clapperboard}
-            title="Edit video"
-            body="Cut the aired package into a vertical video. Your headline, length and editorial notes come with it; add the package video there."
-            testId="go-edit"
-          />
-        )}
-        <Destination
-          href="/write"
-          icon={PenLine}
-          title="Write / plan"
-          body={`Hooks, a script and a caption for ${shortPicks(story).length === 1 ? shortLabel(shortPicks(story)[0]) : `each of your ${shortPicks(story).length} platforms`}, drafted from your ${pkg ? "transcript" : "outline"}.`}
-          testId="go-write"
-          primary={!pkg}
-        />
-      </div>
-      {words > 0 && words < 8 && <p className="text-sm text-amber-ink">Write needs a few sentences to work from. Go back to Material to add more.</p>}
-
-      <dl className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl bg-surface text-sm" data-testid="flow-summary">
-        {rows.map(([k, v, id]) => (
-          <div key={k} className="flex items-start gap-3 px-4 py-2.5">
-            <dt className="w-24 shrink-0 font-semibold text-ink-2">{k}</dt>
-            <dd className="min-w-0 flex-1 break-words">{v}</dd>
-            <button type="button" onClick={() => onEdit(idx(id))} className="shrink-0 text-xs font-semibold text-blue-ink" aria-label={`Change ${k.toLowerCase()}`}>
-              Change
-            </button>
-          </div>
-        ))}
-      </dl>
-
-      {pieces.length > 0 && (
-        <details className="rounded-2xl bg-surface p-4" data-testid="flow-pieces">
-          <summary className="cursor-pointer text-sm font-semibold">Or make one piece at a time ({pieces.length})</summary>
-          <ul className="mt-3 flex flex-col gap-2">
-            {pieces.map(({ def, platforms }) => (
-                <li key={def.id}>
-                  <Link href={`/version/make/${def.id}`} className="group flex items-center gap-3 rounded-xl bg-bg px-3.5 py-2.5 transition-colors duration-200 hover:bg-surface-2">
-                    <FileText aria-hidden size={18} className="shrink-0 text-blue" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold">{def.label}</span>
-                      <span className="text-xs text-ink-2">{platforms.map((p) => shortLabel(p)).join(" · ")}</span>
-                    </span>
-                    <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-3" />
-                  </Link>
-                </li>
-              ))}
-          </ul>
-        </details>
-      )}
-    </>
-  );
-}
-
-function Destination({ href, icon: Icon, title, body, testId, primary = true }: { href: string; icon: typeof Video; title: string; body: string; testId: string; primary?: boolean }) {
-  return (
-    <Link
-      href={href}
-      data-testid={testId}
-      className={`group flex flex-col gap-3 rounded-2xl p-5 ring-1 transition-colors duration-200 ${primary ? "bg-blue-soft/60 ring-blue/20 hover:bg-blue-soft" : "bg-surface ring-line hover:bg-surface-2"}`}
-    >
-      <span className="inline-flex size-11 items-center justify-center rounded-full bg-blue text-white">
-        <Icon aria-hidden size={20} />
-      </span>
-      <span className="flex flex-col gap-1">
-        <span className="inline-flex items-center gap-1.5 text-lg font-bold tracking-tight">
-          {title}
-          <ArrowRight aria-hidden size={18} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-        </span>
-        <span className="text-sm text-ink-2">{body}</span>
-      </span>
-    </Link>
   );
 }

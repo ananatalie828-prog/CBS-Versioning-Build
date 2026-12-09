@@ -1,14 +1,14 @@
 "use server";
 import { LlmTooLongError, MAX_SCRIPT_CHARS, aiConfigured, versionScript } from "@/lib/ai";
 import { visitorId } from "@/lib/hub";
-import { MAX_DIRECTIONS, MAX_MUST } from "@/lib/story-input";
+import { MAX_DIRECTIONS, MAX_IDEA_LINE, MAX_MUST } from "@/lib/story-input";
 import { takeAiRequest } from "@/lib/usage";
 import { PLATFORMS, type ActionResult, type Platform, type Tone } from "@/lib/types";
 import type { PlatformDraftVM } from "@/lib/view-models";
 
 const cleanTone = (t: unknown): Tone | null => (t === "light" || t === "serious" ? t : null);
 const cleanPlatforms = (platforms: unknown): Platform[] => (Array.isArray(platforms) ? PLATFORMS.filter((p) => platforms.includes(p)) : []);
-const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim().slice(0, MAX_DIRECTIONS + 2 * MAX_MUST + 100) /* directions plus length, must include and must leave out */ : "");
+const cleanDirections = (d: unknown): string => (typeof d === "string" ? d.trim().slice(0, MAX_DIRECTIONS + 2 * MAX_MUST + 5 * MAX_IDEA_LINE + 300) /* directions plus length, must include, must leave out and the ideas answers */ : "");
 
 /**
  * Drafts per-platform versions of an approved script, following the
