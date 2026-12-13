@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, Clapperboard, FolderOpen, GraduationCap, House, MessageCircleQuestion, PenLine, SlidersHorizontal, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Clapperboard, FolderOpen, GraduationCap, House, MessageCircleQuestion, PenLine, SlidersHorizontal, SquareArrowOutUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProjects } from "./ProjectProvider";
@@ -78,6 +78,16 @@ function Sidebar({ pathname }: { pathname: string }) {
       {/* The open project's name goes back to its story. */}
       <Link href={project ? "/start" : "/"} className="hidden shrink-0 px-2 lg:block" data-testid="project-title" title={project ? "Back to this project's story" : "MSJ Hub home"}>
         <Logo project={project?.name} />
+      </Link>
+      {/* Under the project's name, the way to another project: the Projects page. The narrow rail has Projects in its list instead. */}
+      <Link
+        href="/projects"
+        title={project ? "Switch project" : "Pick a project"}
+        data-testid="switch-project"
+        className="mt-1 hidden min-h-9 shrink-0 items-center gap-1.5 self-start rounded-full px-3 text-xs font-semibold text-blue-ink transition-colors duration-200 hover:bg-blue-soft lg:inline-flex"
+      >
+        <ArrowLeftRight aria-hidden size={14} />
+        {project ? "Switch project" : "Pick a project"}
       </Link>
 
       <p className="mt-5 hidden px-3 text-[0.6875rem] font-bold tracking-[0.08em] text-green uppercase lg:block">In the hub</p>
