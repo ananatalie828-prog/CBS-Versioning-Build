@@ -32,7 +32,7 @@ If you're asked for a set length (say 30 seconds), use it. Otherwise use the sho
 Station accounts are business accounts. They can't use the personal music libraries.
 - **TikTok:** use the Commercial Music Library.
 - **Instagram:** use the Meta Sound Collection (verify in the app).
-- For hard news, natural sound often beats music.
+- **Natural sound for hard news.** It often beats music.
 
 ## Streaming
 You don't need to make a separate streaming version unless your producer asks. Streaming carries the newscast, sometimes a custom version or a replay at the top or bottom of the hour.

@@ -4,14 +4,14 @@ How the hub works: tell it the story you're versioning, and it says where the st
 
 ## Start a story
 - **Home → "What story are you versioning?"** for a story you're covering, or pick one of Chartbeat's top stories below it. A Chartbeat pick comes with its headline, tone and topics filled in.
-- Answer the questions:
+- **Answer the questions:**
   1. The story in a headline.
   2. **Serious or light.** Decides the platforms and which hooks are allowed.
   3. **The script, or a description.** Paste the approved script once; every piece page fills it in for you.
   4. **What it's about** (crime and courts, weather and traffic, politics, community, and so on).
   5. **Three details:** a long interview or extra footage (5+ minutes)? Will you be on camera? Strong photos, or several key facts to walk through?
-- Your answers and script stay on your phone or computer. The hub doesn't store them, and they don't follow you to another device.
-- Every story you start is saved on that device. Pick any of them up again from **Continue a story** on Home, or remove ones you're done with.
+- **It stays on your device.** Your answers and script stay on your phone or computer. The hub doesn't store them, and they don't follow you to another device.
+- **Pick up where you left off.** Every story you start is saved on that device. Pick any of them up again from **Continue a story** on Home, or remove ones you're done with.
 
 ## How it decides where the story goes
 The plan updates as you answer. The station's posting rules decide it, not AI:
@@ -31,11 +31,11 @@ Each story gets a list of pieces, first to last: **Hook options**, vertical vide
 - **A ready prompt** with your script already in it. **Write my…** drafts it here, or **Copy prompt** to use it in Claude or Scout. The AI plans before it writes, so the draft starts appearing after about 20–40 seconds and fills in as it's written.
 
 ## Drafts
-- Drafts use only the facts, names, numbers and quotes in what you pasted, and mark anything missing as [CHECK: …].
-- Every draft starts with labelled hook options. Pick one, rewrite, check it against your script, then post it yourself.
-- AI requests are limited to 30 a day per browser.
+- **Your facts only.** Drafts use only the facts, names, numbers and quotes in what you pasted, and mark anything missing as [CHECK: …].
+- **Hooks first.** Every draft starts with labelled hook options. Pick one, rewrite, check it against your script, then post it yourself.
+- **30 a day.** AI requests are limited to 30 a day per browser.
 
 ## Working with the social team
-- Assignments and story notes live in WolfTech. Tell the social team where your versions went live (Slack or the WolfTech story).
-- Footage in Mimir is available to social producers without sending files around. Point them to the clip and timecode.
-- Got a strong moment that didn't make air? Flag it to the social team the same way.
+- **WolfTech for assignments.** Assignments and story notes live there. Tell the social team where your versions went live (Slack or the WolfTech story).
+- **Mimir for footage.** It's available to social producers without sending files around. Point them to the clip and timecode.
+- **Flag what didn't make air.** Got a strong moment that didn't make it? Flag it to the social team the same way.

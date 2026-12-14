@@ -27,10 +27,10 @@ Write for sharing: specific, useful, local information people forward to someone
 - **End with one next step,** usually "Full story at 5 on [station]". People who see local news clips on social often go on to look for more and watch the newscast.
 
 ## Developing stories: one thread
-- First post: what's confirmed now, with attribution.
-- Add a reply in the same thread for each new **confirmed** fact. Start the reply with "UPDATE:" and the time.
-- Don't post rumors or what "people are saying". A post is a tip, not a fact, until you've checked it.
-- Breaking news goes to the desk first. Don't post it from your own account before the station has it.
+- **First post.** What's confirmed now, with attribution.
+- **Updates as replies.** Add a reply in the same thread for each new **confirmed** fact. Start the reply with "UPDATE:" and the time.
+- **No rumors.** Don't post rumors or what "people are saying". A post is a tip, not a fact, until you've checked it.
+- **Desk first.** Breaking news goes to the desk first. Don't post it from your own account before the station has it.
 
 ## Video and photos
 - **Shape:** vertical (9:16) or horizontal (16:9) both work. X recommends 16:9 or square for the feed.
@@ -41,15 +41,15 @@ Write for sharing: specific, useful, local information people forward to someone
 - **Viewer video:** before using it, find out who shot it, confirm where and when, check what it shows, get permission, and credit them by name.
 
 ## Serious stories
-- No hooks built on outrage, "us vs. them" framing or suspense. Studies show negative words and attacks on the other political side get more clicks and shares, and that false news spreads faster than true news on X. Don't compete on that.
-- Being accurate also protects reach. When a Community Note is attached to a post, it gets about half as many reposts afterwards (PNAS, 2025). Exact attribution makes a note much less likely.
-- Don't name a victim unless your aired script does.
-- Don't argue with people in the replies. Answer questions and correct mistakes.
+- **No outrage hooks.** Nothing built on outrage, "us vs. them" framing or suspense. Studies show negative words and attacks on the other political side get more clicks and shares, and that false news spreads faster than true news on X. Don't compete on that.
+- **Accuracy protects reach.** When a Community Note is attached to a post, it gets about half as many reposts afterwards (PNAS, 2025). Exact attribution makes a note much less likely.
+- **Don't name victims.** Not unless your aired script does.
+- **Don't argue in the replies.** Answer questions and correct mistakes.
 
 ## If you get something wrong
 - **Typo, within the hour:** use **Edit** if the account has it. Earlier versions stay visible to everyone.
 - **Factual error:** post a correction that says what was wrong. Screenshot the original, then delete it. Correct it everywhere the error went, not just on X. Have someone read the correction before it goes up.
-- Tell the social team. Your station's own corrections policy comes first.
+- **Tell the social team.** Your station's own corrections policy comes first.
 
 ## Before you post
 - Confirmed, attributed, and something you would say on air
