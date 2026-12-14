@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, CheckCheck, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
 import { suspectWordChecks } from "@/lib/edit/segments";
@@ -64,6 +64,7 @@ export function WordsReview({
   edits,
   onEdits,
   onBuild,
+  building = null,
   onBack,
   punctuation,
   corrected,
@@ -77,6 +78,8 @@ export function WordsReview({
   onEdits: (next: CaptionEdits) => void;
   /** Builds the files from the plan and these words. */
   onBuild: () => void;
+  /** How far building has got checking the cut against the footage, 0 to 100; null when it isn't building. */
+  building?: number | null;
   /** Back to the plan review, for a change that needs a new plan. */
   onBack: () => void;
   punctuation: CaptionPunctuation;
@@ -291,9 +294,9 @@ export function WordsReview({
           )}
 
           <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
-            <button type="button" data-testid="words-build" disabled={left > 0} onClick={onBuild} className={`${btn.base} ${btn.primary} w-full`}>
-              {clear && <Check aria-hidden size={18} />}
-              {clear ? "Words look right, build the files" : "Build the files"}
+            <button type="button" data-testid="words-build" disabled={left > 0 || building != null} onClick={onBuild} className={`${btn.base} ${btn.primary} w-full`}>
+              {building != null ? <LoaderCircle aria-hidden size={18} className="animate-spin" /> : clear && <Check aria-hidden size={18} />}
+              {building != null ? `Checking every cut against the footage, ${building}%` : clear ? "Words look right, build the files" : "Build the files"}
             </button>
             <p className="text-xs text-ink-2">
               {left

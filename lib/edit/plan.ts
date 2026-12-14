@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { completeJson, editModel, extractJson, LlmError, streamText, type LlmPart } from "../llm";
-import { MIN_PICTURE } from "./cut";
+import { minScene } from "./scenes";
+import { sequenceRate } from "./xml";
 import { locate, VERIFIED_SCORE, wordEnd } from "./text";
 import { tastePromptBlock, type StationTaste } from "../station-taste";
 import type { Brief, Feedback, Plan, PlanBeat, PlanCheck, Shot, SourceInfo, Word } from "./types";
@@ -185,8 +186,10 @@ function briefText(b: Brief, sources: SourceInfo[]): string {
 
 function userContent(input: PlanInput, withFrames: boolean, extra: string): LlmPart[] {
   // A shot too short to show cleanly (a few frames between two cuts) is kept for its edges but not offered:
-  // the cutter would leave it out (MIN_PICTURE). A shot pointing at one of them for its picture gets its own frame.
-  const shots = input.shots.filter((s) => s.end - s.start >= MIN_PICTURE);
+  // the cutter holds each shot for 15 frames at the reel's rate (minScene). A shot pointing at one of them for its
+  // picture gets its own frame.
+  const shortest = minScene(sequenceRate(input.sources).fps);
+  const shots = input.shots.filter((s) => s.end - s.start >= shortest - 1e-6);
   const offered = new Set(shots.map((s) => s.id));
   const parts: LlmPart[] = [
     { type: "text", text: `<brief>\n${briefText(input.brief, input.sources)}\n</brief>` },

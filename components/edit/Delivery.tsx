@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
 import { cleanFolder, folderProblem, usableFolder } from "@/lib/edit/folder";
 import { RenderError, renderPreview } from "@/lib/edit/browser/render";
+import { noteText, type SceneNote } from "@/lib/edit/scenes";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
 import type { Logo } from "@/lib/station-logo";
 import { sequenceRate } from "@/lib/edit/xml";
@@ -46,6 +47,7 @@ export function Delivery({
   onFolder,
   font,
   logos = NO_LOGOS,
+  checked,
 }: {
   slug: string;
   version: number;
@@ -64,11 +66,15 @@ export function Delivery({
   font?: string;
   /** The station's logos as the XML places them, drawn into the preview the same way. */
   logos?: { blob: Blob; placement: Logo }[];
+  /** What the cut was checked against when the files were made (EditDelivery.checked). */
+  checked?: "frames" | "shots";
 }) {
   const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
   const [renderError, setRenderError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // What the preview shows that may read as a flash, once it's made.
+  const [eye, setEye] = useState<SceneNote[] | null>(null);
   const base = (slug.trim() || "reel").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + `_v${version}`;
   const srcMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const originalNames = useMemo(() => sources.map((s) => s.originalName), [sources]);
@@ -78,7 +84,7 @@ export function Delivery({
   useEffect(() => {
     const abort = new AbortController();
     let url = "";
-    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font, logos }, setProgress, abort.signal)
+    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font, logos, onScenes: (n) => !abort.signal.aborted && setEye(n) }, setProgress, abort.signal)
       .then((blob) => {
         if (abort.signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -174,6 +180,16 @@ export function Delivery({
             )}
             <OriginalsFolder key={folder} folder={folder} fileNames={originalNames} onFolder={onFolder} />
             {warnings.length > 0 && <Notice tone="amber">Check by ear: {warnings.join(" ")}</Notice>}
+            {checked === "shots" && (
+              <div data-testid="delivery-unchecked">
+                <Notice tone="amber">This browser couldn&apos;t read the footage frame by frame, so the cuts were placed from the shot list alone. Watch the preview for a few frames of the wrong shot at a cut.</Notice>
+              </div>
+            )}
+            {eye && eye.length > 0 && (
+              <div data-testid="delivery-eye">
+                <Notice tone="amber">Check by eye in the preview, a picture there may flash: {eye.map(noteText).join("; ")}.</Notice>
+              </div>
+            )}
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="caps-h">
