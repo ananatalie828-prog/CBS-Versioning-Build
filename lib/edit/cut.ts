@@ -474,11 +474,9 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
         // Follow the audio, and punch in or out at every cut so the face doesn't jump.
         const other = (z: number) => (z > shot.zoom ? shot.zoom : round3(shot.zoom * PUNCH_IN));
         let zoom = shot.zoom;
-        // Two soundbites from one take, back to back, would jump: the same framing, a different moment.
-        // The second opens punched in (or out), as a cut inside a take does. The planner is asked to
-        // cover such a join with b-roll; this catches the joins it leaves bare.
-        const prev = out.video[out.video.length - 1];
-        if (prev && r0 < 1e-6 && prev.beat !== beat.n && prev.source === shot.source && Math.abs(prev.zoom - zoom) < 1e-6 && Math.abs(prev.cx - shot.cx) < 0.1 && Math.abs(prev.src_in + (prev.reel_out - prev.reel_in) - beatToSrc(segs, r0).t) > 0.05) zoom = other(zoom);
+        // A soundbite opens at its planned zoom, even right after another from the same take: the
+        // planner is told to cover that join with b-roll. A punch-in there was tried and dropped
+        // (20261214): it also caught b-roll from the same package before a soundbite, which isn't a jump.
         let x = r0;
         while (x < r1 - 1e-6) {
           const { seg } = beatToSrc(segs, x);
