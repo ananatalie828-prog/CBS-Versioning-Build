@@ -171,12 +171,6 @@ export const LENGTH_MAX_S = 180;
 export const LENGTH_STEP_S = 5;
 /** Whether a number is a length the sliders can be set to. */
 export const isTargetLength = (s: unknown): s is number => typeof s === "number" && Number.isInteger(s) && s >= LENGTH_MIN_S && s <= LENGTH_MAX_S && s % LENGTH_STEP_S === 0;
-
-/**
- * The lengths the platform step used to offer, 00:15 to 01:45. The Editor
- * still shares only these with the story (components/edit/EditRoute.tsx).
- */
-export const LENGTH_OPTIONS = [15, 30, 45, 60, 75, 90, 105] as const;
 export const MAX_MUST = 1000;
 
 /** The range of lengths, in seconds, that suits every picked platform with a known range; null if nothing's known or they don't overlap. */

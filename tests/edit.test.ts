@@ -1197,17 +1197,20 @@ describe("no jumps in the picture", () => {
     expect(cut.video[0].zoom).toBe(1);
   });
 
-  it("punches in where two soundbites from one take meet, so the face doesn't jump", () => {
+  it("doesn't punch in where two soundbites from one take meet: the planner is told to cover that join", () => {
     const { info, an } = fakeSource("s1", [...line(1, first), ...line(12, second)]);
     const cut = buildCut([beat(1, first, 0.9, 3.6, [take(0.9, 3.6)]), beat(2, second, 11.9, 14.7, [take(11.9, 14.7)])], new Map([["s1", an]]), new Map([["s1", info]]));
-    const [a, b] = [cut.video.find((v) => v.beat === 1)!, cut.video.find((v) => v.beat === 2)!];
-    expect(a.zoom).toBe(1);
-    expect(b.zoom).toBe(PUNCH_IN);
+    expect(cut.video.map((v) => v.zoom)).toEqual(cut.video.map(() => 1));
   });
 
-  it("doesn't punch in when the next soundbite frames the other face of a two-shot", () => {
-    const { info, an } = fakeSource("s1", [...line(1, first), ...line(12, second)]);
-    const cut = buildCut([beat(1, first, 0.9, 3.6, [take(0.9, 3.6)]), beat(2, second, 11.9, 14.7, [{ ...take(11.9, 14.7), cx: 0.75 }])], new Map([["s1", an]]), new Map([["s1", info]]));
-    expect(cut.video.map((v) => v.zoom)).toEqual(cut.video.map(() => 1));
+  it("doesn't punch in a soundbite after b-roll from the same package", () => {
+    const vo = "The ferry stopped running on Monday night";
+    const { info, an } = fakeSource("s1", [...line(1, vo), ...line(12, first)], 40);
+    const harbor = { ...take(20.5, 23.5), shot: "s1-V9", shot_start: 20, shot_end: 30, label: "Harbor" };
+    const maria = { ...take(11.9, 14.7), shot: "s1-V2", shot_start: 11, shot_end: 19 };
+    const vb = beat(1, vo, 0.9, 3.8, [harbor]);
+    const cut = buildCut([{ ...vb, audio: { ...vb.audio, kind: "VO", speaker: "Reporter" } }, beat(2, first, 11.9, 14.7, [maria])], new Map([["s1", an]]), new Map([["s1", info]]));
+    expect(cut.video.find((v) => v.beat === 1)!.source).toBe("s1");
+    expect(cut.video.filter((v) => v.beat === 2).map((v) => v.zoom)).toEqual([1]);
   });
 });

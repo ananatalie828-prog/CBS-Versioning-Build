@@ -6,7 +6,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { heldPackage } from "@/lib/edit/browser/handoff";
 import { loadEditSession, saveEditSession, type EditSession } from "@/lib/edit/browser/session-store";
 import { storyStarted, writeSlot } from "@/lib/projects";
-import { LENGTH_OPTIONS } from "@/lib/story-input";
+import { isTargetLength } from "@/lib/story-input";
 import { Loading } from "../Loading";
 import { NewProjectNote, nameFrom, useNewProject } from "../NewProject";
 import { NoProject } from "../ProjectProvider";
@@ -71,15 +71,14 @@ function ProjectEdit(props: Omit<ComponentProps<typeof EditScreen>, "initialBrie
   let session = loaded.session;
   // A video dropped on the story page since Edit was last open joins a brief that has no footage yet.
   if (session && pkg && session.stage === "brief" && session.brief.rows.length === 0) session = { ...session, brief: { ...session.brief, rows: [newRow(pkg)] } };
-  // Until a plan is drafted, the length picked on the story's platform step is the target here too.
-  // A length set on the slider here that the platform step doesn't offer (say 2 minutes) stays: the story can't hold it.
-  if (session && session.stage === "brief" && story.lengthS && session.brief.brief.lengthS !== story.lengthS && (LENGTH_OPTIONS as readonly number[]).includes(session.brief.brief.lengthS))
+  // Until a plan is drafted, the story's length (Write's slider) is the target here too.
+  if (session && session.stage === "brief" && isTargetLength(story.lengthS) && session.brief.brief.lengthS !== story.lengthS)
     session = { ...session, brief: { ...session.brief, brief: { ...session.brief.brief, lengthS: story.lengthS } } };
 
   const onSession = (s: EditSession) => {
-    // ...and a length picked here goes back to the story, so the two always agree.
+    // ...and a length set here goes back to the story, so the Editor and Write always agree.
     const l = s.brief.brief.lengthS;
-    if (s.stage === "brief" && l !== story.lengthS && (LENGTH_OPTIONS as readonly number[]).includes(l)) update({ ...story, lengthS: l });
+    if (s.stage === "brief" && l !== story.lengthS && isTargetLength(l)) update({ ...story, lengthS: l });
     void saveEditSession(story.id, s);
     writeSlot(story.id, "edit-meta", { stage: s.stage, version: s.plans.at(-1)?.version ?? 0 });
   };

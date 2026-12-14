@@ -74,7 +74,7 @@ Reframing 16:9 to 9:16: the vertical frame shows only about a third of the sourc
 - Watch out for scene cuts: a cx read from one frame holds only for that shot. Every shot gets its own cx.
 - For a slow pan across a photo or wide shot with "fill", set cx and cx_end.
 - zoom is 1, or 1.12 for a punch-in that hides a cut in one continuous take.
-- Two soundbites from the same interview take, back to back, make a jump cut: the same framing at a different moment. Cover the join with b-roll (a shot over the end of the first or the start of the second), or put another beat between them. A join left bare is punched in automatically.
+- Two soundbites from the same interview take, back to back, make a jump cut: the same framing at a different moment. Never leave that join bare: cover it with b-roll (a shot over the end of the first or the start of the second), or put another beat between them.
 
 Pace: follow <station_style> when it's given; without it, b-roll shots run about 2 to 4 seconds. Anything under about 1.2 seconds is unreadable: no shot that short except inside a deliberate quick montage (3 to 4 quick shots on a list). Use a quick montage or a long hold over 5 seconds wherever the story calls for one; there is no limit on how many. When in doubt: fewer, real, obvious. The strongest edits use one clearly right shot per idea, not the most shots.
 
