@@ -28,11 +28,17 @@ import { SEQUENCE, type Caption, type SourceInfo } from "../types";
 import { placement } from "../xml";
 import { captionBold } from "../../station-taste";
 import { logoBox, type Logo } from "../../station-logo";
-import { once, videoFor } from "./media";
+import { GRAY_H, GRAY_W, grayOf, once, videoFor } from "./media";
+import { reelNotes, type SceneNote } from "../scenes";
 
 export class RenderError extends Error {}
 
 export interface RenderInput {
+  /**
+   * Called once the preview is made, with what it shows that the viewer may take for a flash (reelNotes):
+   * scenes up for under 15 frames, parts of a dissolve at a cut.
+   */
+  onScenes?: (notes: SceneNote[]) => void;
   files: Map<string, File>;
   sources: Map<string, SourceInfo>;
   cut: Cut;
@@ -348,8 +354,12 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
 
     const total = Math.max(1, Math.round(cut.duration * fps));
     const captionAt = (t: number) => captions.find((c) => t >= c.in && t < c.out)?.text ?? null;
+    // A small grey copy of the footage in each frame, for the check by eye (reelNotes).
+    const look = input.onScenes ? new OffscreenCanvas(GRAY_W, GRAY_H).getContext("2d", { willReadFrequently: true }) : null;
+    const grays: (Uint8Array | undefined)[] = [];
+    const clipOf = new Int32Array(total).fill(-1);
     let frame = 0;
-    for (const clip of cut.video) {
+    for (const [ci, clip] of cut.video.entries()) {
       const f0 = Math.max(frame, Math.round(clip.reel_in * fps));
       const f1 = Math.min(total, Math.round(clip.reel_out * fps));
       if (f1 <= f0) continue;
@@ -363,6 +373,11 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
       let j = f0;
       for await (const image of readers.get(clip.source)!.frames(times)) {
         if (signal?.aborted) throw new RenderError("Stopped.");
+        if (look && image) {
+          look.drawImage(image, 0, 0, GRAY_W, GRAY_H);
+          grays[j] = grayOf(look);
+          clipOf[j] = ci;
+        }
         drawFrame(ctx, W, H, image, clip, sources.get(clip.source), (j - f0) / (f1 - f0), captionAt(j / fps), font, logos);
         await video.add(j / fps, 1 / fps);
         j++;
@@ -378,6 +393,16 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
     await output.finalize();
     const buffer = output.target.buffer;
     if (!buffer) throw new RenderError("The preview came out empty. Try again.");
+    if (input.onScenes) {
+      try {
+        // Frames with no picture (a gap, black) take the one before: never a change of their own.
+        let last = grays.find(Boolean) ?? new Uint8Array(GRAY_W * GRAY_H);
+        const dense = Array.from({ length: total }, (_, k) => (last = grays[k] ?? last));
+        input.onScenes(reelNotes(dense, clipOf, cut.video, fps));
+      } catch (err) {
+        console.warn("Preview: the check by eye couldn't be made", err);
+      }
+    }
     onProgress(1);
     return new Blob([buffer], { type: "video/mp4" });
   } catch (err) {

@@ -2,6 +2,8 @@ import { Envelope } from "./envelope";
 import { paceOf, type Pace } from "../station-taste";
 import { FILLER, locate, norm, tokens, wordEnd } from "./text";
 import type { PlanBeat, PlanShot, ShotEdges, ShotFit, SourceAnalysis, SourceInfo, Trim, Word } from "./types";
+import { holdScenes, joinPieces, LIP_LEAD, minScene, splitClip, type Piece } from "./scenes";
+import { sequenceRate } from "./xml";
 
 /**
  * Turns a plan into exact cuts. The model picks lines and shots; this code
@@ -32,11 +34,12 @@ export const SLIP_MAX = 1 / 24;
  * notice up to about 125 ms (same source). Three frames at 30 fps stays under that, and saves the short
  * punched-in cover that would otherwise flicker on screen.
  */
-export const SLIP_HEAD_MAX = 0.1;
+export const SLIP_HEAD_MAX = LIP_LEAD;
 /**
- * Nothing is on screen for less than this, seconds: 15 frames at 30 fps. From Sean Barnacoat (WBZ), Dec 7
- * 2026: 15 to 20 frames is the floor, a full second would rule out legitimate fast cuts of 0.5 to 0.7 s.
- * A shorter piece of picture reads as a flash frame or a mistake.
+ * Nothing is on screen for less than 15 frames. From Sean Barnacoat (WBZ), Dec 7 2026: 15 to 20 frames is
+ * the floor, a full second would rule out legitimate fast cuts of 0.5 to 0.7 s. A shorter piece of picture
+ * reads as a flash frame or a mistake. This is that floor at 29.97 fps, seconds; the cutter counts it in
+ * frames at the reel's own rate (minScene in scenes.ts), so at 23.976 it is 0.63 s.
  */
 export const MIN_PICTURE = 0.5;
 
@@ -67,6 +70,11 @@ export interface VideoClip {
   fit: ShotFit;
   /** Other frames of the speaker's shot, punched in, covering where the line runs past the shot (see buildCut). */
   cover?: "head" | "tail";
+  /**
+   * The line's own picture, in step with its words: the speaker, or a voice-over over the picture it aired
+   * with. It may run across the package's own cuts, as aired. Without it the clip is b-roll, cut for one scene.
+   */
+  sync?: boolean;
 }
 
 export interface BeatCut {
@@ -338,8 +346,12 @@ export function keepWholePieces(a: number, b: number, cuts: [number, number][], 
 export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>, pace: Pace = paceOf()): Cut {
   const out: Cut = { beats: [], audio: [], video: [], duration: 0 };
   let reel = 0;
+  const fps = sequenceRate([...sources.values()]).fps;
+  // The shortest any picture may be on screen: MIN_SCENE_FRAMES at the reel's rate.
+  const minPic = minScene(fps);
   // A quick montage is a beat that plans 3 or more shots under the minimum. A reel may have as many as its story needs.
   const montageBeats = new Set(beats.filter((b) => b.video.filter((v) => v.src_out - v.src_in < pace.minShot).length >= 3).map((b) => b.n));
+  void MONTAGE_MIN;
   for (const beat of beats) {
     const an = analyses.get(beat.audio.source);
     const [a, b] = snapLine(beat, an);
@@ -350,16 +362,16 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     // (keepWholePieces). A voice-over file with no picture can't show one, so it's cut freely.
     const found = beat.keep_pauses || beat.audio.kind !== "VO" ? null : findTrims(a, b, an);
     const pictured = sources.get(beat.audio.source)?.hasVideo ?? false;
-    const trimmed = !found ? { cuts: [], trims: [] } : pictured ? keepWholePieces(a, b, found.cuts, found.trims, MIN_PICTURE, an?.words) : found;
+    const trimmed = !found ? { cuts: [], trims: [] } : pictured ? keepWholePieces(a, b, found.cuts, found.trims, minPic, an?.words) : found;
     const layout = (cuts: [number, number][]) => {
       const segs = subtract(a, b, cuts);
       const D = segs.reduce((acc, [s, e]) => acc + (e - s), 0);
 
-      const minShot = montageBeats.has(beat.n) ? MONTAGE_MIN : pace.minShot;
+      const minShot = montageBeats.has(beat.n) ? minPic : pace.minShot;
       const usableOf = (s: PlanShot) => usableShot(s.shot_start!, s.shot_end!, sources.get(s.source)?.duration ?? Infinity, edgesOf(s, analyses));
       const known = (s: PlanShot) => !isSync(s, beat) && s.shot_start != null && s.shot_end != null;
-      // B-roll too short to show for MIN_PICTURE is left out: any use of it would be a flash.
-      const planned = beat.video.filter((s) => !known(s) || lengthOf(usableOf(s)) >= MIN_PICTURE - 1e-6);
+      // B-roll too short to show for the minimum is left out: any use of it would be a flash.
+      const planned = beat.video.filter((s) => !known(s) || lengthOf(usableOf(s)) >= minPic - 1e-6);
       const under = (r0: number, r1: number) => {
         const fill = lineShot(beat, an, sources, beatToSrc(segs, r0).t);
         return fill ? [{ shot: fill, r0, r1 }] : [];
@@ -377,11 +389,11 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
         const take = (shot: PlanShot, room: number) => {
           if (room <= 1e-6) return;
           let len = Math.min(room, left);
-          if (left - len > 1e-6 && left - len < MIN_PICTURE) {
-            // Never leave a sliver for the last piece: this one stops short to give it MIN_PICTURE. Under two
-            // MIN_PICTUREs left, that can't be done: wait for a shot that takes all of it.
-            if (left < 2 * MIN_PICTURE) return;
-            len = left - MIN_PICTURE;
+          if (left - len > 1e-6 && left - len < minPic) {
+            // Never leave a sliver for the last piece: this one stops short to give it the minimum. Under two
+            // minimums left, that can't be done: wait for a shot that takes all of it.
+            if (left < 2 * minPic) return;
+            len = left - minPic;
           }
           pieces.push({ shot, len });
           left -= len;
@@ -390,7 +402,7 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
         for (const s of next) {
           if (left <= 1e-6) break;
           const room = lengthOf(usableShot(s.start, s.end, fileEnd, s.exact));
-          if (room < MIN_PICTURE - 1e-6) continue; // a sliver: never on screen
+          if (room < minPic - 1e-6) continue; // a sliver: never on screen
           take({ ...sp.shot, shot: s.id, src_in: s.start, src_out: s.end, shot_start: s.start, shot_end: s.end, label: `${sp.shot.label} (continued)`, cue: "" }, room);
         }
         if (left > 1e-6) return [sp]; // not enough whole shots in the whole file: the b-roll runs long (rare)
@@ -400,17 +412,17 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
       const capped = planned.length ? capSpans(shotSpans(planned, segs, D, an?.words ?? [], pace.cueLead, minShot), beat, usableOf) : under(0, D);
       // Where the b-roll ran out (no shot had room), the picture under the line takes the rest, rather than the
       // b-roll running on into whatever was shot next. The b-roll keeps its own whole length, and the picture
-      // under the line at least MIN_PICTURE, unless that leaves the b-roll under it too.
+      // under the line at least the minimum, unless that leaves the b-roll under it too.
       const spans = (capped.length ? capped : shotSpans(beat.video, segs, D, an?.words ?? [], pace.cueLead, minShot)).flatMap((sp) => {
         if (!known(sp.shot)) return [sp];
         const len = sp.r1 - sp.r0;
         // A sliver (only here when every planned shot was one) has nothing it may show.
         const room = lengthOf(usableOf(sp.shot));
-        const own = room >= MIN_PICTURE - 1e-6 ? room : 0;
+        const own = room >= minPic - 1e-6 ? room : 0;
         const over = len - own;
         if (over <= 1e-3) return [sp];
-        let keep = len - Math.max(over, MIN_PICTURE);
-        if (keep < MIN_PICTURE) keep = 0;
+        let keep = len - Math.max(over, minPic);
+        if (keep < minPic) keep = 0;
         const fill = under(sp.r0 + keep, sp.r1);
         if (fill.length) return keep > 0 ? [{ ...sp, r1: sp.r0 + keep }, ...fill] : fill;
         // No picture under the line (a voiceover recorded on its own): the b-roll carries on into the shots
@@ -464,6 +476,7 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
           opens: opens && x === r0,
           fit: shot.fit ?? "fill",
           ...(cover ? { cover } : {}),
+          ...(isSync(shot, beat) ? { sync: true } : {}),
         });
       };
       if (isSync(shot, beat)) {
@@ -518,13 +531,43 @@ export function buildCut(beats: PlanBeat[], analyses: Map<string, SourceAnalysis
     out.beats.push({ n: beat.n, reel_in: round3(reel), reel_out: round3(reel + D), segs, trims });
     reel += D;
   }
-  out.video = bridgeGaps(splitEdits(out.video, analyses, sources), analyses, sources, pace.bridgeGap);
+  out.video = holdShots(bridgeGaps(splitEdits(out.video, analyses, sources), analyses, sources, pace.bridgeGap), analyses, sources, fps);
   out.duration = round3(reel);
   return out;
 }
 
-/** Shots inside a quick montage may run this short: no shorter than anything else may (MIN_PICTURE). */
+/** Shots inside a quick montage may run this short: no shorter than anything else may (the minimum, at 29.97 fps). */
 export const MONTAGE_MIN = MIN_PICTURE;
+
+/**
+ * The cut's pictures as the shot list sees them: each clip split where it
+ * crosses a shot change (only the line's own picture does), each piece's room
+ * the usable part of its shot, as usableShot gives it. Unknown where the
+ * file has no shot list.
+ */
+export function shotPieces(video: VideoClip[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>): Piece[] {
+  return video.flatMap((c, i): Piece[] => {
+    const shots = analyses.get(c.source)?.shots ?? [];
+    const fileEnd = sources.get(c.source)?.duration ?? Infinity;
+    const end = c.src_in + (c.reel_out - c.reel_in);
+    const lip = c.face && !c.cover;
+    const under = shots.filter((s) => s.end > c.src_in + 1e-3 && s.start < end - 1e-3);
+    if (!under.length) return [{ clip: c, from: i, key: null, lo: c.src_in, hi: end, lip }];
+    return splitClip(
+      c,
+      under.slice(1).map((s) => s.start),
+    ).map((clip) => {
+      const s = under.find((x) => x.end > clip.src_in + 1e-3) ?? under[under.length - 1];
+      const [lo, hi] = usableShot(s.start, s.end, fileEnd, s.exact);
+      return { clip, from: i, key: `${c.source}/${s.id}`, lo, hi, lip };
+    });
+  });
+}
+
+/** Every shot the cut shows stays up for the minimum (holdScenes), as far as the shot list can tell. */
+function holdShots(video: VideoClip[], analyses: Map<string, SourceAnalysis>, sources: Map<string, SourceInfo>, fps: number): VideoClip[] {
+  return joinPieces(holdScenes(shotPieces(video, analyses, sources), fps).pieces);
+}
 
 /** Where a cue word starts, searching the line's words after `lo`. Null if it isn't there. */
 export function cueTime(cue: string | undefined, words: Word[], lo: number, hi: number): number | null {

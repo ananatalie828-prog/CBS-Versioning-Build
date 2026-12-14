@@ -40,6 +40,12 @@ export interface EditDelivery {
   logos?: Logo[];
   /** The folder the XML says the logos are in, so a new footage folder keeps it. */
   logoFolder?: string;
+  /**
+   * What the cut was checked against before the files were made: "frames", every frame around every clip
+   * (cleanCut); "shots", only the shot list, because the footage couldn't be read frame by frame. Missing in
+   * files made before the check existed.
+   */
+  checked?: "frames" | "shots";
 }
 
 export interface EditSession {

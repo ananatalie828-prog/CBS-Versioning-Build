@@ -3,6 +3,7 @@ import { Check, LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCut } from "@/lib/edit/cut";
 import { checkFileSize, decodeAudio, detectFps, detectShots, envelopeOf, isSilent, MediaError, probe, silentMessage, type FramedShot } from "@/lib/edit/browser/media";
+import { readScenes } from "@/lib/edit/browser/frames";
 import { recentFolders, rememberFolder } from "@/lib/edit/browser/folders";
 import { heldWords } from "@/lib/edit/browser/handoff";
 import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browser/plan-client";
@@ -12,6 +13,7 @@ import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } 
 import { cleanFolder, usableFolder } from "@/lib/edit/folder";
 import { buildXml, CAPTION_TITLE, sequenceRate } from "@/lib/edit/xml";
 import { leftOut, type LeftOut } from "@/lib/edit/omitted";
+import { cleanCut } from "@/lib/edit/scenes";
 import { suspectWordChecks } from "@/lib/edit/segments";
 import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
@@ -123,6 +125,8 @@ export function EditScreen({
   const [plans, setPlans] = useState<Plan[]>(initialSession?.plans ?? []);
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState("");
+  // "Build the files" checking the cut against the footage: how far it has got, 0 to 100, or null when it isn't.
+  const [building, setBuilding] = useState<number | null>(null);
   const [delivery, setDelivery] = useState<EditDelivery | null>(initialSession?.delivery ?? null);
   const [job, setJob] = useState<Job | null>(initialSession?.job ?? null);
   // Spellings and caption lines from the Words step: an overlay on the plans, never written into them.
@@ -422,14 +426,30 @@ export function EditScreen({
     persistSoon({ stage: "words", brief: briefState, job, plans, delivery: null, edits: next });
   }
 
-  /** Builds the files from the approved plan and the confirmed words. All of it is worked out on this computer. */
-  function build() {
+  /**
+   * Builds the files from the approved plan and the confirmed words. All of it is worked out on this computer.
+   * First every frame around every clip is read and the cut checked against it (cleanCut), so no clip shows a
+   * few frames of another scene and every scene stays up for 15 frames. If the footage can't be read frame by
+   * frame, the files are built from the cut as the shot list made it, and the Files step says so.
+   */
+  async function build() {
     const c = job;
-    if (!c) return;
+    if (!c || building != null) return;
     const plan = plans[plans.length - 1];
-    const cut = cutOf(plan, c);
     const sources = sourcesIn(c, briefState.originalFolder);
     const { fps } = sequenceRate(sources);
+    let cut = cutOf(plan, c);
+    let checked: EditDelivery["checked"] = "frames";
+    setBuilding(0);
+    try {
+      const read = await readScenes(cut, c.files, c.sources, (f) => setBuilding(Math.round(f * 100)));
+      cut = cleanCut(cut, read, c.sources, fps).cut;
+    } catch (err) {
+      console.warn("Build: the cut couldn't be checked frame by frame", err);
+      checked = "shots";
+    } finally {
+      setBuilding(null);
+    }
     // One set of captions, made once, for the XML's titles and the preview alike.
     const { captions, warnings, lines } = buildEditedCaptions(plan, cut, c.analyses, fps, edits, { punctuation, corrected: earlierSpellingsOf(plans) });
     // The font goes into the XML's titles and the preview alike, so the preview shows what Premiere will draw.
@@ -438,7 +458,7 @@ export function EditScreen({
     const logos = reelLogos(logosHere.map((p) => p.logo), briefState.brief.style);
     const logoFolder = stationLogos?.folder ?? "";
     const xml = buildXml({ name: `${briefState.brief.slug || "Reel"} v${plan.version}`, cut, beats: plan.beats, sources, captions, lines, captionStyle: { ...CAPTION_TITLE, font, bold: captionBold(font) }, logos, logoFolder });
-    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, font, logos, logoFolder };
+    const d: EditDelivery = { version: plan.version, at: new Date(), cut, captions, warnings, xml, font, logos, logoFolder, checked };
     setDelivery(d);
     setStage("delivery");
     persist({ stage: "delivery", brief: briefState, job: c, plans, delivery: d, edits });
@@ -630,7 +650,7 @@ export function EditScreen({
       )}
 
       {stage === "words" && job && latest && wordsCut && (
-        <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} />
+        <WordsReview plan={latest} cut={wordsCut} analyses={job.analyses} fps={sequenceRate(sourceList).fps} edits={edits} onEdits={changeEdits} onBuild={build} building={building} onBack={() => goTo("review")} punctuation={punctuation} corrected={earlierSpellings} />
       )}
 
       {/* The preview draws the logos, so it waits the moment it takes to read them. */}
@@ -649,6 +669,7 @@ export function EditScreen({
           onFolder={changeFolder}
           font={delivery.font}
           logos={deliveryLogos}
+          checked={delivery.checked}
         />
       )}
     </div>

@@ -7,6 +7,11 @@ import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
 import { buildEnvelope } from "../envelope";
 import type { EnvelopeData, Shot } from "../types";
 import { decodeInPieces } from "./decode";
+import { registerWholeFieldsDecoder } from "./decoder";
+
+// Interlaced packages don't decode in Chrome through mediabunny's own decoder (decoder.ts). The frame check and the
+// preview read footage through this module too, so this covers them.
+registerWholeFieldsDecoder();
 
 export const SAMPLE_RATE = 16000;
 
@@ -187,10 +192,10 @@ export function sampleTimes(duration: number): number[] {
 }
 
 /** The size the frames are compared at. Small on purpose: this is about where the cuts are, not what's in shot. */
-const GRAY_W = 48;
-const GRAY_H = 27;
+export const GRAY_W = 48;
+export const GRAY_H = 27;
 
-function grayCanvas(): CanvasRenderingContext2D {
+export function grayCanvas(): CanvasRenderingContext2D {
   const canvas = document.createElement("canvas");
   canvas.width = GRAY_W;
   canvas.height = GRAY_H;
@@ -198,7 +203,7 @@ function grayCanvas(): CanvasRenderingContext2D {
 }
 
 /** A tiny grayscale copy of what's on the context, for comparing one frame with the next. */
-function grayOf(ctx: CanvasRenderingContext2D): Uint8Array {
+export function grayOf(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): Uint8Array {
   const px = ctx.getImageData(0, 0, GRAY_W, GRAY_H).data;
   const g = new Uint8Array(GRAY_W * GRAY_H);
   for (let i = 0; i < g.length; i++) g[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) | 0;
@@ -409,7 +414,7 @@ export function findCuts(samples: { t: number; g: Uint8Array }[]): ShotChange[] 
  * found is kept, however short the shot between: merging a short shot into
  * its neighbour (as changes under 0.6 s apart once were) hides a different
  * picture inside a shot the plan treats as one, and a clip of that shot
- * flashes it. A short shot stays its own; the cutter won't use it (MIN_PICTURE).
+ * flashes it. A short shot stays its own; the cutter won't show it on its own (minScene in scenes.ts).
  */
 const MIN_CUT_GAP = 0.03;
 
