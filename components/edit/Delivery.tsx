@@ -1,9 +1,11 @@
 "use client";
 import { Download, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cut } from "@/lib/edit/cut";
 import { usableFolder } from "@/lib/edit/folder";
 import { RenderError, renderPreview } from "@/lib/edit/browser/render";
+import { findOriginals } from "@/lib/edit/browser/originals";
+import { sourcesInCut } from "@/lib/edit/originals";
 import type { Caption, SourceInfo } from "@/lib/edit/types";
 import type { Logo } from "@/lib/station-logo";
 import { sequenceRate } from "@/lib/edit/xml";
@@ -73,12 +75,64 @@ export function Delivery({
   const srcMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const originalNames = useMemo(() => sources.map((s) => s.originalName), [sources]);
   const linked = usableFolder(folder, originalNames);
+  const fps = sequenceRate(sources).fps;
+
+  // The full-quality MP4, made from the originals when Download is clicked, and kept for this cut.
+  const [full, setFull] = useState<{ blob: Blob; made: unknown[] } | null>(null);
+  const [fullProgress, setFullProgress] = useState<number | null>(null);
+  const [fullError, setFullError] = useState("");
+  const [missing, setMissing] = useState<{ names: string[]; folder: string } | null>(null);
+  const fullAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => fullAbort.current?.abort(), []);
+  const made = [cut, captions, font, logos, sources, files];
+  const fullBlob = full && full.made.every((x, i) => x === made[i]) ? full.blob : null;
+  const wanted = useMemo(() => sourcesInCut(cut).map((id) => ({ id, originalName: srcMap.get(id)?.originalName ?? "" })), [cut, srcMap]);
+  // Footage dropped into the brief under the originals' own names is the originals: nothing to ask for.
+  const briefHasOriginals = wanted.every((w) => files.get(w.id)?.name.toLowerCase() === w.originalName.toLowerCase());
+
+  async function downloadFull(again = false) {
+    if (fullBlob) return download(`${base}.mp4`, fullBlob);
+    setFullError("");
+    setMissing(null);
+    let originals = files;
+    if (!briefHasOriginals) {
+      let found;
+      try {
+        found = await findOriginals(wanted, again);
+      } catch (err) {
+        console.error(err);
+        setFullError("The folder couldn't be opened. Click Download again and choose it.");
+        return;
+      }
+      if (!found) return;
+      if (found.missing.length) return setMissing({ names: found.missing, folder: found.folder });
+      originals = found.files;
+    }
+    fullAbort.current?.abort();
+    const abort = (fullAbort.current = new AbortController());
+    setFullProgress(0);
+    try {
+      const blob = await renderPreview({ files: originals, sources: srcMap, cut, captions, fps, font, logos, size: "full" }, setFullProgress, abort.signal);
+      if (abort.signal.aborted) return;
+      setFull({ blob, made });
+      download(`${base}.mp4`, blob);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      console.error(err);
+      setFullError(err instanceof RenderError ? err.message : "The full-quality MP4 couldn't be made from the originals in this browser. The XML is ready: export the reel from Premiere instead.");
+    } finally {
+      if (fullAbort.current === abort) {
+        fullAbort.current = null;
+        setFullProgress(null);
+      }
+    }
+  }
 
   // Build the preview frame by frame as soon as the plan is approved.
   useEffect(() => {
     const abort = new AbortController();
     let url = "";
-    renderPreview({ files, sources: srcMap, cut, captions, fps: sequenceRate(sources).fps, font, logos }, setProgress, abort.signal)
+    renderPreview({ files, sources: srcMap, cut, captions, fps, font, logos }, setProgress, abort.signal)
       .then((blob) => {
         if (abort.signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -93,7 +147,7 @@ export function Delivery({
       abort.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [files, srcMap, sources, cut, captions, font, logos, attempt]);
+  }, [files, srcMap, fps, cut, captions, font, logos, attempt]);
   const logoNames = logos.map((l) => l.placement.fileName);
   const nameList = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
@@ -139,7 +193,7 @@ export function Delivery({
               </div>
             )}
           </div>
-          <figcaption className="text-xs text-ink-2">Made from the proxy, so it looks softer than the final export.</figcaption>
+          <figcaption className="text-xs text-ink-2">{`${briefHasOriginals ? "A quick 720 x 1280 copy" : "Made from the proxy"}, so it looks softer than the full-quality download.`}</figcaption>
         </figure>
 
         <div className="flex min-w-0 flex-col gap-8">
@@ -157,13 +211,24 @@ export function Delivery({
               />
               <FileRow
                 type="MP4"
-                name={`${base}_preview.mp4`}
-                desc={`Review copy with captions${logos.length ? ` and your ${logos.length > 1 ? "logos" : "logo"}` : ""} burned in, ${cut.duration.toFixed(1)} s. Post the version you export from Premiere.`}
-                disabled={!preview}
-                busyLabel={!preview && !renderError ? `${Math.round(progress * 100)}%` : undefined}
-                onClick={() => preview && download(`${base}_preview.mp4`, preview.blob)}
+                name={`${base}.mp4`}
+                desc={`Full quality, 1080 x 1920, with captions${logos.length ? ` and your ${logos.length > 1 ? "logos" : "logo"}` : ""} burned in, ${cut.duration.toFixed(1)} s. ${briefHasOriginals ? "Made from the footage in the brief." : "Made from your original footage: the first download asks for its folder."}`}
+                disabled={fullProgress !== null}
+                busyLabel={fullProgress !== null ? `${Math.round(fullProgress * 100)}%` : undefined}
+                onClick={() => void downloadFull()}
               />
             </ul>
+            {missing && (
+              <div data-testid="delivery-missing-originals">
+                <Notice tone="amber">
+                  {missing.folder ? `Not in ${missing.folder} or the folders inside it` : "Not among the files you picked"}: {nameList(missing.names)}. The full-quality MP4 is made from the originals, found by the names in the XML.{" "}
+                  <button type="button" className="font-semibold underline" onClick={() => void downloadFull(true)}>
+                    {missing.folder ? "Choose another folder" : "Choose again"}
+                  </button>
+                </Notice>
+              </div>
+            )}
+            {fullError && <Notice tone="red">{fullError}</Notice>}
             {renderError && (
               <Notice tone="red">
                 {renderError}{" "}

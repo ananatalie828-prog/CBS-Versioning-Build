@@ -491,8 +491,23 @@ describe("fixture states render", () => {
     const cut = { duration: 24.6, video: [], audio: [], beats: [] };
     const html = render(createElement(Delivery, { slug: "Musk Starlink", version: 4, approvedAt: new Date(), cut, captions: [], warnings: [], xml: "<xmeml/>", sources: [], files: new Map(), folder: "" }));
     expect(html).toContain("musk_starlink_v4.xml");
-    expect(html).toContain("musk_starlink_v4_preview.mp4");
+    expect(html).toContain("musk_starlink_v4.mp4");
+    expect(html).toContain("Full quality, 1080 x 1920");
+    expect(html).not.toContain("_preview.mp4");
     expect(html).not.toMatch(/\.srt|SRT/);
+  });
+
+  it("Edit's MP4 is made from the originals: with proxies in the brief, the download says it asks for their folder", () => {
+    const source = { id: "s1", role: "package", originalName: "HARBOR FERRY PKG.mp4", originalFolder: "", width: 1920, height: 1080, fps: 29.97, duration: 120, hasVideo: true, audioRate: 48000, audioChannels: 2 };
+    const clip = { beat: 1, label: "a", source: "s1", src_in: 10, reel_in: 0, reel_out: 4, cx: 0.5, cx_end: null, zoom: 1, face: false, opens: true, fit: "fill" };
+    const cut = { duration: 4, video: [clip], audio: [{ beat: 1, label: "a", source: "s1", src_in: 10, reel_in: 0, reel_out: 4 }], beats: [] };
+    const props = { slug: "Harbor ferry", version: 1, approvedAt: new Date(), cut, captions: [], warnings: [], xml: "<xmeml/>", sources: [source], folder: "" } as never;
+    const proxy = render(createElement(Delivery, { ...(props as object), files: new Map([["s1", new File([], "HARBOR FERRY PKG_proxy.mp4")]]) } as never));
+    expect(proxy).toContain("the first download asks for its folder");
+    expect(proxy).toContain("Made from the proxy, so it looks softer than the full-quality download.");
+    const original = render(createElement(Delivery, { ...(props as object), files: new Map([["s1", new File([], "harbor ferry pkg.mp4")]]) } as never));
+    expect(original).toContain("Made from the footage in the brief.");
+    expect(original).not.toContain("asks for its folder");
   });
 
   const logo = newLogo({ fileName: "WBZ News.png", width: 400, height: 200, opaque: true });

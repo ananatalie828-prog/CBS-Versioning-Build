@@ -1,5 +1,7 @@
 /**
- * Makes the preview MP4 frame by frame, in the browser. Every frame of the reel
+ * Makes the reel's MP4s frame by frame, in the browser: the quick preview from
+ * the files dropped into the brief, and the full-quality 1080 x 1920 download
+ * from the originals. Every frame of the reel
  * is decoded from its source file at the exact time the cut asks for, drawn with
  * its framing and caption, and encoded; the sound is mixed separately from the
  * decoded audio with short fades at every cut. Nothing plays in real time, so a
@@ -18,6 +20,8 @@ import {
   Mp4OutputFormat,
   Output,
   QUALITY_HIGH,
+  QUALITY_VERY_HIGH,
+  type InputVideoTrack,
   canEncodeAudio,
   canEncodeVideo,
   type WrappedAudioBuffer,
@@ -29,6 +33,7 @@ import { placement } from "../xml";
 import { captionBold } from "../../station-taste";
 import { logoBox, type Logo } from "../../station-logo";
 import { GRAY_H, GRAY_W, grayOf, once, videoFor } from "./media";
+import { avcRecord, spsInterlaced } from "./decoder";
 import { reelNotes, type SceneNote } from "../scenes";
 
 export class RenderError extends Error {}
@@ -48,6 +53,12 @@ export interface RenderInput {
   font?: string;
   /** The station's logos on this reel, in drawing order: each PNG and where it goes, the same placement the XML gives Premiere. */
   logos?: { blob: Blob; placement: Logo }[];
+  /**
+   * "preview" (the default): 720 x 1280, frames read at up to 1280 pixels, quick to make from a proxy. "full": the
+   * sequence's own 1080 x 1920 at a higher bitrate, frames read at the footage's full size and interlaced footage
+   * deinterlaced, for rendering from the originals.
+   */
+  size?: "preview" | "full";
 }
 
 /** The logo as drawFrame takes it: the picture, its box as shares of the frame, and its opacity. */
@@ -235,14 +246,64 @@ interface FrameReader {
   dispose(): void;
 }
 
-async function webCodecsReader(file: File, mode: "default" | "software"): Promise<{ reader: FrameReader; input: Input }> {
+/** Whether the track is interlaced H.264 (two fields in every frame), from its SPS. False when it can't tell. */
+async function interlacedTrack(track: InputVideoTrack): Promise<boolean> {
+  if (track.codec !== "avc") return false;
+  const config = await track.getDecoderConfig().catch(() => null);
+  const record = config?.description ? avcRecord(config.description) : null;
+  return Boolean(record && spsInterlaced(record.sps));
+}
+
+async function interlacedFile(file: File): Promise<boolean> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    return track ? await interlacedTrack(track) : false;
+  } catch {
+    return false;
+  } finally {
+    input.dispose?.();
+  }
+}
+
+/**
+ * Takes the comb out of an interlaced frame: each line becomes a quarter of the line above, half itself and a
+ * quarter of the line below. The two fields, shot 1/60 s apart, blend into one picture instead of alternating
+ * lines, at the cost of some sharpness up and down. Two half-opacity draws, so it runs on the graphics card. The
+ * canvas it returns is reused for the next frame.
+ */
+export function deinterlacer(width: number, height: number): (image: CanvasImageSource) => OffscreenCanvas {
+  const half = new OffscreenCanvas(width, height);
+  const hc = half.getContext("2d")!;
+  const out = new OffscreenCanvas(width, height);
+  const oc = out.getContext("2d")!;
+  return (image) => {
+    hc.globalAlpha = 1;
+    hc.drawImage(image, 0, 0, width, height);
+    hc.globalAlpha = 0.5;
+    hc.drawImage(image, 0, 1, width, height); // (line + line above) / 2
+    oc.globalAlpha = 1;
+    oc.drawImage(half, 0, 0);
+    oc.globalAlpha = 0.5;
+    oc.drawImage(half, 0, -1); // averaged with the next line's: 1:2:1
+    return out;
+  };
+}
+
+/** How big to read a source's frames: "full" at its own size, the preview at no more than 1280 pixels across. */
+const readScale = (full: boolean, width: number, height: number) => (full ? 1 : Math.min(1, 1280 / Math.max(width, height)));
+
+async function webCodecsReader(file: File, mode: "default" | "software", full: boolean): Promise<{ reader: FrameReader; input: Input }> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack();
   if (!track) throw new RenderError(`${file.name} has no picture.`);
-  const shrink = Math.min(1, 1280 / Math.max(track.displayWidth, track.displayHeight));
+  const shrink = readScale(full, track.displayWidth, track.displayHeight);
+  const width = Math.round((track.displayWidth * shrink) / 2) * 2;
+  const height = Math.round((track.displayHeight * shrink) / 2) * 2;
+  const clean = full && (await interlacedTrack(track)) ? deinterlacer(width, height) : null;
   const sink = new CanvasSink(track, {
-    width: Math.round((track.displayWidth * shrink) / 2) * 2,
-    height: Math.round((track.displayHeight * shrink) / 2) * 2,
+    width,
+    height,
     fit: "fill",
     ...(mode === "software" ? { decoderOptions: { hardwareAcceleration: "prefer-software" as const } } : {}),
   });
@@ -253,7 +314,7 @@ async function webCodecsReader(file: File, mode: "default" | "software"): Promis
         let last: WrappedCanvas | null = null;
         for await (const wc of sink.canvasesAtTimestamps(times)) {
           if (wc) last = wc;
-          yield last?.canvas ?? null;
+          yield last ? (clean ? clean(last.canvas) : last.canvas) : null;
         }
       },
       dispose: () => input.dispose?.(),
@@ -261,12 +322,14 @@ async function webCodecsReader(file: File, mode: "default" | "software"): Promis
   };
 }
 
-async function seekingReader(file: File): Promise<FrameReader> {
+async function seekingReader(file: File, full: boolean): Promise<FrameReader> {
+  const interlaced = full && (await interlacedFile(file));
   const { video, done } = videoFor(file);
   await once(video, "loadeddata");
-  const shrink = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+  const shrink = readScale(full, video.videoWidth, video.videoHeight);
   const canvas = new OffscreenCanvas(Math.max(2, Math.round(video.videoWidth * shrink)), Math.max(2, Math.round(video.videoHeight * shrink)));
   const ctx = canvas.getContext("2d")!;
+  const clean = interlaced ? deinterlacer(canvas.width, canvas.height) : null;
   const end = Math.max(0, video.duration - 0.02);
   return {
     async *frames(times) {
@@ -277,7 +340,7 @@ async function seekingReader(file: File): Promise<FrameReader> {
           await once(video, "seeked");
         }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        yield canvas;
+        yield clean ? clean(canvas) : canvas;
       }
     },
     dispose: done,
@@ -291,7 +354,7 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
       return await renderWith(input, mode, onProgress, signal);
     } catch (err) {
       if (signal?.aborted || !isDecodeFailure(err)) throw err;
-      console.warn(`Preview: the ${mode} decoder failed, trying the next way`, err);
+      console.warn(`${input.size === "full" ? "Full-quality MP4" : "Preview"}: the ${mode} decoder failed, trying the next way`, err);
       lastErr = err;
       onProgress(0);
     }
@@ -301,8 +364,10 @@ export async function renderPreview(input: RenderInput, onProgress: (f: number) 
 
 async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
   const { files, sources, cut, captions, fps, font } = input;
-  let [W, H] = [720, 1280];
+  const full = input.size === "full";
+  let [W, H]: number[] = full ? [SEQUENCE.width, SEQUENCE.height] : [720, 1280];
   if (!(await canEncodeVideo("avc", { width: W, height: H }))) {
+    if (full) throw new RenderError("This browser can't make 1080 x 1920 video. Export the reel from Premiere instead.");
     [W, H] = [540, 960];
     if (!(await canEncodeVideo("avc", { width: W, height: H }))) throw new RenderError("This browser can't make MP4 video. Try a recent Chrome, Edge or Safari.");
   }
@@ -323,10 +388,10 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
   const ctx = canvas.getContext("2d")!;
 
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
-  const video = new CanvasSource(canvas, { codec: "avc", bitrate: QUALITY_HIGH, keyFrameInterval: 2 });
+  const video = new CanvasSource(canvas, { codec: "avc", bitrate: full ? QUALITY_VERY_HIGH : QUALITY_HIGH, keyFrameInterval: 2 });
   output.addVideoTrack(video, { frameRate: fps });
   const audioCodec = (await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: AUDIO_RATE })) ? "aac" : (await canEncodeAudio("opus", { numberOfChannels: 2, sampleRate: AUDIO_RATE })) ? "opus" : null;
-  const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 128_000 }) : null;
+  const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: full ? 192_000 : 128_000 }) : null;
   if (audio) output.addAudioTrack(audio);
 
   const inputs: Input[] = [];
@@ -336,17 +401,17 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
     const mixed = audio ? await mixAudio(files, cut) : null;
     const audioDone = audio && mixed ? audio.add(mixed) : Promise.resolve();
 
-    // One frame reader per source, decoding at about the output size.
+    // One frame reader per source: about the output size for the preview, the footage's own size for "full".
     const readers = new Map<string, FrameReader>();
     for (const id of new Set(cut.video.map((v) => v.source))) {
       const file = files.get(id);
       if (!file) throw new RenderError("A source file is missing. Start again from the brief.");
       if (mode === "seek") {
-        const r = await seekingReader(file);
+        const r = await seekingReader(file, full);
         readers.set(id, r);
         disposers.push(r.dispose);
       } else {
-        const { reader, input: inp } = await webCodecsReader(file, mode);
+        const { reader, input: inp } = await webCodecsReader(file, mode, full);
         inputs.push(inp);
         readers.set(id, reader);
       }
@@ -392,7 +457,7 @@ async function renderWith(input: RenderInput, mode: DecodeMode, onProgress: (f: 
     await audioDone;
     await output.finalize();
     const buffer = output.target.buffer;
-    if (!buffer) throw new RenderError("The preview came out empty. Try again.");
+    if (!buffer) throw new RenderError(`The ${full ? "MP4" : "preview"} came out empty. Try again.`);
     if (input.onScenes) {
       try {
         // Frames with no picture (a gap, black) take the one before: never a change of their own.
