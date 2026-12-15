@@ -30,6 +30,19 @@
   --score-high: #1e9a46;
   --focus: #101010;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  /* Guide posters: one color per kind of guide (never red, which means live). */
+  --poster-field: #1e7b34;
+  --poster-field-soft: #e3f3e7;
+  --poster-platform: #1f4fd1;
+  --poster-platform-soft: #e6edfd;
+  --poster-writing: #8a5a00;
+  --poster-writing-soft: #fdf0c9;
+  --poster-rules: #b4235f;
+  --poster-rules-soft: #fbe7ef;
+  --poster-workflow: #6a35c9;
+  --poster-workflow-soft: #efe8fc;
+  --poster-tools: #0d6f68;
+  --poster-tools-soft: #dff3f0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,6 +68,18 @@
     --score-high: #4cc46b;
     --focus: #f2f2f2;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
+    --poster-field: #5fd07e;
+    --poster-field-soft: #11291a;
+    --poster-platform: #8aa9ff;
+    --poster-platform-soft: #141f3a;
+    --poster-writing: #f5c451;
+    --poster-writing-soft: #2e2408;
+    --poster-rules: #ff8fbd;
+    --poster-rules-soft: #331322;
+    --poster-workflow: #bb9cff;
+    --poster-workflow-soft: #221839;
+    --poster-tools: #57d4c4;
+    --poster-tools-soft: #0e2a28;
   }
 }
 

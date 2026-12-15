@@ -3,13 +3,13 @@
 How to open a social version so people stop scrolling, and which kinds of hooks fit which stories. The hub uses these same frameworks when it drafts: serious stories only get the plain, fact-first ones.
 
 ## The basics
-- Put the value in the first 1–3 seconds (TikTok: 3).
-- Use two layers at once: the strongest image, a spoken line, and big on-screen text.
-- No station open, no "Hi, I'm".
-- Say the place and what happened in the first sentence, and show it as text.
-- Specific beats generic. If a hook could fit any story, rewrite it.
-- Deliver on the promise. If the video doesn't pay off, people leave, and for news it's a standards problem too.
-- Write 3 options and pick. Try different ones on different platforms.
+- **The first 1–3 seconds.** Put the value there (TikTok: 3).
+- **Two layers at once.** The strongest image, a spoken line, and big on-screen text.
+- **No intro.** No station open, no "Hi, I'm".
+- **Place and what happened, first.** Say it in the first sentence, and show it as text.
+- **Specific beats generic.** If a hook could fit any story, rewrite it.
+- **Deliver on the promise.** If the video doesn't pay off, people leave, and for news it's a standards problem too.
+- **Write 3 options and pick.** Try different ones on different platforms.
 
 ## Hooks for any story, serious or light
 - **Result first:** open on the most striking image or outcome. "Three downtown streets, under water."

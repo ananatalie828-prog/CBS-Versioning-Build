@@ -9,11 +9,11 @@ How to make a vertical news video that people watch to the end, plus what each p
 - **Originality.** All three show reused, lightly edited or watermarked video less. Write each version fresh and export a clean file per platform.
 
 ## The hook (first 3 seconds)
-- Put the news in the first 1 to 3 seconds. No station open, no logo, no "Hi, I'm".
-- Use at least two layers at once: the strongest image, a spoken line, and big on-screen text.
-- Say the topic (place plus what happened) in the first sentence and show it as text. Platforms read speech and captions to understand and surface the video.
-- Keep it honest. The video must pay off the hook. No clickbait, fake suspense or "comment to unlock".
-- Draft three hooks and pick the strongest.
+- **News in the first 1 to 3 seconds.** No station open, no logo, no "Hi, I'm".
+- **At least two layers at once.** The strongest image, a spoken line, and big on-screen text.
+- **Say the topic, and show it.** Place plus what happened, in the first sentence and as text. Platforms read speech and captions to understand and surface the video.
+- **Keep it honest.** The video must pay off the hook. No clickbait, fake suspense or "comment to unlock".
+- **Three hooks, pick one.** Draft three and pick the strongest.
 
 | Hook type | Pattern | Example |
 |---|---|---|
@@ -32,16 +32,16 @@ How to make a vertical news video that people watch to the end, plus what each p
 - Shortest version that fully tells the story.
 
 ## On-screen text and captions
-- Always caption. Many people watch on mute, and many watch with sound on. Design for both.
-- One idea per text card, 6 words or fewer per line, 2 lines max, bold, high contrast, held long enough to read twice.
+- **Always caption.** Many people watch on mute, and many watch with sound on. Design for both.
+- **One idea per text card.** 6 words or fewer per line, 2 lines max, bold, high contrast, held long enough to read twice.
 - Not a mostly-text video; Instagram shows those less.
 - **Safe zone:** keep text and faces centered, a little above the middle, off the bottom third and off the right edge where the buttons sit. Rough margins from ad specs: TikTok top 13%, bottom 37%, right 22%; Reels top 14%, bottom 35%, sides 6%. Preview in the app.
 - Fix auto captions: misheard names and bad timing.
 
 ## Sound
-- Never post muted. Voice first, music well below it (roughly voice 100, music 25). Music starts before the first word and runs the whole video.
-- Station accounts use the business libraries: TikTok's Commercial Music Library, Instagram's Meta Sound Collection.
-- For hard news, natural sound often beats music.
+- **Never post muted.** Voice first, music well below it (roughly voice 100, music 25). Music starts before the first word and runs the whole video.
+- **Business music libraries.** Station accounts use TikTok's Commercial Music Library and Instagram's Meta Sound Collection.
+- **Natural sound for hard news.** It often beats music.
 
 ## One ask at the end
 Pick one. Asking for everything gets nothing.
