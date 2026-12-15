@@ -10,12 +10,12 @@ import { requestPlan, requestRevision, type PlanResult } from "@/lib/edit/browse
 import type { EditDelivery, EditSession, Job, PlanInput } from "@/lib/edit/browser/session-store";
 import { deviceNote, loadSpeechModel, onModelProgress, speechDevice, transcribeWords, type DownloadProgress } from "@/lib/edit/browser/whisper";
 import type { Feedback, Plan, Shot, ShotFit, SourceAnalysis, SourceInfo, Word } from "@/lib/edit/types";
-import { cleanFolder, usableFolder } from "@/lib/edit/folder";
+import { usableFolder } from "@/lib/edit/folder";
 import { buildXml, CAPTION_TITLE, sequenceRate } from "@/lib/edit/xml";
 import { leftOut, type LeftOut } from "@/lib/edit/omitted";
 import { cleanCut } from "@/lib/edit/scenes";
 import { suspectWordChecks } from "@/lib/edit/segments";
-import { buildEditedCaptions, captionLines, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
+import { buildEditedCaptions, forNewPlan, handEdits, NO_EDITS, type CaptionEdits } from "@/lib/edit/words";
 import { errorMessage } from "@/lib/messages";
 import { captionBold, captionFontOf, captionPunctuationOf, loadTaste, paceOf, reelLogos } from "@/lib/station-taste";
 import type { EditView } from "@/lib/view-models";
@@ -466,26 +466,6 @@ export function EditScreen({
   }
 
   /**
-   * The folder with the originals, set or corrected on the Files step. Only the
-   * XML depends on it, so only the XML is rebuilt: same cut, same captions, no
-   * new plan and no preview render. Before this, a folder left blank in the
-   * brief could only be fixed by starting a new cut.
-   */
-  function changeFolder(raw: string) {
-    const c = job;
-    const plan = delivery && plans.find((p) => p.version === delivery.version);
-    if (!c || !delivery || !plan) return;
-    const folder = cleanFolder(raw, [...c.sources.values()].map((x) => x.originalName));
-    const brief = { ...briefState, originalFolder: folder };
-    const xml = buildXml({ name: `${brief.brief.slug || "Reel"} v${plan.version}`, cut: delivery.cut, beats: plan.beats, sources: sourcesIn(c, folder), captions: delivery.captions, lines: captionLines(plan, edits), captionStyle: { ...CAPTION_TITLE, font: delivery.font ?? CAPTION_TITLE.font, bold: captionBold(delivery.font ?? CAPTION_TITLE.font) }, logos: delivery.logos, logoFolder: delivery.logoFolder });
-    const d: EditDelivery = { ...delivery, xml };
-    setBriefState(brief);
-    setDelivery(d);
-    rememberFolder(usableFolder(folder));
-    persist({ stage: "delivery", brief, job: c, plans, delivery: d, edits });
-  }
-
-  /**
    * The station's logos on or off for this reel, all together, from Plan review. It's a look
    * choice like the font, so no new plan; files already made had the old
    * choice, so they're cleared, as when a shot's framing changes.
@@ -666,7 +646,6 @@ export function EditScreen({
           sources={sourceList}
           files={job.files}
           folder={briefState.originalFolder}
-          onFolder={changeFolder}
           font={delivery.font}
           logos={deliveryLogos}
           checked={delivery.checked}

@@ -1,13 +1,13 @@
 // Every fixture state renders without throwing, so the design session can rely
 // on them. Server-rendered to a string; client components render their initial state.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { createElement } from "react";
 import * as F from "@/lib/fixtures/views";
 import { HomeScreen } from "@/components/HomeScreen";
 import { ProjectList } from "@/components/ProjectsScreen";
 import { draftingNotes, materialsText, newStoryInput, openBoxes, parseStoryInput, staleBoxes } from "@/lib/story-input";
-import type { ProjectProgress } from "@/lib/projects";
+import { writeSlot, type ProjectProgress } from "@/lib/projects";
 import { Flow, StartFlow } from "@/components/StartFlow";
 import { ChatScreen } from "@/components/ChatScreen";
 import { GuideArticle, GuideIndex } from "@/components/Guide";
@@ -158,6 +158,31 @@ describe("fixture states render", () => {
     expect(empty).toContain("Add the outline and key facts to go on");
     expect(ideas).toContain('href="/write"');
     expect(ideas).toMatch(/<a[^>]*data-testid="go-write"/);
+  });
+
+  it("a project with an edit already made opens it from the last step, before every question is answered", () => {
+    const m = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+      key: (i: number) => [...m.keys()][i] ?? null,
+      get length() {
+        return m.size;
+      },
+    };
+    vi.stubGlobal("localStorage", store);
+    try {
+      const flow = () => render(createElement(Flow, { story: newStoryInput({ id: "p1", title: "Harbor ferry", material: "package" }), onChange: () => {} }));
+      // No edit yet: the platform is still open, so Edit stays shut.
+      expect(flow()).not.toMatch(/<a[^>]*data-testid="step-go"/);
+      writeSlot("p1", "edit-meta", { stage: "delivery", version: 2 }, store);
+      const withEdit = flow();
+      expect(withEdit).toContain('data-step="platform"');
+      expect(withEdit).toMatch(/<a[^>]*data-testid="step-go"[^>]*href="\/edit"/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("the ideas answers reach Write written out: what the drafts may state in one box, how to tell it in the other, and only on the ideas path", () => {

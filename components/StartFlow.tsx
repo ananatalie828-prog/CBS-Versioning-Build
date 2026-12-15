@@ -2,7 +2,7 @@
 import { ArrowLeft, ArrowRight, Check, Clapperboard, Lightbulb, PenLine, Video } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { DEFAULT_PROJECT_NAME } from "@/lib/projects";
+import { DEFAULT_PROJECT_NAME, projectProgress } from "@/lib/projects";
 import {
   ASSETS,
   IDEA_TONES,
@@ -97,6 +97,16 @@ function firstOpen(s: StoryInput): number {
 const destination = (s: StoryInput) =>
   s.material === "package" ? { href: "/edit", label: "Edit", icon: Clapperboard, testId: "go-edit" } : { href: "/write", label: "Write", icon: PenLine, testId: "go-write" };
 
+type Saved = { href: "/edit" | "/write"; label: string } | null;
+
+/** The tool this project already has work in: the Editor first, then Write. */
+function savedWork(id: string): Saved {
+  const p = projectProgress(id);
+  if (p.edit) return { href: "/edit", label: "Edit" };
+  if (p.writeStarted || p.writeDrafts) return { href: "/write", label: "Write" };
+  return null;
+}
+
 export function Flow({ story, onChange, chartbeat = null, initialStep }: { story: StoryInput; onChange: (s: StoryInput) => void; chartbeat?: HomeView | null; initialStep?: StepId }) {
   const [at, setAt] = useState(() => (initialStep ? STEPS.findIndex((s) => s.id === initialStep) : firstOpen(story)));
   const set = (patch: Partial<StoryInput>) => onChange({ ...story, ...patch });
@@ -110,10 +120,13 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
   const ok = answered(step, story);
   const last = at >= lastStep(story);
   const dest = destination(story);
+  // Work already made in the Editor or Write opens straight from the last step, answered or not.
+  // The flow only shows once the story is read from this browser, so this never runs on the server.
+  const [saved] = useState(() => savedWork(story.id));
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" data-testid="start-flow" data-step={step}>
-      <Stepper story={story} at={at} canOpen={canOpen} onOpen={go} />
+      <Stepper story={story} at={at} canOpen={canOpen} onOpen={go} saved={saved} />
 
       <section aria-labelledby="q" className="flex flex-col gap-5">
         {step === "story" && (
@@ -280,10 +293,11 @@ export function Flow({ story, onChange, chartbeat = null, initialStep }: { story
 }
 
 /** The four questions, then the tool they lead to as the last step. */
-function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number; canOpen: (i: number) => boolean; onOpen: (i: number) => void }) {
+function Stepper({ story, at, canOpen, onOpen, saved }: { story: StoryInput; at: number; canOpen: (i: number) => boolean; onOpen: (i: number) => void; saved: Saved }) {
   const total = STEPS.length + 1;
-  const dest = story.material ? destination(story) : null;
   const ready = STEPS.every((s) => answered(s.id, story));
+  // With every question answered, the story decides; before that, work already made still opens.
+  const dest = story.material && (ready || !saved) ? destination(story) : saved;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm font-semibold text-blue" data-testid="flow-progress">
@@ -315,8 +329,8 @@ function Stepper({ story, at, canOpen, onOpen }: { story: StoryInput; at: number
           );
         })}
         <li>
-          {dest && ready ? (
-            <Link href={dest.href} data-testid="step-go" className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-ink transition-colors duration-200 hover:bg-surface-2">
+          {dest && (ready || saved) ? (
+            <Link href={dest.href} data-testid="step-go" title={ready ? undefined : `Open what you've done in ${dest.label === "Edit" ? "the Editor" : "Write"}`} className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-ink transition-colors duration-200 hover:bg-surface-2">
               {dest.label}
               <ArrowRight aria-hidden size={12} />
             </Link>
